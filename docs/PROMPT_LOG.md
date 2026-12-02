@@ -763,3 +763,16 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 > get ready to give me a handoff session for the component plan
 
 **Outcome:** components step 1 finished and shipped; plan for the rest in `docs/specs/components.md`, handoff `docs/handoffs/2026-12-02-components.md`, new session started with it.
+
+### 105 (session 6, while another session runs)
+> another session is running. but i wanted you to build this
+
+(an image: "The Humboldt — concept #2", diamond bio-aerodynamic drone: sharp nose with pitot, diamond-wing planform with sinuous edges, carbon monocoque, ducted fan, tapered tail with micro control surfaces, trailing bio-foils; length ≈ 1.8 m, span ≈ 1.3 m)
+
+**Interpretation:** build it as a model from parts, flyable-tested by the air readouts. **Outcome:** Examples → "The Humboldt": carbon turned fuselage 1.8 m (hollow 1.5 mm), 12 mm foam diamond wing with curved sinuous edges (span 1.3 m, area 0.596 m², AR 2.84), pitot, ducted fan on a pylon (hub + 7 blades, no motor), tail fin + planes, trailing flaps; 1.64 kg; one fused airframe, no unjoined overlaps. Measured at 40 m/s: lift 3.6 N at 4° (CL 0.006 vs lifting-line 0.227) — found the swept-trailing-edge attachment bug and a coupled-solve bug on the fused airframe (see handoff); flagged `it.fails`, left for the air session.
+
+### 106 (session 6)
+> make it lightweight. i also want expandable wings that fold out from under the main ones. keep physics in mind and use the app. it needs to generate lift. i want it to be able to carry things later so put a cargo mount on it. atleast 2 bottles of beer with interchangable brackets
+
+**Interpretation:** lighten the Humboldt; outer wings stowed under the main wing that swing out (a real actuator); it must lift (checked with the app's readouts); a cargo mount for ≥ 2 beer bottles with swappable brackets. **Outcome:** 0.8 mm carbon skin, 8 mm foam wing, 1 mm flaps/duct/blades → empty 1.11 kg. Outer wings: 6 mm foam panels on two MG996R servos (catalogue: ±60°, 9.4 kg·cm — the SG90 turns 90° but holds 0.18 N·m vs ~0.4 N·m of air load at 40 m/s): folded under the wing → swept back 50°, span 1.3 → ~1.5 m; in Play the servo puts each panel exactly where the "out" build has it (0.0 mm). Cargo: 2 mm carbon rail under the balance point, two PETG Ø60 sleeves bolted on (M3 × 2, unbolt to swap), two 330 ml glass bottles press-fitted, beer as water (320 g each); +1.30 kg, balance point moves 13 mm. Two joint warnings from the app (pylon 2 mm off the thinner wing, rail too narrow) fixed. Lift: still the known air bug (app CL 0.006 vs lifting line 0.181 at 4°); by theory it flies at ~10.6 m/s at CL 0.4 with the beer (2.4 kg, S 0.853 m²).
+

@@ -16,6 +16,11 @@ browser. The owner is now building real models (~40 parts) and hit speed + tool 
 - Plan steps 1–8 in the spec, in order (speed first).
 - Known failing check: drilled NACA 2412 lift ≈ 0 (`it.fails` in `kernel/aero.test.ts`) — air work, step 8.
 - Test model for speed + later jet work: Examples → "Jet engine layout from parts" (63 parts; `sim/jet.test.ts`: compressor +89 / turbine −17 / together 3 rpm at 15 m/s — no combustion or shared flow yet).
+- Air finding (session 6, owner #105 "The Humboldt" drone, Examples): lift 3 % of lifting-line theory. (1) `core/flow.ts`
+  attachment compares the air with `w.te` in full, so a swept trailing edge's sweep reads as stall — fix: use only the
+  air's component square to the edge (tried: wing alone then CL 0.057/0.138 at 4°/8°, theory 0.227 at 4°); (2) with
+  that, the fused airframe (wing through the turned fuselage) gives −171 N lift, negative drag. `it.fails` in
+  `app/humboldt.test.ts`. Not committed (air code is the other session's). Model now has servo outer wings + beer cargo (#106).
 - Warping v1 limits (HANDOFF §0 session 6): uniform refine of the whole part, colliders bridge narrow dents.
 
 ## After every step

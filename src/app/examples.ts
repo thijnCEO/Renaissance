@@ -299,6 +299,127 @@ export function bladedRotorExample(o: { blades?: number; wind?: number; joined?:
 }
 
 /**
+ * "The Humboldt — concept #2" (owner #105): a diamond-wing drone, built only from parts. Carbon turned
+ * fuselage (pointed nose with a pitot probe, 1.8 m), a 12 mm foam diamond wing with curved, sinuous edges
+ * (1.3 m span), a ducted fan on a pylon above the tail, small tail fins and thin carbon trailing flaps — all
+ * fused into one airframe. Air arrives along +X (the nose points to −X), 40 m/s at 4°: World → Lift & drag
+ * reads lift, drag and whether the nose returns into the wind — from the shape alone.
+ * Not in it yet: a motor for the fan (and the shared airflow that would turn its push into thrust).
+ */
+export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'folded' | 'out'; cargo?: boolean } = {}): Project {
+  const { airspeed = 40, aoa = 4, wings = 'out', cargo = true } = o;
+  const p = emptyProject();
+  p.name = 'The Humboldt — diamond-wing drone (concept #2)';
+  const Y = 400;
+  let n = 0;
+  const fuse = (a: string, b: string, w: [number, number, number]) => (p.joints ??= []).push({ id: `j${n++}`, a, b, kind: 'fused', point: worldToLocal(p.nodes, a, w) });
+  // fuselage: sections along its own Y, turned so +Y points down the tail (+X); first section = the nose
+  part(p, {
+    id: 'body', name: 'Fuselage (carbon monocoque)', materialId: 'cfrp-qi', position: [0, Y, 0], rotation: [0, 0, -90],
+    shape: { kind: 'turned', sections: [{ length: 320, bottom: 2, top: 55 }, { length: 600, bottom: 55, top: 55 }, { length: 880, bottom: 55, top: 8 }] },
+    shell: { hollow: true, wall: 0.8, openEnds: false },   // 0.8 mm carbon skin: light (owner #106)
+  });
+  part(p, { id: 'pitot', name: 'Pitot probe', materialId: 'ss-304', shape: { kind: 'cylinder', radius: 2, length: 70 }, position: [-925, Y, 0], rotation: [0, 0, 90] });
+  fuse('body', 'pitot', [-895, Y, 0]);
+  // the wing's outline in plan (x along the body, s across the span): a long diamond from just behind the nose
+  // to near the tail, its edges curving in like a manta's (concept #2) — then mirrored to the other side
+  const bez = (a: [number, number], c: [number, number], b: [number, number], k: number): [number, number][] =>
+    Array.from({ length: k }, (_, i) => { const t = (i + 1) / k, u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; });
+  const nose: [number, number] = [-700, 0], tip: [number, number] = [50, 650], tail: [number, number] = [800, 0];
+  const leading = bez(nose, [-250, 230], tip, 12);
+  const trailing = bez(tip, [400, 260], tail, 12);
+  const half = [nose, ...leading, ...trailing];                 // nose → tip → tail along +s
+  const outline: [number, number][] = [...half, ...half.slice(1, -1).reverse().map(([x, s2]) => [x, -s2] as [number, number])];
+  // outline in the part's XY (X along the body, Y across the span); stretched 8 mm along its Z; turned so that
+  // Y → world Z (span) and Z → world −Y (thickness): flat, at the fuselage's middle
+  part(p, { id: 'wing', name: 'Diamond wing (foam core)', materialId: 'xps', shape: { kind: 'profile', length: 8, outline: { from: 'points', points: outline.map(([x, s2]) => [x, -s2] as [number, number]) } }, position: [0, Y, 0], rotation: [90, 0, 0] });
+  fuse('body', 'wing', [0, Y, 0]);
+  // trailing flaps: thin carbon plates along the wing's trailing edges (70 mm deep, 10 mm of it under the
+  // edge where they are bonded), one per side, placed from the edge's own position and direction at s = 300
+  const ti = trailing.reduce((b2, q, i) => (Math.abs(q[1] - 300) < Math.abs(trailing[b2][1] - 300) ? i : b2), 0);
+  const [qa, qb] = [trailing[Math.max(0, ti - 1)], trailing[Math.min(trailing.length - 1, ti + 1)]];
+  for (const side of [1, -1]) {
+    // plan → world: x stays, z = −s (the outline's Y is −s and the part's Y turns to world Z)
+    const tx = qb[0] - qa[0], tz = -(qb[1] - qa[1]) * side, tl = Math.hypot(tx, tz);
+    let nx = tz / tl, nz = -tx / tl;
+    if (nx < 0) { nx = -nx; nz = -nz; }                     // the side facing the tail
+    const ex = trailing[ti][0], ez = -trailing[ti][1] * side;
+    const id = side > 0 ? 'flapL' : 'flapR';
+    part(p, { id, name: `Trailing flap ${side > 0 ? 'left' : 'right'}`, materialId: 'cfrp-qi', shape: { kind: 'box', width: 70, height: 1, depth: 160, fillet: 0 }, position: [ex + nx * 25, Y, ez + nz * 25], rotation: [0, (Math.atan2(tx, tz) * 180) / Math.PI + 90, 0] });
+    fuse('wing', id, [ex - nx * 5, Y, ez - nz * 5]);
+  }
+  // ducted fan above the tail: pylon, duct (open both ends), hub and blades
+  const fx = 470, fy = Y + 92;
+  part(p, { id: 'pylon', name: 'Fan pylon', materialId: 'cfrp-qi', shape: { kind: 'box', width: 80, height: 36, depth: 6, fillet: 0 }, position: [fx, Y + 22, 0] });   // from the wing's top (Y+4) to the duct (fy − 52)
+  fuse('body', 'pylon', [fx, Y + 22, 0]);
+  fuse('wing', 'pylon', [fx, Y + 4, 0]);        // it stands on the wing too (8 mm thick: top at Y + 4)
+  part(p, { id: 'duct', name: 'Fan duct', materialId: 'cfrp-qi', shape: { kind: 'cylinder', radius: 52, length: 100 }, shell: { hollow: true, wall: 1, openEnds: true }, position: [fx, fy, 0], rotation: [0, 0, 90] });
+  fuse('pylon', 'duct', [fx, fy - 50, 0]);
+  part(p, { id: 'fanHub', name: 'Fan hub', materialId: 'al-6061-t6', shape: { kind: 'cone', radiusBottom: 4, radiusTop: 16, length: 40 }, position: [fx - 10, fy, 0], rotation: [0, 0, -90] });
+  for (let k = 0; k < 7; k++) {
+    const phi = (k * 360) / 7, D = Math.PI / 180;
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), phi * D).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 55 * D));
+    const c = new THREE.Vector3(0, 25, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), phi * D).add(new THREE.Vector3(fx - 10, fy, 0));   // r 8–42: from inside the hub to 8 mm short of the duct
+    const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+    part(p, { id: `fan${k}`, name: `Fan blade ${k + 1}`, materialId: 'cfrp-qi', shape: { kind: 'box', width: 14, height: 34, depth: 1, fillet: 0 }, position: [c.x, c.y, c.z], rotation: [e.x / D, e.y / D, e.z / D] });
+    fuse('fanHub', `fan${k}`, [fx - 10, fy + 9 * Math.cos(phi * D), 9 * Math.sin(phi * D)]);
+  }
+  // the hub on a strut down to the duct's wall, so the fan is held
+  // behind the blades, from the duct's floor up into the wide rear of the hub
+  part(p, { id: 'fanStrut', name: 'Fan strut', materialId: 'cfrp-qi', shape: { kind: 'box', width: 8, height: 38, depth: 3, fillet: 0 }, position: [fx + 6, fy - 32, 0] });
+  fuse('duct', 'fanStrut', [fx + 6, fy - 50.5, 0]);
+  fuse('fanStrut', 'fanHub', [fx + 6, fy - 13.5, 0]);
+  // tail: a small fin up, two small planes out, at the very end of the taper
+  part(p, { id: 'finV', name: 'Tail fin', materialId: 'cfrp-qi', shape: { kind: 'box', width: 110, height: 70, depth: 1.5, fillet: 0 }, position: [835, Y + 38, 0], rotation: [0, 0, -12] });
+  fuse('body', 'finV', [840, Y + 8, 0]);
+  for (const side of [1, -1]) {
+    const id = side > 0 ? 'finL' : 'finR';
+    part(p, { id, name: `Tail plane ${side > 0 ? 'left' : 'right'}`, materialId: 'cfrp-qi', shape: { kind: 'box', width: 90, height: 1.5, depth: 70, fillet: 0 }, position: [845, Y, side * 40] });
+    fuse('body', id, [845, Y, side * 8]);
+  }
+  // ── outer wings (owner #106): foam panels stowed flat under the main wing, each turned by a real servo
+  // (MG996R, 9.4 kg·cm, catalogue: it turns 60° each way) on a vertical axis near the wing tip. Folded =
+  // pointing back and 20° in (tucked under the main wing); out = swept back 50° past the tip — a 60° swing,
+  // span 1.3 → ~1.5 m. The smaller SG90 turns 90° but holds only 0.18 N·m; the air on a panel at 40 m/s
+  // pushes ~0.4 N·m about the pin. Out they add span and area: more lift at the same speed.
+  const pin = { x: -40, s: 520 }, panelL = 380, panelC = 140, panelT = 6, SWING = 60;
+  const D2 = Math.PI / 180;
+  const stow = new THREE.Vector2(Math.cos(-20 * D2), Math.sin(-20 * D2)), outDir = new THREE.Vector2(Math.cos(40 * D2), Math.sin(40 * D2));   // (x, s)
+  for (const side of [1, -1]) {
+    const id = side > 0 ? 'outerL' : 'outerR';
+    const d = wings === 'out' ? outDir : stow;
+    // plan (x, s) → world (x, z = −s); the panel's long side (its Z) along d, its inner end 20 mm past the pin
+    const dx = d.x, dz = -d.y * side;
+    const c: [number, number, number] = [pin.x + dx * (panelL / 2 - 20), Y - 4 - panelT / 2 - 0.5, -pin.s * side + dz * (panelL / 2 - 20)];
+    part(p, { id, name: `Outer wing ${side > 0 ? 'left' : 'right'} (folds out)`, materialId: 'xps', shape: { kind: 'box', width: panelC, height: panelT, depth: panelL, fillet: 0 }, position: c, rotation: [0, (Math.atan2(dx, dz) * 180) / Math.PI, 0] });
+    // the servo's axis, in the wing's frame (its Z is world −Y): turning out is about world +Y on the left
+    // (+s) side and world −Y on the right — so its "+" always swings the panel out
+    (p.devices ??= []).push({ id: `servo${side > 0 ? 'L' : 'R'}`, kind: 'servo', spec: 'mg996r', a: 'wing', b: id, point: worldToLocal(p.nodes, 'wing', [pin.x, Y - 4, -pin.s * side]), axis: [0, 0, -side], set: wings === 'out' ? 0 : SWING, on: true });
+  }
+  // ── cargo mount (owner #106): a carbon rail under the fuselage, right under the balance point so a load
+  // doesn't tip the nose; brackets bolt on (M3 × 2 each) — unbolt one and bolt on another size to swap it.
+  // Each bracket here is a PETG sleeve, Ø 60 inside, for a 330 ml bottle (Ø 60): held by a press fit.
+  const cx = 60;
+  part(p, { id: 'rail', name: 'Cargo rail', materialId: 'cfrp-qi', shape: { kind: 'box', width: 180, height: 2, depth: 130, fillet: 0 }, position: [cx, Y - 55, 0] });   // a 2 mm carbon plate, wide enough to reach over both brackets (~75 g)
+  fuse('body', 'rail', [cx, Y - 54.5, 0]);
+  if (cargo) {
+    for (const side of [1, -1]) {
+      const k = side > 0 ? 'L' : 'R', z = side * 36, yc = Y - 56 - 31.4;
+      part(p, { id: `bracket${k}`, name: `Bottle bracket ${side > 0 ? 'left' : 'right'} (bolted, swappable)`, materialId: 'petg', shape: { kind: 'cylinder', radius: 31.5, length: 120 }, shell: { hollow: true, wall: 1.5, openEnds: true }, position: [cx, yc, z], rotation: [0, 0, 90] });
+      (p.joints ??= []).push({ id: `j${n++}`, a: 'rail', b: `bracket${k}`, kind: 'bolted', point: worldToLocal(p.nodes, 'rail', [cx, Y - 56, z]), fastener: { size: 'M3', count: 2 } });
+      // a 330 ml long-neck bottle: glass, body Ø 60 × 150, shoulder, neck Ø 26; neck forward (less drag)
+      part(p, { id: `bottle${k}`, name: `Beer bottle ${side > 0 ? 'left' : 'right'} (glass)`, materialId: 'glass', shape: { kind: 'turned', sections: [{ length: 150, bottom: 30, top: 30 }, { length: 50, bottom: 30, top: 13 }, { length: 30, bottom: 13, top: 13 }] }, shell: { hollow: true, wall: 3, openEnds: false }, position: [cx - 40, yc, z], rotation: [0, 0, 90] });
+      (p.joints ??= []).push({ id: `j${n++}`, a: `bracket${k}`, b: `bottle${k}`, kind: 'press', point: worldToLocal(p.nodes, `bracket${k}`, [cx, yc - 30, z]) });
+      // the beer: (nearly) water filling the bottle's body, 320 ml
+      part(p, { id: `beer${k}`, name: `Beer ${side > 0 ? 'left' : 'right'} (330 ml)`, materialId: 'water', shape: { kind: 'cylinder', radius: 27, length: 140 }, position: [cx - 1, yc, z], rotation: [0, 0, 90] });
+      fuse(`bottle${k}`, `beer${k}`, [cx, yc - 27, z]);
+    }
+  }
+  p.environment.airspeed = airspeed; p.environment.angleOfAttack = aoa;
+  return p;
+}
+
+/**
  * The wing the air tests measure (src/kernel/aero.test.ts): 300 mm chord × 900 mm span, in a 20 m/s wind at
  * `aoa`. Read World → Lift & drag. Outline NACA code, or null for a flat 6 mm sheet; `holes` drills Ø80 mm holes.
  */
@@ -370,6 +491,8 @@ export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'drop', label: 'Sheet and ball let go from 5 m', build: () => dropExample() },
   { id: 'drop-tilted', label: 'Sheet tilted 30° and ball let go from 5 m', build: () => dropExample({ tiltDeg: 30 }) },
   { id: 'turbine', label: 'Turbine from parts, 8 m/s wind', build: () => turbineExample() },
+  { id: 'humboldt', label: 'The Humboldt — diamond-wing drone, wings out, 2 beers (World → Lift & drag)', build: () => humboldtExample() },
+  { id: 'humboldt-folded', label: 'The Humboldt — wings folded (Play: the servos swing them out)', build: () => humboldtExample({ wings: 'folded' }) },
   { id: 'jet-engine', label: 'Jet engine layout from parts (spins in 15 m/s wind; no fuel or thrust yet)', build: () => jetEngineExample() },
   { id: 'turbine-30', label: 'Turbine, 30 blades round a cone, 8 m/s wind', build: () => bladedRotorExample() },
   { id: 'turbine-flat', label: 'Turbine with flat blades (0°), 8 m/s wind', build: () => turbineExample({ pitchDeg: 0 }) },

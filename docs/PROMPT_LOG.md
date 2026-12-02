@@ -445,3 +445,12 @@
 > Add to logs
 
 **Interpretation:** heat must emerge from the same world, coupled to everything else, never as a feature: heat spreads through solid material (across a plate, out from a hot spot); flows across contacts between parts (a battery pressed on a mount, a bolted joint); is carried away by air — faster where air moves faster, so fins ("radiator style") and holes change the cooling by themselves (a hole removes material and surface but can let cooling air through); and radiates. And it feeds back ("butterfly effect"): parts expand and clearances close, materials soften or melt (structure check weakens), friction makes heat, hot air rises. Research how these couple in the real world and how simulators do it, before building layer 3. Rule: physics and shapes decide, never a label.
+
+### 59 — Test: a flat panel vs a ball, dropped from the same height
+> As a test of this btw I had the idea (very crude to only really test one thing) but a flat panel vs a ball dropping from same height. Panel should fall slower
+>
+> And remember: physics engine. No preset. Real world physic rules and consequences etc. all tied together
+>
+> Add to handoff if you understand
+
+**Interpretation:** a first, crude acceptance test for layer 2 air that tests one thing only: air pushes on surfaces, nothing knows what a panel or a ball is. Physics: drag ≈ ½·ρ·v²·C_d·A, so a panel falling face-down (large area for its mass) reaches a low top speed v_t = √(2mg / (ρ·C_d·A)) and lands later; the ball keeps accelerating longer. Consequences that must also emerge, all tied together: with the air law switched off (vacuum) both land at the same time (Galileo, the control); dropped edge-down the panel falls nearly as fast as the ball; tilted, air pushes it sideways too so it drifts/flutters/tumbles (falling leaf); a heavier panel of the same shape falls faster; thinner air (altitude, Mars preset) makes everything fall faster.

@@ -4,11 +4,12 @@
 import type { Law, Reader } from './kernel';
 import type { Part, Project } from '../core/model';
 import type { Material } from '../core/materials';
-import { shapeProps, surfaceArea, shapeExtents, thinSection } from '../core/shapes';
+import { shapeProps } from '../core/shapes';
+import { airLoad } from '../core/air';
+import { modelFaces } from '../sim/airFaces';
 import { atmosphere as isa, geopotential } from '../core/atmosphere';
 import { worldTransform } from '../core/model';
 import { m3, v3, type Mat3, type Vec3 } from '../core/math';
-import { wingBalance } from '../core/balance';
 import { beamSection, isBeamLike, type LoadPath } from '../core/structure';
 
 export interface Ctx {
@@ -422,112 +423,64 @@ const deflection: L = {
   run: (c, r) => ({ deflect: (num(r(c.part!.id, 'jMmag')) * num(r(c.part!.id, 'L')) ** 2) / (3 * num(r(c.part!.id, 'E')) * 1e9 * num(r(c.part!.id, 'I'))) }),
 };
 
-// ─── Aerodynamics: instant estimates ───────────────────────────────────────
-// Thin-airfoil / lifting-line lift and component drag build-up. Good to ~±20 %
-// for streamlined shapes in attached flow; not valid near or beyond stall.
+// ─── Aerodynamics: the push of air on every face ───────────────────────────
+// The same face forces Play uses (core/air.ts), worked out for the model held still in a wind of the set
+// airspeed and angle. No part is a wing by name or shape: every face of every part counts, and lift, drag
+// and balance are just how those pushes add up.
 
 const flowing = (r: Reader) => continuum(r) && num(r('world', 'v')) > 0;
+const rad = (deg: number) => (deg * Math.PI) / 180;
+/** Air relative to the model: arriving from the front (−X) and, at angle α, from below. */
+const windAt = (v: number, aoaDeg: number): Vec3 => [v * Math.cos(rad(aoaDeg)), v * Math.sin(rad(aoaDeg)), 0];
 
-const partDrag: L = {
-  id: 'part-drag', name: 'Skin friction & shape drag', domain: 'Flow', scope: 'part',
-  formula: 'D₀ = q · C_f · FF · S_wet,   C_f = 1.328/√Re (laminar) → 0.455/(log₁₀Re)^2.58 − 1700/Re',
-  explain: 'Air rubbing along a surface (skin friction) plus extra drag for how blunt the shape is (form factor). Long, smooth, slender shapes have little; blunt or stubby shapes a lot more.',
-  concept: 'drag', confidence: 'estimate', toggleable: true,
-  produces: [{ key: 'Swet', label: 'Wetted area', unit: 'm²' }, { key: 'Cf', label: 'Skin-friction coefficient', unit: '' }, { key: 'FF', label: 'Form factor', unit: '' }, { key: 'D0', label: 'Parasite drag', unit: 'N' }],
-  applies: (_, r) => flowing(r),
-  run: (c, r) => {
-    const s = c.part!.shape;
-    r(c.part!.id, 'shape');
-    const Swet = surfaceArea(s) * 1e-6;
-    const ext = shapeExtents(s);
-    const thin = thinSection(s);
-    const len = (thin ? thin.chord : Math.max(...ext)) * 1e-3;
-    const Re = (num(r('world', 'rho')) * num(r('world', 'v')) * len) / num(r('world', 'mu'));
-    // laminar below transition; Schlichting's mixed laminar/turbulent plate above it (no jump at 5×10⁵)
-    const lam = 1.328 / Math.sqrt(Math.max(Re, 1));
-    const Cf = Re < 5e5 ? lam : Math.max(lam, 0.455 / Math.log10(Re) ** 2.58 - 1700 / Re);
-    let FF: number;
-    if (thin) {
-      const t = thin.thickness;
-      FF = 1 + (0.6 / 0.3) * t + 100 * t ** 4;
-    } else {
-      const sorted = [...ext].sort((a, b) => b - a);
-      const f = Math.max(1, sorted[0] / Math.max(sorted[1], 1e-6)); // fineness ratio
-      FF = Math.min(4, 1 + 60 / f ** 3 + f / 400);
-    }
-    return { Swet, Cf, FF, D0: num(r('world', 'q')) * Cf * FF * Swet };
-  },
-};
-
-/** Parts that are thin surfaces by their geometry (core/shapes.ts thinSection) — no part is a "wing" by name.
- *  Until the air layer computes forces on every surface, the quick lift estimate uses these. */
-const wingIds = (p: Project) => Object.values(p.nodes).filter((n) => n.type === 'part' && !n.cutFrom && thinSection(n.shape)).map((n) => n.id);
-
-const wingLift: L = {
-  id: 'wing-lift', name: 'Lift from thin surfaces', domain: 'Flow', scope: 'assembly',
-  formula: 'C_L = 2π·(α − α₀) / (1 + 2/AR),  L = q·S·C_L  (capped at C_L,max ≈ 1.3)',
-  explain: 'A thin surface moving through air at an angle turns the air downward and gets pushed up — that is what a wing is, whatever you call it. Every part whose outline is thin compared with its length counts here. More speed, more area or a steeper angle gives more lift — until the airflow tears away (stall). Long, narrow surfaces (high aspect ratio) are more efficient. This is a quick estimate; the air layer will compute the push on every surface.',
+const airOnFaces: L = {
+  id: 'air-on-faces', name: 'Air pushing on every face', domain: 'Flow', scope: 'assembly',
+  formula: 'F = Σ faces [ −n·q·cos²θ·A  +  ½ρU_t²·C_f·A ],   q = ½ρV²',
+  explain: 'Air pushes on every face of every part: hardest on faces turned straight into it (the full “stopping pressure” q), less the more a face is tilted, not at all on faces turned away. Air sliding along a face drags it along a little (skin friction). Lift is the part of the total push at right angles to the air, drag the part along it. Nothing decides what is a wing — a big flat face tilted into the air gets pushed, a steel cube has little face area for its weight. Limits of this first air model: it treats each face on its own, so it misses the faster air (and suction) over a curved or tilted top. Wings get far too little lift until the coupled flow model (faces that see each other) lands; drag of blunt things is within ~15 % of measurements.',
   concept: 'lift', confidence: 'estimate', toggleable: true,
   produces: [
-    { key: 'S', label: 'Lifting area', unit: 'm²' }, { key: 'AR', label: 'Aspect ratio', unit: '' }, { key: 'CL', label: 'Lift coefficient', unit: '' },
-    { key: 'lift', label: 'Lift', unit: 'N' }, { key: 'stalled', label: 'Stalled', unit: '' },
+    { key: 'lift', label: 'Lift', unit: 'N' }, { key: 'drag', label: 'Drag', unit: 'N' }, { key: 'side', label: 'Side force', unit: 'N' },
+    { key: 'CdA', label: 'Drag area (C_d·A)', unit: 'm²' }, { key: 'LD', label: 'Lift-to-drag ratio', unit: '' },
+    { key: 'pitchM', label: 'Nose-down moment about the centre of mass', unit: 'N·m' }, { key: 'power', label: 'Power to overcome drag', unit: 'W' },
   ],
-  applies: (c, r) => flowing(r) && wingIds(c.project).length > 0,
+  applies: (c, r) => flowing(r) && modelFaces(c.project).count > 0,
   run: (c, r) => {
-    let S = 0, b = 0, camber = 0;
-    for (const id of wingIds(c.project)) {
-      const ts = thinSection((c.project.nodes[id] as Part).shape);
-      if (!ts) continue;
-      r(id, 'shape');
-      S += (ts.chord * ts.length) / 1e6;
-      b += ts.length / 1000;
-      camber = Math.max(camber, ts.camber);
-    }
-    const AR = (b * b) / S;
-    const alpha0 = -camber * 100 * 1.05; // ≈ zero-lift angle of a thin cambered section (thin-airfoil theory), degrees
-    const a = (2 * Math.PI) / (1 + 2 / AR);
-    const raw = a * ((num(r('world', 'aoa')) - alpha0) * Math.PI) / 180;
-    const CLmax = 1.3;
-    const CL = Math.max(-CLmax, Math.min(CLmax, raw));
-    return { S, AR, CL, lift: num(r('world', 'q')) * S * CL, stalled: Math.abs(raw) > CLmax };
+    const v = num(r('world', 'v')), rho = num(r('world', 'rho')), mu = num(r('world', 'mu')), aoa = num(r('world', 'aoa'));
+    const cg = r('model', 'cg') as Vec3;
+    partIds(c.project).forEach((id) => r(id, 'shape'));
+    const u = windAt(v, aoa), uh = v3.scale(u, 1 / v);
+    const l = airLoad(modelFaces(c.project), { rho, mu }, u, [0, 0, 0], [0, 0, 0], cg);
+    const drag = v3.dot(l.F, uh), lift = v3.dot(l.F, [-uh[1], uh[0], 0]), q = 0.5 * rho * v * v;
+    return { lift, drag, side: l.F[2], CdA: drag / q, LD: drag > 0 ? lift / drag : 0, pitchM: l.M[2], power: drag * v };
   },
 };
 
-const totalDrag: L = {
-  id: 'total-drag', name: 'Total drag', domain: 'Flow', scope: 'assembly',
-  formula: 'D = Σ D₀ + q·S·C_L² / (π·e·AR)   (e ≈ 0.8)',
-  explain: 'All the parts’ friction and shape drag, plus “induced” drag — the price wings pay for making lift. Induced drag is largest when flying slowly at a high angle.',
-  concept: 'drag', confidence: 'estimate', toggleable: true,
-  produces: [{ key: 'drag', label: 'Total drag', unit: 'N' }, { key: 'Di', label: 'Induced drag', unit: 'N' }, { key: 'LD', label: 'Lift-to-drag ratio', unit: '' }, { key: 'power', label: 'Power to overcome drag', unit: 'W' }],
-  applies: (_, r) => flowing(r),
+const pitchStability: L = {
+  id: 'pitch-stability', name: 'Does the nose return into the wind?', domain: 'Flow', scope: 'assembly',
+  formula: 'dM/dα  (moment about the centre of mass, α ± 1°)',
+  explain: 'Tip the model’s nose up a little into the air. If the air’s push then turns the nose back down, the model is stable in pitch: it weathervanes into the wind like an arrow. That happens when the air pushes mostly behind the centre of mass. Moving heavy parts forward, or adding face area at the back, makes it more stable. Worked out from the same face forces as lift and drag (same limits).',
+  concept: 'balance', confidence: 'estimate', toggleable: false,
+  produces: [{ key: 'dMda', label: 'Nose-down moment per degree', unit: 'N·m/°' }, { key: 'stable', label: 'Pitch', unit: '' }],
+  applies: (c, r) => flowing(r) && modelFaces(c.project).count > 0 && !c.project.environment.world?.disabled?.includes('air-on-faces'),
   run: (c, r) => {
-    let D0 = 0;
-    for (const id of partIds(c.project)) { const d = (() => { try { return num(r(id, 'D0')); } catch { return 0; } })(); D0 += d; }
-    let Di = 0, L = 0;
-    try {
-      const CL = num(r('model', 'CL')), S = num(r('model', 'S')), AR = num(r('model', 'AR'));
-      Di = (num(r('world', 'q')) * S * CL * CL) / (Math.PI * 0.8 * AR);
-      L = num(r('model', 'lift'));
-    } catch { /* no wings */ }
-    const D = D0 + Di;
-    return { drag: D, Di, LD: D > 0 ? L / D : 0, power: D * num(r('world', 'v')) };
+    const v = num(r('world', 'v')), rho = num(r('world', 'rho')), mu = num(r('world', 'mu')), aoa = num(r('world', 'aoa'));
+    const cg = r('model', 'cg') as Vec3;
+    const at = (a: number) => airLoad(modelFaces(c.project), { rho, mu }, windAt(v, a), [0, 0, 0], [0, 0, 0], cg).M[2];
+    const dMda = (at(aoa + 1) - at(aoa - 1)) / 2;
+    return { dMda, stable: Math.abs(dMda) < 1e-9 ? 'neutral' : dMda > 0 ? 'stable — the nose returns into the wind' : 'unstable — the nose keeps rising' };
   },
 };
 
 const flightBalance: L = {
   id: 'lift-vs-weight', name: 'Does it fly?', domain: 'Flow', scope: 'assembly',
-  formula: 'L / W,   v_stall = √(2W / (ρ·S·C_L,max)),   v_needed = √(2W / (ρ·S·C_L))',
-  explain: 'To fly level, lift must equal weight. Below the stall speed no angle of attack gives enough lift. “Speed needed” is how fast you must go at the current angle.',
+  formula: 'L / W,   v_needed = v·√(W / L)',
+  explain: 'To fly level, lift must equal weight. Lift grows with the square of speed, so the speed that would make lift equal weight at this angle is today’s speed × √(weight ÷ lift).',
   concept: 'lift', confidence: 'estimate', toggleable: false,
-  produces: [{ key: 'LW', label: 'Lift ÷ weight', unit: '' }, { key: 'vStall', label: 'Stall speed', unit: 'm/s' }, { key: 'vNeeded', label: 'Speed needed at this angle', unit: 'm/s' }],
-  applies: (c, r) => flowing(r) && wingIds(c.project).length > 0 && num(r('world', 'g')) > 0,
+  produces: [{ key: 'LW', label: 'Lift ÷ weight', unit: '' }, { key: 'vNeeded', label: 'Speed needed at this angle', unit: 'm/s' }],
+  applies: (_, r) => flowing(r) && num(r('world', 'g')) > 0 && (() => { try { r('model', 'lift'); return true; } catch { return false; } })(),
   run: (_, r) => {
-    const W = num(r('model', 'W')), rho = num(r('world', 'rho')), S = num(r('model', 'S')), CL = num(r('model', 'CL'));
-    return {
-      LW: num(r('model', 'lift')) / W,
-      vStall: Math.sqrt((2 * W) / (rho * S * 1.3)),
-      vNeeded: CL > 0 ? Math.sqrt((2 * W) / (rho * S * CL)) : Infinity,
-    };
+    const W = num(r('model', 'W')), L = num(r('model', 'lift')), v = num(r('world', 'v'));
+    return { LW: L / W, vNeeded: L > 0 ? v * Math.sqrt(W / L) : Infinity };
   },
 };
 
@@ -593,23 +546,14 @@ const totalWeight: L = {
   produces: [{ key: 'W', label: 'Weight', unit: 'N' }],
   run: (_, r) => ({ W: num(r('model', 'M')) * num(r('world', 'g')) }),
 };
-const balance: L = {
-  id: 'wing-balance', name: 'Balance along the lifting surfaces', domain: 'Mass', scope: 'assembly',
-  formula: 'x_cg / c̄  (rule of thumb: 25–35 %)', explain: 'Where the centre of gravity sits under the wing. Too far back and the aircraft is unstable; too far forward and it is sluggish.',
-  concept: 'balance', confidence: 'standard', toggleable: false,
-  produces: [{ key: 'cgChord', label: 'CG along mean chord', unit: '' }],
-  applies: (c) => Object.values(c.project.nodes).some((n) => n.type === 'part' && !n.cutFrom && thinSection(n.shape)),
-  run: (c, r) => ({ cgChord: wingBalance(c.project, r('model', 'cg') as Vec3)?.cgFraction ?? 0 }),
-};
-
 export const LAWS: L[] = [
   gravityInverseSquare, gravityUniform, orbit, weightFraction,
   AIR, MARS, LAB, VACUUM, idealGas, speedOfSound, sutherland, dynamicPressure, machLaw, reynoldsLaw,
   geometry, ambientEquilibrium, thermalExpansion, rigidSize, hotVolume, knownMass, massFromDensity, effectiveDensity, weightLaw,
   phaseLaw, stiffnessDerate, stiffnessNominal, massDistribution,
   attachment, jointLoad, beamSectionLaw, bendingStress, safetyFactor, deflection,
-  totalMass, centreOfMass, parallelAxis, totalWeight, balance, weakestLink,
-  partDrag, wingLift, totalDrag, flightBalance,
+  totalMass, centreOfMass, parallelAxis, totalWeight, weakestLink,
+  airOnFaces, pitchStability, flightBalance,
 ];
 
 export type { Reader };

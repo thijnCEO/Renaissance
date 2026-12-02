@@ -52,8 +52,10 @@ export interface Environment {
   airspeed: number;
   /** offset from ISA temperature, K */
   temperatureOffset: number;
-  /** wing angle to the oncoming air, degrees */
+  /** how far the air comes up from below the model's nose (−X end) in the instant readouts, degrees */
   angleOfAttack?: number;
+  /** wind in Play: speed (m/s) and the compass direction it blows toward (0° = +X, 90° = −Z), horizontal */
+  wind?: { speed: number; toward: number };
   /** structure check: multiples of gravity the model must survive (1 = resting) */
   loadFactor?: number;
   /** controlled-environment settings (planet, air model, switched-off laws) */

@@ -8,7 +8,7 @@ import { allMaterials } from '../app/store';
 import { loadPath } from '../core/structure';
 import { shapeProps } from '../core/shapes';
 import { isCut } from '../core/cuts';
-import { thinSection } from '../core/shapes';
+import { flowLength } from '../sim/airFaces';
 
 export type WorldPreset = 'earth' | 'mars' | 'moon' | 'orbit' | 'lab';
 export type AtmosphereKind = 'isa' | 'mars' | 'lab' | 'none';
@@ -39,13 +39,13 @@ export const PRESETS: Record<WorldPreset, { label: string; blurb: string; settin
 export const defaultWorld = (): WorldSettings => ({ preset: 'earth', disabled: [], ...PRESETS.earth.settings });
 
 /** Older projects have no world block; fill it in. */
-export const worldOf = (p: Project): WorldSettings => ({ ...defaultWorld(), ...(p.environment.world ?? {}) });
+export const worldOf = (p: Project): WorldSettings => {
+  const w = { ...defaultWorld(), ...(p.environment.world ?? {}) };
+  // session 4: the thin-surface lift and per-part drag laws became one law, air on every face
+  if (w.disabled.some((d) => d === 'wing-lift' || d === 'part-drag')) w.disabled = [...new Set(w.disabled.map((d) => (d === 'wing-lift' || d === 'part-drag' ? 'air-on-faces' : d)))];
+  return w;
+};
 
-function refLength(p: Project): number {
-  let chord = 0;
-  for (const n of Object.values(p.nodes)) if (n.type === 'part') { const ts = thinSection(n.shape); if (ts) chord = Math.max(chord, ts.chord); }
-  return (chord || 1000) / 1000;
-}
 
 export function buildKernel(project: Project): Kernel<Ctx> {
   const world = worldOf(project);
@@ -65,7 +65,7 @@ export function buildKernel(project: Project): Kernel<Ctx> {
   seed('world', 'atmo', 'Atmosphere model', '', world.atmosphere);
   seed('world', 'labT', world.atmosphere === 'none' ? 'Surroundings temperature' : 'Chamber temperature', '°C', world.labT);
   seed('world', 'labP', 'Chamber pressure', 'Pa', world.labP);
-  seed('world', 'L', 'Reference length (chord of the longest thin surface)', 'm', refLength(project));
+  seed('world', 'L', 'Length the air travels along the model (its size in X)', 'm', flowLength(project));
   seed('world', 'n', 'Load factor', 'g', env.loadFactor ?? 1);
   seed('world', 'aoa', 'Angle of attack', '°', env.angleOfAttack ?? 4);
 

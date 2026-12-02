@@ -101,8 +101,21 @@ export function pinHingeExample(o: PinHingeOptions = {}): Project {
   return p;
 }
 
+/** Owner's test #59: a flat aluminium sheet and an aluminium ball let go from the same height. Only parts;
+ *  air pushes on their faces. Optional: the sheet tilted (it drifts), or edge-down. */
+export function dropExample(o: { tiltDeg?: number } = {}): Project {
+  const p = emptyProject();
+  part(p, { id: 'sheet', name: 'Sheet 300 × 300 × 1 mm', shape: { kind: 'box', width: 300, height: 1, depth: 300, fillet: 0 }, position: [-250, 5000, 0], rotation: [0, 0, o.tiltDeg ?? 0] });
+  part(p, { id: 'ball', name: 'Ball Ø40 mm', shape: { kind: 'sphere', radius: 20 }, position: [250, 5000, 0] });
+  part(p, { id: 'floor', name: 'Floor', shape: { kind: 'box', width: 1200, height: 20, depth: 800, fillet: 0 }, position: [0, -10, 0], anchored: true, materialId: 'birch-ply' });
+  p.environment.airspeed = 0;
+  return p;
+}
+
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'pin-hinge', label: 'Pin hinge, built from parts', build: () => pinHingeExample() },
   { id: 'pin-hinge-no-stoppers', label: 'Pin hinge, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false }) },
+  { id: 'drop', label: 'Sheet and ball let go from 5 m', build: () => dropExample() },
+  { id: 'drop-tilted', label: 'Sheet tilted 30° and ball let go from 5 m', build: () => dropExample({ tiltDeg: 30 }) },
   { id: 'pin-knuckles-no-leaf', label: 'Loose pin in knuckles, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false, topLeaf: false }) },
 ];

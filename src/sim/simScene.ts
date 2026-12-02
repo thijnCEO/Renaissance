@@ -19,6 +19,8 @@ import { materialLookup } from '../app/store';
 import { getGeometry, partGeometry } from '../viewport/geometry';
 import { matterParts, cutPieces, cutsInto } from '../core/cuts';
 import { worldMatrix } from '../viewport/interference';
+import type { Faces } from '../core/air';
+import { facesOf } from './airFaces';
 
 export type ColliderShape =
   | { kind: 'hull'; points: Float32Array }
@@ -55,6 +57,8 @@ export interface SimBody {
   colliders: SimCollider[];
   /** each part's pose relative to the body frame (mm) */
   partLocal: Map<string, THREE.Matrix4>;
+  /** every face air can reach, body frame (m, origin = centre of mass); moving bodies only */
+  faces?: Faces;
 }
 
 export interface SimJoint {
@@ -364,8 +368,11 @@ export function buildSimScene(project: Project): SimScene {
     }
     const id = `body:${root}`;
     ids.forEach((pid) => bodyOfPart.set(pid, id));
+    const anchored = ids.some((pid) => (project.nodes[pid] as Part).anchored);
+    const toM = new THREE.Matrix4().makeScale(1e-3, 1e-3, 1e-3);
+    const faces = anchored ? undefined : facesOf(project, ids.map((pid) => project.nodes[pid] as Part), (p) => toM.clone().multiply(partLocal.get(p.id)!));
     bodies.push({
-      id, parts: ids, anchored: ids.some((pid) => (project.nodes[pid] as Part).anchored),
+      id, parts: ids, anchored, faces,
       mass: Math.max(mp.mass, 1e-6), com,
       principal: eig.values.map((v) => Math.max(v, 1e-9)) as Vec3,
       frame: [q.x, q.y, q.z, q.w], colliders, partLocal,

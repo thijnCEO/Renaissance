@@ -2,63 +2,62 @@ import { describe, it, expect } from 'vitest';
 import { emptyProject, ROOT, type Part, type Project } from '../core/model';
 import { buildKernel, defaultWorld, PRESETS } from './world';
 
-/** A 1.4 m span, 220 mm chord NACA 2412 wing carrying a 1.68 kg model (like the demo glider). */
-function glider(): Project {
+const add = (p: Project, part: Partial<Part> & Pick<Part, 'id' | 'shape'>) => {
+  p.nodes[part.id] = { name: part.id, type: 'part', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: null, ...part } as Part;
+  p.children[ROOT].push(part.id);
+};
+/** A 300 × 300 × 1 mm sheet standing face-on to air arriving along X. */
+function plate(v = 20): Project {
   const p = emptyProject();
-  const add = (part: Partial<Part> & Pick<Part, 'id' | 'shape'>) => {
-    p.nodes[part.id] = { name: part.id, type: 'part', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps', massOverride: null, ...part } as Part;
-    p.children[ROOT].push(part.id);
-  };
-  add({ id: 'wL', shape: { kind: 'profile', length: 700, outline: { from: 'naca', code: '2412', chord: 220 } }, massOverride: 0.1, position: [0, 0, 400] });
-  add({ id: 'wR', shape: { kind: 'profile', length: 700, outline: { from: 'naca', code: '2412', chord: 220 } }, massOverride: 0.1, position: [0, 0, -400] });
-  add({ id: 'body', shape: { kind: 'capsule', radius: 45, length: 1000 }, rotation: [0, 0, 90], massOverride: 1.484 });
-  p.environment.airspeed = 20;
-  p.environment.angleOfAttack = 4;
+  add(p, { id: 'plate', shape: { kind: 'box', width: 1, height: 300, depth: 300, fillet: 0 } });
+  p.environment.airspeed = v;
+  p.environment.angleOfAttack = 0;
   return p;
 }
+const drag = (p: Project) => buildKernel(p).get('model', 'drag') as number;
 
-describe('lift & drag (instant estimates)', () => {
-  it('finite-wing lift matches hand calculation', () => {
-    const k = buildKernel(glider());
-    const S = 2 * 0.22 * 0.7, b = 1.4, AR = (b * b) / S;
-    const CL = ((2 * Math.PI) / (1 + 2 / AR)) * ((4 + 2.1) * Math.PI) / 180;
-    expect(k.get('model', 'S') as number).toBeCloseTo(S, 9);
-    expect(k.get('model', 'CL') as number).toBeCloseTo(CL, 6);
-    expect(k.get('model', 'lift') as number).toBeCloseTo((k.get('world', 'q') as number) * S * CL, 6);
+describe('air on every face (instant readouts)', () => {
+  it('a flat plate face-on: drag grows with the square of speed', () => {
+    const d10 = drag(plate(10)), d20 = drag(plate(20)), d40 = drag(plate(40));
+    expect(d20 / d10).toBeGreaterThan(3.95); expect(d20 / d10).toBeLessThan(4.05);
+    expect(d40 / d20).toBeGreaterThan(3.95); expect(d40 / d20).toBeLessThan(4.05);
+    // ≈ q·A with C_d ≈ 1 (measured: 1.17)
+    const q = 0.5 * 1.225 * 20 * 20;
+    expect(d20 / (q * 0.09)).toBeGreaterThan(0.98); expect(d20 / (q * 0.09)).toBeLessThan(1.05);
   });
 
-  it('stall speed and required speed are sensible for a 1.7 kg glider', () => {
-    const k = buildKernel(glider());
-    const vs = k.get('model', 'vStall') as number;
-    expect(vs).toBeGreaterThan(7);
-    expect(vs).toBeLessThan(9.5);
-    expect(k.get('model', 'vNeeded') as number).toBeGreaterThan(vs);
-    expect(k.get('model', 'LW') as number).toBeGreaterThan(1); // 20 m/s is plenty
-  });
-
-  it('drag is positive, induced drag included, L/D plausible', () => {
-    const k = buildKernel(glider());
+  it('a steel cube barely lifts: little face area for its weight', () => {
+    const p = emptyProject();
+    add(p, { id: 'cube', shape: { kind: 'box', width: 100, height: 100, depth: 100, fillet: 0 }, materialId: 'steel-1018' });
+    p.environment.airspeed = 20; p.environment.angleOfAttack = 4;
+    const k = buildKernel(p);
+    expect(Math.abs(k.get('model', 'LW') as number)).toBeLessThan(0.01);
     expect(k.get('model', 'drag') as number).toBeGreaterThan(0);
-    expect(k.get('model', 'Di') as number).toBeGreaterThan(0);
-    const ld = k.get('model', 'LD') as number;
-    expect(ld).toBeGreaterThan(5);
-    expect(ld).toBeLessThan(40);
   });
 
-  it('twice the speed → about four times the drag', () => {
-    const p = glider();
-    const d1 = buildKernel(p).get('wL', 'D0') as number;
-    p.environment.airspeed = 40;
-    const d2 = buildKernel(p).get('wL', 'D0') as number;
-    expect(d2 / d1).toBeGreaterThan(3);
-    expect(d2 / d1).toBeLessThan(4.5);
+  it('drilling a hole through the plate removes face area, so less drag', () => {
+    const solid = drag(plate());
+    const p = plate();
+    // a 100 mm hole straight through, along X (a cylinder's axis is Y until turned)
+    add(p, { id: 'hole', shape: { kind: 'cylinder', radius: 50, length: 20 }, rotation: [0, 0, 90], cutFrom: ['plate'] });
+    const holed = drag(p);
+    const expected = 1 - (Math.PI * 0.05 ** 2) / 0.09;   // 8.7 % less area
+    expect(holed / solid).toBeGreaterThan(expected - 0.02);
+    expect(holed / solid).toBeLessThan(expected + 0.02);
   });
 
-  it('too steep an angle stalls; no air, no lift', () => {
-    const p = glider();
-    p.environment.angleOfAttack = 25;
-    expect(buildKernel(p).get('model', 'stalled')).toBe(true);
+  it('no air, no lift; air law off, no air forces', () => {
+    const p = plate();
     p.environment.world = { ...defaultWorld(), preset: 'moon', ...PRESETS.moon.settings };
     expect(buildKernel(p).tryGet('model', 'lift')).toBeUndefined();
+    const q = plate();
+    q.environment.world = { ...defaultWorld(), disabled: ['air-on-faces'] };
+    expect(buildKernel(q).tryGet('model', 'drag')).toBeUndefined();
+  });
+
+  it('old saved switches for the removed lift laws now switch the air law', () => {
+    const p = plate();
+    p.environment.world = { ...defaultWorld(), disabled: ['wing-lift'] };
+    expect(buildKernel(p).tryGet('model', 'drag')).toBeUndefined();
   });
 });

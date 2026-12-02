@@ -3,7 +3,6 @@ import { applyOperations, PlanSchema, type Operation } from './operations';
 import { emptyProject, ROOT } from '../core/model';
 import { eulerFromMatrix } from '../app/store';
 import { rotationFromEulerDeg } from '../core/math';
-import { wingBalance } from '../core/balance';
 import { computeAllParts, totalMassProps } from '../core/massProperties';
 import { PRESET_MATERIALS } from '../core/materials';
 
@@ -60,8 +59,8 @@ describe('rotation round-trip', () => {
   });
 });
 
-describe('wing balance', () => {
-  it('reports CG as a fraction of chord', () => {
+describe('centre of mass of an AI-built model', () => {
+  it('a heavy ballast placed by the assistant dominates the centre of mass', () => {
     const p = emptyProject();
     applyOperations(p, [
       { ...blank, op: 'add_part', ref: 'w', shape: 'profile', dims: { ...nullDims(), chord: 200, length: 1000, naca: '0012' }, materialId: 'eps' },
@@ -69,10 +68,9 @@ describe('wing balance', () => {
       { ...blank, op: 'add_part', ref: 'ballast', shape: 'sphere', dims: { ...nullDims(), radius: 5 }, massGrams: 100000, position: { x: -50 + 60, y: 0, z: 0 } },
     ], valid);
     const parts = computeAllParts(p, (id) => PRESET_MATERIALS.find((m) => m.id === id));
-    const b = wingBalance(p, totalMassProps(p, parts).com)!;
-    expect(b.cgFraction).toBeGreaterThan(0.29);
-    expect(b.cgFraction).toBeLessThan(0.31);
-    expect(b.verdict).toBe('good');
+    const x = totalMassProps(p, parts).com[0] * 1000;
+    expect(x).toBeGreaterThan(9.9);   // ballast at x = 10 mm, 100 kg against a few grams of foam
+    expect(x).toBeLessThan(10.1);
   });
 });
 

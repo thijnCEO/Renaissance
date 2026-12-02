@@ -459,3 +459,46 @@
 > Assuming battery mount can just be made now with the new system
 
 **Answer given:** yes — from plain parts: hollow tube; battery box (Li-ion material or datasheet mass); a mount cylinder sized to the tube's inside (minus clearance); a box slightly larger than the battery set to **Empty space (cut)** inside the mount = the pocket (STL export includes it); fuse/glue the mount to the tube; battery held by contact or glued/bolted. CoM, floating detection (J), Play contact all follow. Missing: sizing is typed by hand (no "fit inside" snap), no clearance readout yet (planned), no 3D-print layer derate, no heat until layer 3.
+
+## Session 4
+
+### 61 — Start of session 4: go into the repo (with the session brief)
+> Can you go into this repo?
+
+Attached brief (verbatim):
+> Continue Renaissance (https://github.com/thijnCEO/Renaissance, branch main). You are session 4; session 3 handed off at commit 808cb13.
+>
+> Read in this order before doing anything:
+> 1. docs/HANDOFF_PROMPT.md — the full brief: my vision, my examples and thought experiments (including the turbine in the wind tunnel), rules, design rules, how to work with me.
+> 2. HANDOFF.md §0 — start with the "⚠ START HERE" item — then the exact state, owner decisions, known limitations, next steps; and §0.5 (all my ideas and theories).
+> 3. docs/plan.md — especially step 7.5 "Air model research", step 7.5b "Heat and coupling research", the panel-vs-ball test (#59) and the turbine test (#45) under layer 2 air.
+> 4. docs/PROMPT_LOG.md — all my prompts verbatim, #1–#59, with interpretations.
+> 5. docs/SESSIONS.md — who did what; add your row as session 4 when you start.
+> Then: npm install, npm test (112 should pass), npm run build, npm run dev.
+>
+> Next task: the principle applied to air and heat. Everything has lift — a giant steel cube just doesn't have enough surface area for its weight. Build the physics engine that makes a wing possible, not rules for what a wing is. No presets. Real-world physics rules and their consequences, all tied together.
+>
+> 1. Remove the thinSection "is it a lifting surface" rule (src/core/shapes.ts) and everything that relies on it (listed in HANDOFF §0).
+>
+> 2. Research before building (plan steps 7.5 and 7.5b), with small spikes and measurements, and record the decisions in HANDOFF:
+>    - Air: compare per-face push, panel/vortex-lattice and GPU lattice-Boltzmann. Air acts on the real geometry after cuts (holes reduce surface and let air through) and speeds up over slopes and curves (how lift and turbines work).
+>    - Heat: spreads through the cut geometry (a hot spot spreading across a plate), crosses contacts between parts, is carried off by the same air flow (fins and holes change cooling by themselves, "radiator style" without a radiator type), and radiates. It feeds back: expansion closes clearances, hot materials weaken or melt, friction makes heat, hot air rises — the butterfly effect, coupled like in the real world.
+>
+> 3. Build layer 2 air: wind plus forces on every face of every part from the relative wind (including the part's own motion and spin), every step in Play. Lift, drag and balance readouts become sums of those forces, each with a plain-language Why?.
+>    - First acceptance test (my #59): a flat panel and a ball dropped from the same height. The face-down panel lands later. With the air law switched off both land together (Galileo). Edge-down, the panel falls nearly as fast as the ball. Tilted, it drifts and flutters by itself. A heavier panel falls faster; thinner air (altitude, Mars) makes everything fall faster. Nothing in the code knows "panel" or "ball".
+>    - Then: a flat plate's drag grows with speed squared; a cube barely lifts; a cambered profile lifts and stalls; drilling holes in a wing lowers its lift; a turbine I build from plain parts spins in the wind tunnel only because air pushes on pitched blades, reaches a top speed and reverses with pitch (test #45).
+>    - Then the wind-tunnel lens (streamlines, pressure on surfaces).
+>
+> 4. Then layer 3 heat per the research; then clearance measurement, the pull-out tool (also a "drill here" gesture), loop cuts.
+>
+> Rules: build a world, not features. If it wouldn't work in real life it must not work in the sim, and vice versa — physics and shapes decide, never a label or a rule about what something "is". Every number gets a plain-language Why?. Calm, artisan Leonardo × defense design with no vibecoded tells. TypeScript everywhere. Check it in the browser before saying it works (dev-only hook window.__renaissance = { store, camera, size } helps Playwright checks). After every step: log my prompts verbatim + your interpretation in docs/PROMPT_LOG.md, update HANDOFF §0 + CHANGELOG.md, run npm test, commit, merge into main and push. Keep HANDOFF current so work can resume at any moment. Explain things to me in plain language; I have no physics background.
+
+**Interpretation:** start session 4 on `main` from the brief: remove the `thinSection` "is it a lifting surface" rule, research air and heat with measurements, then build layer 2 air (wind + forces on every face from the relative wind, incl. spin) with the panel-vs-ball test (#59) first, then the plate/cube/camber/holes/turbine tests, then the wind-tunnel lens; then heat. Checked first: `main` was one docs-only commit past `808cb13` (`695442f`, log #60); 112 tests pass; build OK.
+
+### 62 — "Make it look at multiple faces"
+> yeah if the model cant see it make it look at multiple faces. i dont want presets. i want actual physics applied to it.
+>
+> lets go
+
+**Interpretation:** answer to my warning that a per-face model (each face on its own) can't make air speed up over a curved top, so it can't give wing lift, flutter or stall. The owner wants the real thing: a flow model in which faces see each other (the air around one face depends on all the others), never a rule or preset for what lifts. Order agreed: per-face first (passes #59 and gives honest drag), then the coupled-face flow model for lift, curves, flutter, stall and the turbine.
+

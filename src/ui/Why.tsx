@@ -27,7 +27,7 @@ export function formatQuantity(q: Pick<Quantity, 'value' | 'unit' | 'key'>): str
     case 'm³': return v * 1e6 < 1000 ? `${fixed(v * 1e6, 4)} cm³` : `${fixed(v * 1000, 4)} L`;
     case 'Pa': return v >= 1000 ? `${fixed(v / 1000, 4)} kPa` : `${fixed(v, 4)} Pa`;
     case 'm': return `${fixed(v * 1000, 4)} mm`;
-    case '': return q.key === 'cgChord' ? `${(v * 100).toFixed(1)} %` : Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0) ? sci(v, 3) : fixed(v, 4);
+    case '': return Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0) ? sci(v, 3) : fixed(v, 4);
     default: return `${Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0) ? sci(v, 3) : fixed(v, 4)} ${q.unit}`;
   }
 }

@@ -4,6 +4,7 @@
 
 import { create } from 'zustand';
 import { useStore } from '../app/store';
+import type { Project } from '../core/model';
 import { buildKernel } from '../kernel/world';
 import { buildSimScene } from './simScene';
 import { Simulation, initPhysics } from './runtime';
@@ -40,13 +41,24 @@ export async function play() {
   try {
     await initPhysics({ wasmUrl: joltWasm });
     const project = useStore.getState().project;
-    const g = (buildKernel(project).tryGet('world', 'g') as number | undefined) ?? 9.80665;
-    sim = new Simulation(buildSimScene(project), { gravity: g, ground: usePlay.getState().ground });
+    const kernel = buildKernel(project);
+    const g = (kernel.tryGet('world', 'g') as number | undefined) ?? 9.80665;
+    sim = new Simulation(buildSimScene(project), { gravity: g, ground: usePlay.getState().ground, air: airFor(project, kernel) });
     usePlay.setState({ status: 'playing', time: 0 });
   } catch (e) {
     sim = null;
     usePlay.setState({ status: 'stopped', error: (e as Error).message });
   }
+}
+
+/** The air Play runs in: the world's density and viscosity (planet, altitude, chamber) and the wind.
+ *  None in a vacuum or with the air law switched off — then everything falls alike (Galileo). */
+function airFor(project: Project, kernel: ReturnType<typeof buildKernel>) {
+  if (kernel.isDisabled('air-on-faces')) return null;
+  const rho = kernel.tryGet('world', 'rho') as number | undefined, mu = kernel.tryGet('world', 'mu') as number | undefined;
+  if (!rho || !mu) return null;
+  const w = project.environment.wind, a = ((w?.toward ?? 0) * Math.PI) / 180, s = w?.speed ?? 0;
+  return { rho, mu, wind: [s * Math.cos(a), 0, -s * Math.sin(a)] as [number, number, number] };
 }
 
 export const pause = () => { if (usePlay.getState().status === 'playing') usePlay.setState({ status: 'paused' }); };

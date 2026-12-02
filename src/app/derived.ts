@@ -6,7 +6,7 @@ import { useStore, materialLookup, allMaterials } from './store';
 import { computeAllParts, totalMassProps, type MassProps } from '../core/massProperties';
 import { atmosphere, flightState } from '../core/atmosphere';
 import type { Project } from '../core/model';
-import { thinSection } from '../core/shapes';
+import { flowLength } from '../sim/airFaces';
 
 export function useMaterials() {
   const project = useStore((s) => s.project);
@@ -21,12 +21,8 @@ export function useMass(): { parts: Record<string, MassProps>; total: MassProps 
   }, [project]);
 }
 
-/** Reference chord for Reynolds number: the longest thin surface's chord, else the longest part. */
-export function referenceLength(p: Project): number {
-  let chord = 0;
-  for (const n of Object.values(p.nodes)) if (n.type === 'part') { const ts = thinSection(n.shape); if (ts) chord = Math.max(chord, ts.chord); }
-  return (chord || 1000) / 1000;
-}
+/** Length the air travels along the model (its size in X), for the Reynolds number. */
+export const referenceLength = (p: Project): number => flowLength(p);
 
 export function useFlight() {
   const project = useStore((s) => s.project);

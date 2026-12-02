@@ -370,20 +370,6 @@ export function surfaceArea(shape: Shape): number {
 }
 
 /**
- * Is this shape a thin surface that air can lift — decided by its geometry, not by a name? A profile whose
- * outline is at most 30 % as thick as it is long (airfoils are 6–20 %, a flat plate ~2 %). Returns where its
- * front and back edges are (local X, mm) plus its measurements, or null. Until the air layer computes forces
- * on every surface (layer 2), the quick lift/balance estimates use this.
- */
-export function thinSection(shape: Shape): { front: number; back: number; chord: number; thickness: number; camber: number; length: number } | null {
-  if (shape.kind !== 'profile') return null;
-  const st = sectionStats(shape);
-  if (st.thickness > 0.3) return null;
-  const xs = profileSection(shape).map((q) => q[0]);
-  return { front: Math.min(...xs), back: Math.max(...xs), length: shape.length, ...st };
-}
-
-/**
  * Old files had a 'wing' shape (a preset). It is now an ordinary profile: the same airfoil outline
  * (NACA generator) stretched by the old span. Called on every loaded project.
  */

@@ -2,6 +2,18 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-02 (session 4)
+
+### Changed — nothing decides by a rule what lifts
+- The thickness rule that picked "lifting surfaces" (`thinSection`) is gone, with everything built on it: the thin-surface lift estimate, per-part drag guesses, the chord-balance meter, and the wing names on the attitude instrument.
+
+### Added — air pushes on every face (layer 2, first model)
+- In **Play**, moving air pushes on every face of every part, every step, from the relative wind at that face — including the part's own motion and spin. Faces come from the real geometry, so a drilled hole removes face area. Faces hidden inside a neighbouring part get no air.
+- The **Lift & drag** readouts (World tab) are now sums of those face forces: lift, drag, side force, drag area, lift-to-drag, nose-down moment, power, and whether the nose returns into the wind. Each has a Why?.
+- **World → Wind in Play** (speed and direction): anchor a model and turn it up for a wind tunnel.
+- Examples: **Sheet and ball let go from 5 m** (and tilted 30°). The sheet lands about 0.2 s after the ball; with the air law off, both land together.
+- Honest limit: this first model treats faces one by one. It can't make air speed up over a curved top, so wings get far too little lift for now, and sheets drift but don't flutter. Next: faces that see each other (coupled flow).
+
 ## [Unreleased] — 2026-12-02 (session 3)
 
 ### Changed — no Wing preset: a general Profile shape

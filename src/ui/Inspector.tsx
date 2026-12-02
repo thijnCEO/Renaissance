@@ -12,7 +12,7 @@ import { pairFriction, SURFACE_LABEL, type SurfaceCondition } from '../core/fric
 import { findContact, TOUCH_MM } from '../viewport/contacts';
 import { isRigidJoint } from '../core/model';
 import { overlapsOf } from '../viewport/interference';
-import { defaultShape, profileSection, sectionStats, thinSection, type Shape, type ProfileShape } from '../core/shapes';
+import { defaultShape, profileSection, sectionStats, type Shape, type ProfileShape } from '../core/shapes';
 import { NumberField, Vec3Field, Toggle, Section, Stat } from './fields';
 import { mass as fmtMass, volume as fmtVol, fixed } from './format';
 import { MaterialDialog } from './MaterialDialog';
@@ -156,7 +156,7 @@ function ProfileFields({ part, shape }: { part: Part; shape: ProfileShape }) {
           }} />
         </label>
       )}
-      <p className="hint small">Measured from its outline: {fixed(st.chord, 4)} mm long in X, {(st.thickness * 100).toFixed(1)} % thick, {(st.camber * 100).toFixed(1)} % camber.{thinSection(shape) ? ' Thin enough to act as a lifting surface in air.' : ''}</p>
+      <p className="hint small">Measured from its outline: {fixed(st.chord, 4)} mm long in X, {(st.thickness * 100).toFixed(1)} % thick, {(st.camber * 100).toFixed(1)} % camber. Air pushes on its faces like on any other part’s.</p>
     </>
   );
 }

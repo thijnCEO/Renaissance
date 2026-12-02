@@ -54,6 +54,8 @@ export function EnvironmentPanel() {
         {world.atmosphere === 'lab' && <NumberField label="Chamber pressure" unit="kPa" min={0} step={5} value={world.labP / 1000} onChange={(v) => setWorld({ labP: v * 1000 })} />}
         {(world.preset === 'lab') && <NumberField label="Gravity" unit="m/s²" min={0} step={0.5} value={world.g0} onChange={(v) => setWorld({ g0: v })} />}
         {hasAir && <NumberField label="Airspeed" unit="m/s" min={0} value={env.airspeed} onChange={(v) => setEnvironment({ airspeed: v })} title={`${fixed(env.airspeed * 3.6, 3)} km/h`} />}
+      {hasAir && <NumberField label="Wind in Play" unit="m/s" min={0} value={env.wind?.speed ?? 0} onChange={(v) => setEnvironment({ wind: { speed: v, toward: env.wind?.toward ?? 0 } })} title="Moving air while playing. Anchor a model and turn this up for a wind tunnel." />}
+      {hasAir && (env.wind?.speed ?? 0) > 0 && <NumberField label="Wind blows toward" unit="°" step={15} value={env.wind?.toward ?? 0} onChange={(v) => setEnvironment({ wind: { speed: env.wind?.speed ?? 0, toward: v } })} title="0° = along +X, 90° = along −Z" />}
       </Section>
 
       <Section title={hasAir ? 'The air' : 'Space around the model'}>
@@ -107,27 +109,27 @@ function Aerodynamics() {
   const aoa = useStore((s) => s.project.environment.angleOfAttack ?? 4);
   const setEnvironment = useStore((s) => s.setEnvironment);
   const kernel = useKernel();
-  const hasWings = kernel.tryGet('model', 'lift') !== undefined;
-  const stalled = kernel.tryGet('model', 'stalled') === true;
+  const on = kernel.tryGet('model', 'drag') !== undefined;
   const lw = kernel.tryGet('model', 'LW') as number | undefined;
   return (
     <Section title="Lift & drag">
-      <p className="hint small">Instant estimates (±20 %) for smooth flow — good for comparing designs, not near a stall.</p>
-      {hasWings && <NumberField label="Wing angle to air" unit="°" step={1} value={aoa} onChange={(v) => setEnvironment({ angleOfAttack: v })} title="Angle of attack" />}
-      {hasWings && (
+      <p className="hint small">Air pushing on every face of the model, held still in this wind. First air model: faces are treated one by one, so wings get too little lift until faces that see each other land. Drag of blunt shapes is within about 15 %.</p>
+      <NumberField label="Air arrives from below by" unit="°" step={1} value={aoa} onChange={(v) => setEnvironment({ angleOfAttack: v })} title="Angle of attack: how far the air comes up from under the nose (−X end)" />
+      {on ? (
         <>
-          {stalled && <p className="callout danger">Stalled — the air can’t follow the wing at this angle. Lower the angle.</p>}
-          {lw != null && !stalled && <p className={`verdict ${lw >= 1 ? 'ok' : 'warn'}`}>{lw >= 1 ? 'Enough lift to fly' : 'Not enough lift — too slow or too heavy'}</p>}
+          {lw != null && <p className={`verdict ${lw >= 1 ? 'ok' : 'warn'}`}>{lw >= 1 ? 'Enough lift to fly' : 'Not enough lift to fly'}</p>}
           <KStat label="Lift" entity="model" k="lift" />
           <KStat label="Lift ÷ weight" entity="model" k="LW" hint="1 = level flight" />
-          <KStat label="Stall speed" entity="model" k="vStall" />
           <KStat label="Speed needed at this angle" entity="model" k="vNeeded" />
-          <KStat label="Wing aspect ratio" entity="model" k="AR" />
+          <KStat label="Drag" entity="model" k="drag" />
+          <KStat label="Drag area (C_d·A)" entity="model" k="CdA" />
+          <KStat label="Lift-to-drag" entity="model" k="LD" hint="Glide ratio: metres forward per metre lost" />
+          <KStat label="Pitch" entity="model" k="stable" />
+          <KStat label="Power to overcome drag" entity="model" k="power" />
         </>
+      ) : (
+        <p className="hint small">The air law is switched off.</p>
       )}
-      <KStat label="Total drag" entity="model" k="drag" />
-      {hasWings && <KStat label="Lift-to-drag" entity="model" k="LD" hint="Glide ratio: metres forward per metre lost" />}
-      <KStat label="Power to overcome drag" entity="model" k="power" />
     </Section>
   );
 }

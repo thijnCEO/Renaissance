@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { SimScene, SimBody, SimCollider } from './simScene';
 import { pairFriction } from '../core/friction';
 import type { Vec3 } from '../core/math';
+import { airLoad, type AirProps, type AirLoad } from '../core/air';
 
 type JoltModule = Awaited<ReturnType<typeof initJolt>>;
 let J: JoltModule | null = null;
@@ -58,7 +59,15 @@ export interface SimOptions {
   ground: boolean;
   /** fixed physics step, s (default STEP) */
   step?: number;
+  /** air around the model (null/absent = vacuum, or the air law switched off) */
+  air?: (AirProps & { /** wind, m/s, world */ wind: Vec3 }) | null;
 }
+
+/** Air forces are worked out every AIR_EVERY physics steps (1/240 s) and held in between. Why: air
+ *  changes how a body moves over tens of milliseconds at the quickest (a light sheet settling to its
+ *  top speed), contacts over a fraction of a millisecond; 1/240 s is 8× finer than the fastest air
+ *  effect we model and keeps the air layer to a few % of the step time. */
+export const AIR_EVERY = 8;
 
 type BodyID = InstanceType<JoltModule['BodyID']>;
 
@@ -77,6 +86,11 @@ export class Simulation {
   private colliderOf: (SimCollider | null)[] = [null];
   private muCache = new Map<number, { static: number; kinetic: number }>();
   private listener: InstanceType<JoltModule['ContactListenerJS']>;
+  /** latest air load on each moving body (world frame, moments about its centre of mass) */
+  readonly airLoads = new Map<string, AirLoad>();
+  private air: SimOptions['air'];
+  private stepCount = 0;
+  private tq: InstanceType<JoltModule['Vec3']>;
 
   constructor(readonly scene: SimScene, opts: SimOptions) {
     if (!J) throw new Error('initPhysics() has not finished');
@@ -107,6 +121,8 @@ export class Simulation {
     ps.SetPhysicsSettings(phs);
     this.tv = new J.Vec3(0, -opts.gravity * K, 0);
     this.tr = new J.RVec3(0, 0, 0);
+    this.tq = new J.Vec3(0, 0, 0);
+    this.air = opts.air && opts.air.rho > 0 ? opts.air : null;
     ps.SetGravity(this.tv);
     this.bi = ps.GetBodyInterface();
 
@@ -244,10 +260,39 @@ export class Simulation {
     this.bi.AddForce(id, this.tv, this.tr, J!.EActivation_Activate);
   }
 
+  // ─── Air: the push of moving air on every face (core/air.ts) ─────────────
+  // Each body's faces live in its own frame; the wind and the body's motion are turned into that frame,
+  // the faces' forces are added up, and the total is turned back and applied at the centre of mass.
+  private updateAir() {
+    const air = this.air!;
+    for (const b of this.scene.bodies) {
+      if (!b.faces || b.anchored) continue;
+      const id = this.bodies.get(b.id)!;
+      const r = this.bi.GetRotation(id), lv = this.bi.GetLinearVelocity(id), av = this.bi.GetAngularVelocity(id);
+      const q = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()), qi = q.clone().invert();
+      const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
+      const load = airLoad(b.faces, air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0]);
+      const F = new THREE.Vector3(...load.F).applyQuaternion(q), M = new THREE.Vector3(...load.M).applyQuaternion(q);
+      this.airLoads.set(b.id, { F: F.toArray() as Vec3, M: M.toArray() as Vec3 });
+    }
+  }
+  private applyAir() {
+    for (const [bid, l] of this.airLoads) {
+      const id = this.bodies.get(bid)!;
+      this.tv.Set(l.F[0] * K, l.F[1] * K, l.F[2] * K);
+      this.tq.Set(l.M[0] * K * K, l.M[1] * K * K, l.M[2] * K * K);
+      this.bi.AddForceAndTorque(id, this.tv, this.tq, J!.EActivation_Activate);
+    }
+  }
+  /** Air force and moment on a body right now (world, N and N·m about its centre of mass). */
+  airLoad(bodyId: string): AirLoad | null { return this.airLoads.get(bodyId) ?? null; }
+
   /** Advance by real time dt (s), at the given speed; fixed internal steps keep it stable and repeatable. */
   advance(dt: number, speed = 1) {
     this.acc = Math.min(this.acc + dt * speed, this.step * 512);
     while (this.acc >= this.step) {
+      if (this.air) { if (this.stepCount % AIR_EVERY === 0) this.updateAir(); this.applyAir(); }
+      this.stepCount++;
       this.applyHand();
       this.jolt.Step(this.step, 1);
       this.acc -= this.step;
@@ -310,6 +355,13 @@ export class Simulation {
     return new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW());
   }
 
+  /** Body centre of mass (m) and velocity (m/s), world. */
+  bodyState(bodyId: string): { pos: Vec3; vel: Vec3 } {
+    const id = this.bodies.get(bodyId)!;
+    const p = this.bi.GetCenterOfMassTransform(id).GetTranslation(), l = this.bi.GetLinearVelocity(id);
+    return { pos: [p.GetX() / K, p.GetY() / K, p.GetZ() / K], vel: [l.GetX() / K, l.GetY() / K, l.GetZ() / K] };
+  }
+
   bodySpeed(bodyId: string): { lin: number; ang: number } {
     const id = this.bodies.get(bodyId)!;
     const l = this.bi.GetLinearVelocity(id), a = this.bi.GetAngularVelocity(id);
@@ -317,7 +369,7 @@ export class Simulation {
   }
 
   dispose() {
-    J!.destroy(this.tv); J!.destroy(this.tr);
+    J!.destroy(this.tv); J!.destroy(this.tr); J!.destroy(this.tq);
     J!.destroy(this.jolt);
     J!.destroy(this.listener);
   }

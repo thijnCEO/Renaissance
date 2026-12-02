@@ -1,0 +1,121 @@
+// The Play-mode world: Rapier rigid-body dynamics driven by a fixed clock.
+// One world, general rules: gravity, contacts (material friction & bounce),
+// hinges and sliders with limits, friction and servos. No object-specific code.
+
+import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+import type { SimScene, SimBody, SimJoint } from './simScene';
+import type { Vec3 } from '../core/math';
+
+let ready: Promise<void> | null = null;
+export const initPhysics = () => (ready ??= RAPIER.init());
+
+export const STEP = 1 / 240;
+
+export interface SimOptions {
+  /** m/s², downward */
+  gravity: number;
+  /** a floor under the model */
+  ground: boolean;
+}
+
+export class Simulation {
+  readonly world: RAPIER.World;
+  readonly bodies = new Map<string, RAPIER.RigidBody>();
+  readonly joints = new Map<string, RAPIER.ImpulseJoint>();
+  time = 0;
+  private acc = 0;
+
+  constructor(readonly scene: SimScene, opts: SimOptions) {
+    this.world = new RAPIER.World({ x: 0, y: -opts.gravity, z: 0 });
+    this.world.timestep = STEP;
+    if (opts.ground) {
+      const g = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, scene.groundY - 0.05, 0));
+      this.world.createCollider(RAPIER.ColliderDesc.cuboid(200, 0.05, 200).setFriction(0.8).setRestitution(0.2), g);
+    }
+    for (const b of scene.bodies) this.bodies.set(b.id, this.addBody(b));
+    for (const j of scene.joints) {
+      const joint = this.addJoint(j);
+      if (joint) this.joints.set(j.id, joint);
+    }
+  }
+
+  private addBody(b: SimBody): RAPIER.RigidBody {
+    const desc = (b.anchored ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic())
+      .setTranslation(b.com[0], b.com[1], b.com[2])
+      .setCcdEnabled(true);
+    if (!b.anchored) {
+      const [x, y, z, w] = b.frame;
+      desc.setAdditionalMassProperties(b.mass, { x: 0, y: 0, z: 0 }, { x: b.principal[0], y: b.principal[1], z: b.principal[2] }, { x, y, z, w });
+    }
+    const body = this.world.createRigidBody(desc);
+    for (const c of b.colliders) {
+      const cd = RAPIER.ColliderDesc.convexHull(c.points);
+      if (!cd) continue;
+      cd.setDensity(0).setFriction(c.friction).setRestitution(c.restitution);
+      this.world.createCollider(cd, body);
+    }
+    return body;
+  }
+
+  private addJoint(j: SimJoint): RAPIER.ImpulseJoint | null {
+    const A = this.bodies.get(j.bodyA), B = this.bodies.get(j.bodyB);
+    if (!A || !B) return null;
+    const v = (p: Vec3) => ({ x: p[0], y: p[1], z: p[2] });
+    const data = j.kind === 'hinge'
+      ? RAPIER.JointData.revolute(v(j.anchorA), v(j.anchorB), v(j.axis))
+      : RAPIER.JointData.prismatic(v(j.anchorA), v(j.anchorB), v(j.axis));
+    if (j.limits) { data.limitsEnabled = true; data.limits = [j.limits[0], j.limits[1]]; }
+    const joint = this.world.createImpulseJoint(data, A, B, true) as RAPIER.RevoluteImpulseJoint | RAPIER.PrismaticImpulseJoint;
+    joint.setContactsEnabled(j.collide);
+    if (j.drive) joint.configureMotorPosition(j.drive.target, j.drive.stiffness, Math.max(j.damping, 0.05 * j.drive.stiffness));
+    else if (j.damping > 0) joint.configureMotorVelocity(0, j.damping);
+    return joint;
+  }
+
+  /** Advance by real time dt (s), at the given speed; fixed internal steps keep it stable and repeatable. */
+  advance(dt: number, speed = 1) {
+    this.acc = Math.min(this.acc + dt * speed, STEP * 64);
+    while (this.acc >= STEP) {
+      this.world.step();
+      this.acc -= STEP;
+      this.time += STEP;
+    }
+  }
+
+  /** Change a hinge servo / slider actuator target while playing. */
+  setDrive(jointId: string, target: number, stiffness: number) {
+    const j = this.joints.get(jointId) as RAPIER.RevoluteImpulseJoint | undefined;
+    j?.configureMotorPosition(target, stiffness, 0.05 * stiffness);
+  }
+
+  /** Give a body a shove (N·s, world). */
+  push(bodyId: string, impulse: Vec3) {
+    this.bodies.get(bodyId)?.applyImpulse({ x: impulse[0], y: impulse[1], z: impulse[2] }, true);
+  }
+
+  /** Current world matrix of a part, in mm. */
+  partMatrix(partId: string, out = new THREE.Matrix4()): THREE.Matrix4 | null {
+    const bid = this.scene.bodyOfPart.get(partId);
+    const body = bid ? this.bodies.get(bid) : undefined;
+    const sb = bid ? this.scene.bodies.find((b) => b.id === bid) : undefined;
+    if (!body || !sb) return null;
+    const t = body.translation(), r = body.rotation();
+    out.compose(new THREE.Vector3(t.x * 1000, t.y * 1000, t.z * 1000), new THREE.Quaternion(r.x, r.y, r.z, r.w), new THREE.Vector3(1, 1, 1));
+    return out.multiply(sb.partLocal.get(partId)!);
+  }
+
+  /** Body orientation (for tests / readouts). */
+  bodyRotation(bodyId: string): THREE.Quaternion {
+    const r = this.bodies.get(bodyId)!.rotation();
+    return new THREE.Quaternion(r.x, r.y, r.z, r.w);
+  }
+
+  bodySpeed(bodyId: string): { lin: number; ang: number } {
+    const b = this.bodies.get(bodyId)!;
+    const l = b.linvel(), a = b.angvel();
+    return { lin: Math.hypot(l.x, l.y, l.z), ang: Math.hypot(a.x, a.y, a.z) };
+  }
+
+  dispose() { this.world.free(); }
+}

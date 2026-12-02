@@ -1,0 +1,233 @@
+// Turns a project into something a physics engine can run — without knowing
+// what the object *is*. Parts joined by rigid connections (fused, glued,
+// bolted, press-fit) become one rigid body; hinges and sliders become real
+// joints between bodies; unconnected parts are free bodies (they fall).
+// Mass, centre of mass and inertia come from the exact physics core.
+
+import * as THREE from 'three';
+import type { Project, Part, Joint } from '../core/model';
+import { worldTransform, jointWorldPoint, isRigidJoint } from '../core/model';
+import { partMassProps, combine, type MassProps } from '../core/massProperties';
+import { symmetricEigen, m3, type Vec3 } from '../core/math';
+import { sidesOf, insetRadius } from '../core/shapes';
+import { materialLookup } from '../app/store';
+import { getGeometry } from '../viewport/geometry';
+import { worldMatrix } from '../viewport/interference';
+
+export interface SimCollider { partId: string; points: Float32Array; friction: number; restitution: number }
+
+export interface SimBody {
+  id: string;
+  parts: string[];
+  anchored: boolean;
+  mass: number;
+  /** world centre of mass at the start, m — also the body's frame origin (orientation starts as identity) */
+  com: Vec3;
+  principal: Vec3;
+  /** orientation of the principal axes (quaternion x, y, z, w) */
+  frame: [number, number, number, number];
+  colliders: SimCollider[];
+  /** each part's pose relative to the body frame (mm) */
+  partLocal: Map<string, THREE.Matrix4>;
+}
+
+export interface SimJoint {
+  id: string;
+  kind: 'hinge' | 'slider';
+  bodyA: string; bodyB: string;
+  /** anchors in each body's frame (m) */
+  anchorA: Vec3; anchorB: Vec3;
+  /** world axis at the start (unit) */
+  axis: Vec3;
+  /** radians (hinge) or metres (slider), relative to the start */
+  limits: [number, number] | null;
+  damping: number;
+  drive: { target: number; stiffness: number } | null;
+  collide: boolean;
+}
+
+export interface SimScene { bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number }
+
+const SHRINK_MM = 0.3; // keeps exactly-touching parts from starting in contact
+
+// ─── Collision shapes (part-local, mm) ─────────────────────────────────────
+
+function uniquePoints(g: THREE.BufferGeometry): number[][] {
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const seen = new Set<string>();
+  const out: number[][] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const p = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const k = p.map((v) => v.toFixed(2)).join(',');
+    if (!seen.has(k)) { seen.add(k); out.push(p); }
+  }
+  return out;
+}
+
+/** Hollow parts are split into convex wall pieces so things can sit inside them. */
+function partHulls(part: Part): number[][][] {
+  const s = part.shape;
+  const t = part.shell.hollow ? part.shell.wall : 0;
+  const ring = (r0: number, r1: number, y0: number, y1: number, seg: number, i: number) => {
+    const a = (2 * Math.PI * i) / seg, b = (2 * Math.PI * (i + 1)) / seg;
+    const pts: number[][] = [];
+    for (const ang of [a, (a + b) / 2, b]) for (const [r, y] of [[r0, y0], [r1, y1]]) pts.push([Math.sin(ang) * r, y, Math.cos(ang) * r]);
+    return pts;
+  };
+  if (t > 0 && (s.kind === 'cylinder' || s.kind === 'cone' || s.kind === 'capsule')) {
+    const n = s.kind === 'capsule' ? 0 : sidesOf(s.sides);
+    const seg = n || 16;
+    const h = s.length / 2;
+    const rB = s.kind === 'cone' ? s.radiusBottom : s.radius;
+    const rT = s.kind === 'cone' ? s.radiusTop : s.radius;
+    const hulls: number[][][] = [];
+    for (let i = 0; i < seg; i++) {
+      const outer = ring(rB, rT, -h, h, seg, i);
+      const inner = ring(Math.max(0, insetRadius(rB, t, n)), Math.max(0, insetRadius(rT, t, n)), -h, h, seg, i);
+      hulls.push([...outer, ...inner]);
+    }
+    if (!part.shell.openEnds) {
+      for (const [y, r] of [[-h + t / 2, rB], [h - t / 2, rT]] as [number, number][]) {
+        const cap: number[][] = [];
+        for (let k = 0; k < 24; k++) { const a = (2 * Math.PI * k) / 24; cap.push([Math.sin(a) * r, y - t / 2, Math.cos(a) * r], [Math.sin(a) * r, y + t / 2, Math.cos(a) * r]); }
+        hulls.push(cap);
+      }
+    }
+    return hulls;
+  }
+  if (t > 0 && s.kind === 'box') {
+    const [w, h, d] = [s.width / 2, s.height / 2, s.depth / 2];
+    const slab = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) =>
+      [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
+    return [
+      slab(-w, w, -h, -h + t, -d, d), slab(-w, w, h - t, h, -d, d),
+      slab(-w, -w + t, -h, h, -d, d), slab(w - t, w, -h, h, -d, d),
+      slab(-w, w, -h, h, -d, -d + t), slab(-w, w, -h, h, d - t, d),
+    ];
+  }
+  if (s.kind === 'torus' || (t > 0 && s.kind === 'sphere')) {
+    const hulls: number[][][] = [];
+    if (s.kind === 'torus') {
+      const segs = 24;
+      for (let i = 0; i < segs; i++) {
+        const pts: number[][] = [];
+        for (const a of [(2 * Math.PI * i) / segs, (2 * Math.PI * (i + 1)) / segs])
+          for (let k = 0; k < 12; k++) {
+            const b = (2 * Math.PI * k) / 12, rr = s.radius + Math.cos(b) * s.tube;
+            pts.push([Math.cos(a) * rr, Math.sin(b) * s.tube, Math.sin(a) * rr]);
+          }
+        hulls.push(pts);
+      }
+      return hulls;
+    }
+    // hollow sphere: latitude/longitude wall patches
+    const R = s.radius, Ri = Math.max(0, R - t);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) {
+      const pts: number[][] = [];
+      for (const a of [(2 * Math.PI * i) / 8, (2 * Math.PI * (i + 1)) / 8])
+        for (const b of [(Math.PI * j) / 4, (Math.PI * (j + 1)) / 4])
+          for (const r of [R, Ri]) pts.push([Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r]);
+      hulls.push(pts);
+    }
+    return hulls;
+  }
+  return [uniquePoints(getGeometry(s, { hollow: false, wall: 0, openEnds: false }))];
+}
+
+function shrink(points: number[][]): number[][] {
+  const c = points.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map((v) => v / points.length);
+  return points.map((p) => {
+    const d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+    const l = Math.hypot(d[0], d[1], d[2]) || 1;
+    const k = Math.max(0, (l - SHRINK_MM) / l);
+    return [c[0] + d[0] * k, c[1] + d[1] * k, c[2] + d[2] * k];
+  });
+}
+
+// ─── Build ─────────────────────────────────────────────────────────────────
+
+export function buildSimScene(project: Project): SimScene {
+  const lookup = materialLookup(project);
+  const parts = Object.values(project.nodes).filter((n): n is Part => n.type === 'part');
+
+  // union-find over rigid connections
+  const parent = new Map(parts.map((p) => [p.id, p.id]));
+  const find = (x: string): string => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x)!)!); x = parent.get(x)!; } return x; };
+  const joints = (project.joints ?? []).filter((j) => project.nodes[j.a] && project.nodes[j.b]);
+  for (const j of joints) if (isRigidJoint(j.kind)) parent.set(find(j.a), find(j.b));
+
+  const clusters = new Map<string, string[]>();
+  for (const p of parts) (clusters.get(find(p.id)) ?? clusters.set(find(p.id), []).get(find(p.id))!).push(p.id);
+
+  const props = new Map<string, MassProps>(parts.map((p) => [p.id, partMassProps(project, p, lookup(p.materialId))]));
+  const bodies: SimBody[] = [];
+  const bodyOfPart = new Map<string, string>();
+  let groundY = Infinity;
+
+  for (const [root, ids] of clusters) {
+    const mp = combine(ids.map((id) => props.get(id)!));
+    const com = mp.mass > 0 ? mp.com : (props.get(ids[0])!.com);
+    const eig = symmetricEigen(mp.second.some((v) => v !== 0) ? mp.inertia : m3.identity());
+    const V = eig.vectors;
+    const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(V[0], V[3], V[6]), new THREE.Vector3(V[1], V[4], V[7]), new THREE.Vector3(V[2], V[5], V[8]));
+    const q = new THREE.Quaternion().setFromRotationMatrix(basis);
+    const comMm = new THREE.Vector3(com[0] * 1000, com[1] * 1000, com[2] * 1000);
+    const toBody = new THREE.Matrix4().makeTranslation(comMm.clone().negate());
+
+    const colliders: SimCollider[] = [];
+    const partLocal = new Map<string, THREE.Matrix4>();
+    for (const id of ids) {
+      const part = project.nodes[id] as Part;
+      const mat = lookup(part.materialId);
+      const local = toBody.clone().multiply(worldMatrix(project, id));
+      partLocal.set(id, local);
+      for (const hull of partHulls(part)) {
+        const pts = shrink(hull).map((p) => new THREE.Vector3(...p).applyMatrix4(local));
+        colliders.push({
+          partId: id,
+          points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])),
+          friction: mat?.friction ?? 0.5,
+          restitution: mat?.restitution ?? 0.3,
+        });
+      }
+      const box = getGeometry(part.shape, part.shell).boundingBox!.clone().applyMatrix4(worldMatrix(project, id));
+      groundY = Math.min(groundY, box.min.y);
+    }
+    const id = `body:${root}`;
+    ids.forEach((pid) => bodyOfPart.set(pid, id));
+    bodies.push({
+      id, parts: ids, anchored: ids.some((pid) => (project.nodes[pid] as Part).anchored),
+      mass: Math.max(mp.mass, 1e-6), com,
+      principal: eig.values.map((v) => Math.max(v, 1e-9)) as Vec3,
+      frame: [q.x, q.y, q.z, q.w], colliders, partLocal,
+    });
+  }
+
+  const simJoints: SimJoint[] = [];
+  for (const j of joints) {
+    if (j.kind !== 'hinge' && j.kind !== 'slider') continue;
+    const bA = bodyOfPart.get(j.a)!, bB = bodyOfPart.get(j.b)!;
+    if (bA === bB) continue; // locked by other rigid connections — nothing can move
+    simJoints.push(toSimJoint(project, j, bodies.find((b) => b.id === bA)!, bodies.find((b) => b.id === bB)!));
+  }
+  return { bodies, joints: simJoints, bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0 };
+}
+
+function toSimJoint(project: Project, j: Joint, A: SimBody, B: SimBody): SimJoint {
+  const w = jointWorldPoint(project.nodes, j).map((v) => v / 1000) as Vec3;
+  const R = worldTransform(project.nodes, j.a).R;
+  const ax = m3.mulVec(R, j.axis ?? [0, 1, 0]);
+  const len = Math.hypot(...ax) || 1;
+  const kind = j.kind as 'hinge' | 'slider';
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  return {
+    id: j.id, kind, bodyA: A.id, bodyB: B.id,
+    anchorA: [w[0] - A.com[0], w[1] - A.com[1], w[2] - A.com[2]],
+    anchorB: [w[0] - B.com[0], w[1] - B.com[1], w[2] - B.com[2]],
+    axis: ax.map((v) => v / len) as Vec3,
+    limits: j.limits ? (kind === 'hinge' ? [toRad(j.limits[0]), toRad(j.limits[1])] : [j.limits[0] / 1000, j.limits[1] / 1000]) : null,
+    damping: j.damping ?? 0,
+    drive: j.drive ? { target: kind === 'hinge' ? toRad(j.drive.target) : j.drive.target / 1000, stiffness: j.drive.stiffness } : null,
+    collide: j.collide ?? false,
+  };
+}

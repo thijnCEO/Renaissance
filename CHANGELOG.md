@@ -13,7 +13,9 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 - **World → Wind in Play** (speed and direction): anchor a model and turn it up for a wind tunnel.
 - Examples: **Sheet and ball let go from 5 m** (and tilted 30°). The sheet lands about 0.2 s after the ball; with the air law off, both land together.
 - **Faces see each other (coupled flow).** Where air stays attached, every face changes the air at every other face: air speeds up over curved and tilted tops, and air leaving a thin trailing edge must leave smoothly. Lift comes out of that. A cambered profile lifts at 0°, lift grows with angle, wings stall past about 12–18°, and drilled holes lower lift. A ball, a cube or a sheet falling face-down has no thin trailing edge, so air tears away from it and each face is pushed on its own. Measured numbers and limits are in HANDOFF §0.
-- Honest limits: thin flat sheets get about 25 % too little lift on coarse faces; tilted sheets drift but don't flutter yet; the switch to stalled flow uses measured stall angles until a boundary-layer model replaces it.
+- **A turbine from parts spins in the wind** (Examples → "Turbine from parts"): pitched blades turn it, reversed blades turn it the other way, flat or edge-on blades don't move, more wind spins it faster, and it slows down when the wind stops. No turbine feature: air on the blade faces plus the shaft turning in its tube.
+- Parts fused together meet the air as one skin (their united outer surface), so faces buried where parts join get no air.
+- Honest limits: the turbine tops out at about a third of the ideal speed (spinning blades don't get lift from attached air yet); thin flat sheets get about 25 % too little lift on coarse faces; tilted sheets drift but don't flutter yet; the switch to stalled flow uses measured stall angles until a boundary-layer model replaces it.
 
 ## [Unreleased] — 2026-12-02 (session 3)
 

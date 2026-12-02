@@ -174,6 +174,8 @@ export const TRAILING_WITHIN_DEG = 75;
 
 /** A blunt tail thinner than this fraction of the body's size sheds one wake (top to bottom), not two. */
 export const THIN_BASE_FRACTION = 0.15;
+/** …and only if that back face is a strip at least this many times longer than it is wide. */
+export const THIN_BASE_ELONGATION = 3;
 
 /**
  * Sharp edges the air leaves from, coming from direction `dir` (unit, the way the air moves).
@@ -221,7 +223,11 @@ export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array): { w
       const d = dist(mid(o), mid(w));
       if (d < bestD) { bestD = d; best = j; }
     });
-    if (best >= 0 && bestD < THIN_BASE_FRACTION * m.size) {
+    // a sheet's tail is a long thin strip (much longer along the edge than it is wide); a rod's round end is not
+    const ex = w.v1[0] - w.v0[0], ey = w.v1[1] - w.v0[1], ez = w.v1[2] - w.v0[2], el = Math.hypot(ex, ey, ez) || 1;
+    let lo = Infinity, hi = -Infinity;
+    for (const t of P) for (let k = 0; k < 9; k += 3) { const x = (m.v[9 * t + k] * ex + m.v[9 * t + k + 1] * ey + m.v[9 * t + k + 2] * ez) / el; lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    if (best >= 0 && bestD < THIN_BASE_FRACTION * m.size && hi - lo > THIN_BASE_ELONGATION * bestD) {
       const o = raw[best];
       const other = P.has(o.up) ? o.down : o.up;
       used.add(idx); used.add(best);

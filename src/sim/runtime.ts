@@ -86,7 +86,7 @@ export class Simulation {
   private colliderOf: (SimCollider | null)[] = [null];
   private muCache = new Map<number, { static: number; kinetic: number }>();
   private listener: InstanceType<JoltModule['ContactListenerJS']>;
-  /** latest air load on each moving body (world frame, moments about its centre of mass) */
+  /** latest air load on each moving body (body frame, moments about its centre of mass) */
   readonly airLoads = new Map<string, AirLoad>();
   private air: SimOptions['air'];
   /** the air model of each moving body, built when air first touches it */
@@ -276,20 +276,32 @@ export class Simulation {
       const q = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()), qi = q.clone().invert();
       const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
       const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0]);
-      const F = new THREE.Vector3(...load.F).applyQuaternion(q), M = new THREE.Vector3(...load.M).applyQuaternion(q);
-      this.airLoads.set(b.id, { F: F.toArray() as Vec3, M: M.toArray() as Vec3 });
+      // kept in the body's own frame: between updates the body may turn (a rotor at 400 rpm turns 10° in
+      // 1/240 s), and the push turns with it
+      this.airLoads.set(b.id, { F: load.F, M: load.M });
     }
   }
   private applyAir() {
     for (const [bid, l] of this.airLoads) {
       const id = this.bodies.get(bid)!;
-      this.tv.Set(l.F[0] * K, l.F[1] * K, l.F[2] * K);
-      this.tq.Set(l.M[0] * K * K, l.M[1] * K * K, l.M[2] * K * K);
+      const r = this.bi.GetRotation(id);
+      const q = this.aq.set(r.GetX(), r.GetY(), r.GetZ(), r.GetW());
+      const F = this.av.set(l.F[0], l.F[1], l.F[2]).applyQuaternion(q);
+      this.tv.Set(F.x * K, F.y * K, F.z * K);
+      const M = this.av.set(l.M[0], l.M[1], l.M[2]).applyQuaternion(q);
+      this.tq.Set(M.x * K * K, M.y * K * K, M.z * K * K);
       this.bi.AddForceAndTorque(id, this.tv, this.tq, J!.EActivation_Activate);
     }
   }
+  private aq = new THREE.Quaternion();
+  private av = new THREE.Vector3();
   /** Air force and moment on a body right now (world, N and N·m about its centre of mass). */
-  airLoad(bodyId: string): AirLoad | null { return this.airLoads.get(bodyId) ?? null; }
+  airLoad(bodyId: string): AirLoad | null {
+    const l = this.airLoads.get(bodyId);
+    if (!l) return null;
+    const q = this.bodyRotation(bodyId);
+    return { F: new THREE.Vector3(...l.F).applyQuaternion(q).toArray() as Vec3, M: new THREE.Vector3(...l.M).applyQuaternion(q).toArray() as Vec3 };
+  }
 
   /** Advance by real time dt (s), at the given speed; fixed internal steps keep it stable and repeatable. */
   advance(dt: number, speed = 1) {
@@ -360,11 +372,13 @@ export class Simulation {
   }
 
   /** Body centre of mass (m) and velocity (m/s), world. */
-  bodyState(bodyId: string): { pos: Vec3; vel: Vec3 } {
+  bodyState(bodyId: string): { pos: Vec3; vel: Vec3; omega: Vec3 } {
     const id = this.bodies.get(bodyId)!;
-    const p = this.bi.GetCenterOfMassTransform(id).GetTranslation(), l = this.bi.GetLinearVelocity(id);
-    return { pos: [p.GetX() / K, p.GetY() / K, p.GetZ() / K], vel: [l.GetX() / K, l.GetY() / K, l.GetZ() / K] };
+    const p = this.bi.GetCenterOfMassTransform(id).GetTranslation(), l = this.bi.GetLinearVelocity(id), w = this.bi.GetAngularVelocity(id);
+    return { pos: [p.GetX() / K, p.GetY() / K, p.GetZ() / K], vel: [l.GetX() / K, l.GetY() / K, l.GetZ() / K], omega: [w.GetX(), w.GetY(), w.GetZ()] };
   }
+  /** Change the wind while running (m/s, world). */
+  setWind(w: Vec3) { if (this.air) this.air = { ...this.air, wind: w }; }
 
   bodySpeed(bodyId: string): { lin: number; ang: number } {
     const id = this.bodies.get(bodyId)!;

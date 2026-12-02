@@ -317,3 +317,29 @@ export function cutPieces(p: Project, part: Part, hulls: number[][][]): number[]
   if (pieceCache.size > 200) pieceCache.delete(pieceCache.keys().next().value!);
   return out;
 }
+
+/**
+ * The outer skin of several parts that move as one (fused, glued, bolted): the boolean union of their
+ * solids, each after its own cuts, placed by `pose` (column-major 4×4, local mm → frame mm). Faces buried
+ * where parts meet disappear, and the skin is one closed surface — what air actually meets.
+ * Returns triangles (9 numbers each, frame mm), or null if the geometry kernel isn't loaded.
+ */
+export function unionSkin(p: Project, parts: Part[], pose: (part: Part) => number[]): Float64Array | null {
+  if (!wasm || parts.length === 0) return null;
+  const made: Manifold[] = [];
+  try {
+    for (const part of parts) {
+      const own = cutResult(p, part)?.solid ?? shapeSolid(part.shape, part.shell);
+      made.push(own.transform(pose(part) as Mat4));
+    }
+    const all = made.length === 1 ? made[0] : wasm.Manifold.union(made);
+    const mesh = all.getMesh();
+    const np = mesh.numProp, tri = mesh.triVerts, vp = mesh.vertProperties;
+    const out = new Float64Array(tri.length * 3);
+    for (let i = 0; i < tri.length; i++) for (let k = 0; k < 3; k++) out[3 * i + k] = vp[tri[i] * np + k];
+    if (all !== made[0]) all.delete();
+    return out;
+  } finally {
+    for (const m of made) m.delete();
+  }
+}

@@ -1,0 +1,68 @@
+// Acceptance test #45 (owner): a turbine built from plain parts spins in the wind only because air pushes
+// on its pitched blades. No turbine feature, no spin rule.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { buildSimScene } from './simScene';
+import { Simulation, initPhysics } from './runtime';
+import { turbineExample } from '../app/examples';
+
+beforeAll(async () => { await initPhysics(); });
+const proc = (globalThis as { process?: { env: Record<string, string | undefined> } }).process;
+const AIR = { rho: 1.225, mu: 1.789e-5 };
+
+function run(pitchDeg: number, seconds: number, wind = 8) {
+  const scene = buildSimScene(turbineExample({ pitchDeg, wind }));
+  const sim = new Simulation(scene, { gravity: 9.80665, ground: false, air: { ...AIR, wind: [wind, 0, 0] } });
+  const rotor = scene.bodyOfPart.get('hub')!;
+  const trace: { t: number; w: number; off: number }[] = [];
+  for (let i = 0; i < seconds * 10; i++) {
+    sim.advance(0.1);
+    const s = sim.bodyState(rotor);
+    trace.push({ t: sim.time, w: s.omega[0], off: Math.hypot(s.omega[1], s.omega[2]) });
+  }
+  return { sim, rotor, trace };
+}
+
+describe.runIf(!!proc?.env.REPORT)('turbine report', () => {
+  it('prints spin-up', { timeout: 300000 }, () => {
+    for (const pitch of [30, -30, 0, 90]) {
+      const t0 = performance.now();
+      const { trace, sim } = run(pitch, 6);
+      console.log(`pitch ${pitch}°: ` + trace.filter((_, i) => i % 6 === 5).map((r) => `${r.t.toFixed(1)}s ${(r.w * 60 / (2 * Math.PI)).toFixed(0)}rpm`).join(' '), ` | CPU ${(performance.now() - t0).toFixed(0)} ms, solves ${[...sim.flows.values()].map((f) => f.solves)}`);
+      sim.dispose();
+    }
+  });
+});
+
+const rpm = (w: number) => (w * 60) / (2 * Math.PI);
+const endRpm = (r: ReturnType<typeof run>) => { const v = rpm(r.trace[r.trace.length - 1].w); r.sim.dispose(); return v; };
+
+describe('turbine from parts (#45): it spins only because air pushes on pitched blades', () => {
+  it('pitched blades spin up; reversing the pitch reverses the spin', { timeout: 120000 }, () => {
+    const a = endRpm(run(30, 5)), b = endRpm(run(-30, 5));
+    expect(a).toBeGreaterThan(100);
+    expect(b).toBeLessThan(-100);
+    expect(Math.abs(a + b) / a).toBeLessThan(0.1);
+  });
+
+  it('flat blades (facing the wind) and edge-on blades do not spin', { timeout: 120000 }, () => {
+    expect(Math.abs(endRpm(run(0, 5)))).toBeLessThan(5);
+    expect(Math.abs(endRpm(run(90, 5)))).toBeLessThan(5);
+  });
+
+  it('more wind, faster spin', { timeout: 120000 }, () => {
+    expect(endRpm(run(30, 6, 10))).toBeGreaterThan(endRpm(run(30, 6, 6)) * 1.5);
+  });
+
+  it('it reaches a top speed below the no-loss limit (tip-speed ratio cot β), and slows when the wind stops', { timeout: 180000 }, () => {
+    const r = run(30, 25);
+    const w = r.trace[r.trace.length - 1].w, w5 = r.trace[r.trace.length - 51].w;
+    expect((w - w5) / w).toBeLessThan(0.1);                   // levelling off
+    const lambdaMid = (w * 0.112) / 8;                         // blade middle 112 mm from the axis
+    expect(lambdaMid).toBeGreaterThan(0.2);
+    expect(lambdaMid).toBeLessThan(1 / Math.tan((30 * Math.PI) / 180));
+    r.sim.setWind([0, 0, 0]);
+    r.sim.advance(5);
+    expect(r.sim.bodyState(r.rotor).omega[0]).toBeLessThan(w * 0.9);    // measured 355 → 300 rpm in 5 s (air drag + bearing friction)
+    r.sim.dispose();
+  });
+});

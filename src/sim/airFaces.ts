@@ -9,7 +9,7 @@ import type { Faces } from '../core/air';
 import { BodyFlow } from '../core/flow';
 import { partGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
-import { matterParts } from '../core/cuts';
+import { matterParts, unionSkin } from '../core/cuts';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree?: MeshBVH };
 
@@ -51,7 +51,24 @@ export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => T
   const inv = mats.map((m) => m.clone().invert());
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
-  parts.forEach((_, k) => {
+  // several parts moving as one: use their united outer skin (one closed surface, no buried faces) and
+  // give each skin face to the part it lies on
+  const skin = parts.length > 1 ? unionSkin(project, parts, (p) => new THREE.Matrix4().makeScale(1000, 1000, 1000).multiply(mats[parts.indexOf(p)]).elements) : null;
+  if (skin) {
+    const per: number[][] = parts.map(() => []);
+    const cc = new THREE.Vector3(), nrm = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3();
+    for (let i = 0; i < skin.length; i += 9) {
+      const t = Array.from(skin.subarray(i, i + 9), (x) => x / 1000);
+      cc.set((t[0] + t[3] + t[6]) / 3, (t[1] + t[4] + t[7]) / 3, (t[2] + t[5] + t[8]) / 3);
+      nrm.crossVectors(u.set(t[3] - t[0], t[4] - t[1], t[5] - t[2]), w.set(t[6] - t[0], t[7] - t[1], t[8] - t[2])).normalize();
+      // just inside the skin: which part's material is that?
+      let owner = 0;
+      for (let k = 0; k < parts.length; k++) if (inside(geoms[k], cc.clone().addScaledVector(nrm, -COVER_CHECK_M).applyMatrix4(inv[k]))) { owner = k; break; }
+      per[owner].push(...t);
+      for (let k = 0; k < 9; k += 3) box.expandByPoint(v.set(t[k], t[k + 1], t[k + 2]));
+    }
+    tris.push(...per);
+  } else parts.forEach((_, k) => {
     const pos = geoms[k].getAttribute('position');
     const idx = geoms[k].getIndex();
     const nTri = idx ? idx.count / 3 : pos.count / 3;
@@ -112,7 +129,7 @@ export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => T
     nn.normalize();
     pc.addVectors(A, B).add(C).divideScalar(3);
     // covered by another part of the same body? (checked just outside the face)
-    for (let o = 0; o < parts.length; o++) {
+    if (!skin) for (let o = 0; o < parts.length; o++) {
       if (o === k) continue;
       const pLocal = pc.clone().addScaledVector(nn, COVER_CHECK_M).applyMatrix4(inv[o]);
       if (inside(geoms[o], pLocal)) return;

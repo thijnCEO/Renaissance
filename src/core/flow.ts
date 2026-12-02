@@ -20,6 +20,12 @@ import { panelMesh, solvePanels, panelPressures, trailingEdges, type PanelMesh, 
 export const STALL_START_DEG = 12, STALL_END_DEG = 18;
 /** Wind directions closer than this share one solved wake layout (the expensive step). */
 const DIR_BIN_DEG = 7.5;
+/** Above this many panels the N³ solve takes seconds in the browser: the body keeps the per-face push only. */
+const MAX_PANELS = 1600;
+/** The wakes are laid out straight downstream of the body's own relative wind. A part whose own air
+ *  (spin included) differs from that by more than this is treated as broken-away flow — the solved
+ *  wake would point the wrong way for it (a fast-spinning blade's wake is a helix: next step). */
+const WAKE_VALID_DEG = 30;
 /** Needle panels (one corner angle above 170°: three corners nearly in a line) are left out of the coupled
  *  flow; they still feel the per-face push. */
 const NEEDLE_COS = Math.cos((170 * Math.PI) / 180);
@@ -33,13 +39,20 @@ export class BodyFlow {
   private mesh: PanelMesh | null = null;
   private verts: Float64Array | null = null;
   private cache = new Map<string, PanelSolution>();
+  /** area-weighted centre of each part's faces (where its own relative wind is measured) */
+  private centres: Vec3[];
   private layouts = new Map<string, { dir: Vec3; layout: ReturnType<typeof trailingEdges> }>();
+  /** why the coupled flow is off for this body (null = on) */
+  coupledOff: string | null = null;
   /** time spent solving wake layouts, ms (for the record) */
   solveMs = 0;
   solves = 0;
 
   /** @param faces fine faces (per-face push, friction); @param panels coarser faces with corners (coupled flow) */
   constructor(readonly faces: Faces, panels?: (Faces & { v?: Float64Array }) | null) {
+    const acc = faces.parts.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < faces.count; i++) { const a = acc[faces.part[i]], w = faces.a[i]; a[0] += faces.c[3 * i] * w; a[1] += faces.c[3 * i + 1] * w; a[2] += faces.c[3 * i + 2] * w; a[3] += w; }
+    this.centres = acc.map(([x, y, z, w]) => (w > 0 ? [x / w, y / w, z / w] : [0, 0, 0]) as Vec3);
     if (panels?.v && panels.count >= 4) {
       // slivers and needles (from cutting and re-triangulating) carry almost no area, but their normals are
       // numerically noisy (fake sharp edges) and they make the solve ill-conditioned: leave them out
@@ -60,6 +73,7 @@ export class BodyFlow {
       const keep = [...panels.a.keys()].filter((i) => panels.a[i] > mean * 1e-3 && maxAngleCos(i) > NEEDLE_COS);
       const v = new Float64Array(keep.length * 9), part = new Int32Array(keep.length);
       keep.forEach((i, k) => { v.set(panels.v!.subarray(9 * i, 9 * i + 9), 9 * k); part[k] = panels.part[i]; });
+      if (keep.length > MAX_PANELS) { this.coupledOff = `${keep.length} panels — more than ${MAX_PANELS}, too slow to solve here`; return; }
       const pm = panelMesh(v, part);
       this.mesh = pm.mesh; this.verts = pm.verts;
     }
@@ -106,12 +120,21 @@ export class BodyFlow {
     if (m && air.rho > 0 && U > 1e-3) {
       const d: Vec3 = [Q[0] / U, Q[1] / U, Q[2] / U];
       bin = this.bin(d);
-      // attachment of each part: from the trailing edges it sheds air from
+      // attachment of each part: from its thin trailing edges and the air that part itself meets (a spinning
+      // blade meets mostly the air of its own motion, Q + r × ω); the coupled solution is only trusted where
+      // its wakes were laid out within WAKE_VALID_DEG of that air
+      const deg = (x: number) => (Math.acos(Math.max(-1, Math.min(1, x))) * 180) / Math.PI;
+      const local = this.centres.map((c) => {
+        const q: Vec3 = [Q[0] + (c[1] * omega[2] - c[2] * omega[1]), Q[1] + (c[2] * omega[0] - c[0] * omega[2]), Q[2] + (c[0] * omega[1] - c[1] * omega[0])];
+        const l = Math.hypot(...q) || 1;
+        return [q[0] / l, q[1] / l, q[2] / l] as Vec3;
+      });
       for (const w of bin.layout.wakes) {
         if (!w.te || !w.thin) continue;
-        const ang = (Math.acos(Math.max(-1, Math.min(1, d[0] * w.te[0] + d[1] * w.te[1] + d[2] * w.te[2]))) * 180) / Math.PI;
+        const pa = m.part[w.up], dl = local[pa];
+        if (deg(dl[0] * bin.dir[0] + dl[1] * bin.dir[1] + dl[2] * bin.dir[2]) > WAKE_VALID_DEG) continue;
+        const ang = deg(dl[0] * w.te[0] + dl[1] * w.te[1] + dl[2] * w.te[2]);
         const a = Math.max(0, Math.min(1, (STALL_END_DEG - ang) / (STALL_END_DEG - STALL_START_DEG)));
-        const pa = m.part[w.up];
         attached[pa] = Math.max(attached[pa], a);
       }
     }

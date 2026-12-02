@@ -112,10 +112,66 @@ export function dropExample(o: { tiltDeg?: number } = {}): Project {
   return p;
 }
 
+export interface TurbineOptions {
+  /** blade angle from the plane it spins in, degrees: 0 = flat to the wind, 90 = edge-on; negative = the
+   *  other way round */
+  pitchDeg?: number;
+  blades?: number;
+  /** wind in Play, m/s (blows along +X, straight at the rotor) */
+  wind?: number;
+}
+
+/**
+ * Owner's test #45: a small wind turbine made only of parts. Three flat aluminium blades fused to a hub
+ * on a steel shaft that turns in a fixed tube (0.5 mm clearance) with two stoppers so it can't slide
+ * out. Nothing tells it to spin: air pushes on the blades' faces, the shaft's contact with the tube
+ * carries the rest. Axis along X, the wind blows along +X.
+ */
+export function turbineExample(o: TurbineOptions = {}): Project {
+  const { pitchDeg = 30, blades = 3, wind = 8 } = o;
+  const p = emptyProject();
+  p.name = `Turbine from parts (blades at ${pitchDeg}°)`;
+  const D = Math.PI / 180, Y = 300;
+  const pose = (pos: THREE.Vector3, q: THREE.Quaternion): Pick<Part, 'position' | 'rotation'> => {
+    const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+    return { position: [pos.x, pos.y, pos.z], rotation: [e.x / D, e.y / D, e.z / D] };
+  };
+  const alongX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 90 * D); // a cylinder's Y axis → X
+  let n = 0;
+  const fuse = (a: string, b: string, at: THREE.Vector3) => (p.joints ??= []).push({ id: `j${n++}`, a, b, kind: 'fused', point: worldToLocal(p.nodes, a, [at.x, at.y, at.z]) });
+  part(p, { id: 'tube', name: 'Bearing tube', shape: { kind: 'cylinder', radius: 7, length: 30 }, shell: { hollow: true, wall: 2, openEnds: true }, ...pose(new THREE.Vector3(0, Y, 0), alongX), anchored: true, materialId: 'brass-c360' });
+  part(p, { id: 'shaft', name: 'Shaft Ø9 (0.5 mm clearance)', shape: { kind: 'cylinder', radius: 4.5, length: 80 }, ...pose(new THREE.Vector3(-10, Y, 0), alongX), materialId: 'ss-304' });
+  for (const [id, x] of [['stopFront', -16.5], ['stopBack', 16.5]] as const) {
+    part(p, { id, name: `Stopper ${id === 'stopFront' ? 'front' : 'back'}`, shape: { kind: 'cylinder', radius: 9, length: 2 }, ...pose(new THREE.Vector3(x, Y, 0), alongX), materialId: 'ss-304' });
+    fuse('shaft', id, new THREE.Vector3(x, Y, 0));
+  }
+  part(p, { id: 'hub', name: 'Hub', shape: { kind: 'cylinder', radius: 15, length: 10 }, ...pose(new THREE.Vector3(-45, Y, 0), alongX) });
+  fuse('shaft', 'hub', new THREE.Vector3(-45, Y, 0));
+  for (let k = 0; k < blades; k++) {
+    const phi = (k * 360) / blades;
+    // a blade: 200 mm long (radial, its Y), 40 mm chord (its X), 2 mm thick; turned about its own length
+    // so its chord sits pitchDeg out of the spinning plane, then placed at angle phi around the axis
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), phi * D)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (90 - pitchDeg) * D));
+    const c = new THREE.Vector3(0, 112, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), phi * D).add(new THREE.Vector3(-45, Y, 0));
+    const id = `blade${k}`;
+    part(p, { id, name: `Blade ${k + 1}`, shape: { kind: 'box', width: 40, height: 200, depth: 2, fillet: 0 }, ...pose(c, q) });
+    fuse('hub', id, new THREE.Vector3(0, 13, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), phi * D).add(new THREE.Vector3(-45, Y, 0)));
+  }
+  // a stand: a post from a floor up to the tube, so the blades turn clear of the ground
+  part(p, { id: 'post', name: 'Stand post', shape: { kind: 'box', width: 20, height: Y - 7, depth: 20, fillet: 0 }, position: [0, (Y - 7) / 2, 0], anchored: true, materialId: 'birch-ply' });
+  part(p, { id: 'floor', name: 'Floor', shape: { kind: 'box', width: 600, height: 20, depth: 600, fillet: 0 }, position: [0, -10, 0], anchored: true, materialId: 'birch-ply' });
+  p.environment.airspeed = 0;
+  p.environment.wind = { speed: wind, toward: 0 };
+  return p;
+}
+
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'pin-hinge', label: 'Pin hinge, built from parts', build: () => pinHingeExample() },
   { id: 'pin-hinge-no-stoppers', label: 'Pin hinge, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false }) },
   { id: 'drop', label: 'Sheet and ball let go from 5 m', build: () => dropExample() },
   { id: 'drop-tilted', label: 'Sheet tilted 30° and ball let go from 5 m', build: () => dropExample({ tiltDeg: 30 }) },
+  { id: 'turbine', label: 'Turbine from parts, 8 m/s wind', build: () => turbineExample() },
+  { id: 'turbine-flat', label: 'Turbine with flat blades (0°), 8 m/s wind', build: () => turbineExample({ pitchDeg: 0 }) },
   { id: 'pin-knuckles-no-leaf', label: 'Loose pin in knuckles, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false, topLeaf: false }) },
 ];

@@ -140,7 +140,8 @@ export const BINDINGS: Binding[] = [
   { group: 'Transform', keys: ['Drag while playing'], label: 'Pull a part with a spring hand (also while paused) — physics decides how it moves', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['⌥ + drag'], label: 'Detach: hold ⌥ as you start dragging to pull a part off the parts it is fused, glued, bolted or press-fit to (⌘Z reattaches)', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Drag'], label: 'Joined parts move together (fused, glued, bolted, press-fit = one solid thing)', match: () => false, run: () => {} },
-  { group: 'Transform', keys: ['Drag ⌘'], label: 'No snapping at all while dragging', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Drag ⌘'], label: 'No snapping, and go through other parts (to sink one into another)', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['K'], label: 'Dragging stops where parts touch: on / off', match: (e) => plain(e) && !e.shiftKey && k(e) === 'k', run: () => { const on = !st().view.contact; st().setView({ contact: on }); st().setNotice(on ? 'Dragging stops where parts touch.' : 'Dragging goes through other parts.'); } },
   { group: 'Transform', keys: ['Smart guides'], label: 'Moving parts snap into line with other parts’ centres', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Resize ⌥'], label: 'Resize symmetrically (push/pull handles)', match: () => false, run: () => {} },
 

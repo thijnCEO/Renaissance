@@ -10,6 +10,8 @@ import {
   type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
 } from '../core/model';
 import { DIMS, dimValue, heldEnd, partsIn, resizePart, type Keep } from '../core/edit';
+import { fitOf, moveWithRiders, rodRadius, rotationBetween } from '../core/fit';
+import { rigidRoots } from '../core/structure';
 import { findContact, touchingPairs, TOUCH_MM } from '../viewport/contacts';
 import { overlapsOf } from '../viewport/interference';
 import { nodeBounds } from '../viewport/explode';
@@ -46,6 +48,8 @@ export interface ViewState {
   connections: boolean;
   /** colour parts by safety factor */
   structure: boolean;
+  /** dragging stops where parts touch (⌘ while dragging goes through) */
+  contact: boolean;
 }
 
 interface State {
@@ -127,6 +131,9 @@ interface State {
   updateJoint: (jointId: string, patch: Partial<Joint>) => void;
   setSupport: (partId: string) => void;
   bridgeWithStrut: (a: string, b: string) => string | null;
+  /** Put a round part on the axis of a round hole (turning it into line), with a gap all round: made by changing
+   *  the hole, by changing the rod, or left as it is. Returns a message when it can't. */
+  fitInside: (rod: string, host: string, gap: number, change: 'hole' | 'rod' | 'none', centre: boolean) => string | null;
   /** move every selected node (except the target) so its centre lines up with the target's on the chosen axes */
   alignTo: (targetId: string, axes: [boolean, boolean, boolean]) => void;
   /** top-level body a node belongs to */
@@ -157,7 +164,7 @@ export const useStore = create<State>((set, get) => ({
   selection: [],
   past: [],
   future: [],
-  view: { explode: 0, showCOM: true, section: false, sectionOffset: 0, gizmo: 'translate', wireframe: false, dimensions: true, attitude: true, grid: true, snap: 0, theme: initialTheme(), drafting: false, connections: false, structure: false },
+  view: { explode: 0, showCOM: true, section: false, sectionOffset: 0, gizmo: 'translate', wireframe: false, dimensions: true, attitude: true, grid: true, snap: 0, theme: initialTheme(), drafting: false, connections: false, structure: false, contact: true },
   rightTab: 'inspector',
   assistantOpen: false,
   interference: null,
@@ -542,6 +549,30 @@ export const useStore = create<State>((set, get) => ({
     });
     set({ past: get().past.slice(0, before + 1), selection: [id] });
     return id;
+  },
+  fitInside: (rod, host, gap, change, centre) => {
+    const p0 = get().project, f = fitOf(p0, rod, host);
+    if (!f) return 'No round hole to fit it in.';
+    const name = (id: string) => p0.nodes[id]?.name ?? '?', rodR = rodRadius(p0.nodes[rod] as Part)!;
+    const find = rigidRoots(p0);
+    if (find(rod) === find(host)) return `${name(rod)} and ${name(host)} are joined together, so they move as one. Take them apart first.`;
+    if (change === 'rod' && f.bore.radius - gap < 0.1) return `A ${gap} mm gap leaves nothing of ${name(rod)}: the hole is only Ø${+(2 * f.bore.radius).toFixed(2)}.`;
+    if (change === 'none' && f.gap < 0) return `${name(rod)} (Ø${+(2 * rodR).toFixed(2)}) doesn't go into a Ø${+(2 * f.bore.radius).toFixed(2)} hole. Change the hole or the rod.`;
+    get().commit((p) => {
+      const r = p.nodes[rod] as Part, h = p.nodes[host] as Part;
+      if (change === 'rod') r.shape = { ...r.shape, radius: Math.round((f.bore.radius - gap) * 1e4) / 1e4 } as Part['shape'];
+      if (change === 'hole') {
+        const hole = Math.round((rodR + gap) * 1e4) / 1e4;
+        const c = f.bore.cut ? (p.nodes[f.bore.cut] as Part) : null;
+        if (c) c.shape = { ...c.shape, radius: hole } as Part['shape'];
+        // a tube keeps its wall: its outside grows or shrinks with the hole
+        else h.shape = { ...h.shape, radius: Math.round((hole + h.shell.wall) * 1e4) / 1e4 } as Part['shape'];
+      }
+      const w = worldTransform(p.nodes, rod), y: Vec3 = [w.R[1], w.R[4], w.R[7]], ax = v3.dot(y, f.bore.axis) < 0 ? v3.scale(f.bore.axis, -1) : f.bore.axis;
+      const d = v3.sub(w.t, f.bore.point), along = centre ? 0 : v3.dot(d, f.bore.axis);
+      moveWithRiders(p, [rod], rotationBetween(y, ax), w.t, v3.sub(v3.add(f.bore.point, v3.scale(f.bore.axis, along)), w.t), eulerFromMatrix);
+    });
+    return null;
   },
   alignTo: (targetId, axes) => {
     const p0 = get().project;

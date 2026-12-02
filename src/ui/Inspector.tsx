@@ -3,7 +3,7 @@ import { useStore } from '../app/store';
 import { useMass, useMaterials, useKernel, useSettledProject } from '../app/derived';
 import { KStat } from './Why';
 import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
-import { ConnectMany, KindChips, MaterialMany, SelectAlike, SizesMany } from './Many';
+import { ConnectMany, FitInside, KindChips, MaterialMany, SelectAlike, SizesMany } from './Many';
 import { PatternSection } from './Pattern';
 import { WarpSection } from './WarpSection';
 import { nodeMassProps } from '../core/massProperties';
@@ -61,6 +61,7 @@ function MultiSelection({ ids }: { ids: string[] }) {
         </div>
         <KindChips within={ids} />
       </Section>
+      <FitInside key={ids.join()} ids={ids} />
       <ConnectMany ids={ids} />
       <SizesMany ids={ids} />
       <MaterialMany ids={ids} />

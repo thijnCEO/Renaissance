@@ -5,6 +5,7 @@ import { useStore } from '../app/store';
 import { useMaterials, useSettledProject } from '../app/derived';
 import { isRigidJoint, type JointKind, type Part, type Project } from '../core/model';
 import { DIMS, dimValue, partsIn, partsInOrder, type Keep } from '../core/edit';
+import { fitOf, rodRadius } from '../core/fit';
 import type { ShapeKind } from '../core/shapes';
 import { MATERIAL_CATEGORIES } from '../core/materials';
 import { touchingPairs } from '../viewport/contacts';
@@ -162,6 +163,45 @@ export function MaterialMany({ ids }: { ids: string[] }) {
           })}
         </select>
       </label>
+    </Section>
+  );
+}
+
+/** Two things selected, one round and one with a round hole: put one in the other with a gap you choose. */
+export function FitInside({ ids }: { ids: string[] }) {
+  const project = useStore((s) => s.project);
+  const [swap, setSwap] = useState(false);
+  const [gapText, setGap] = useState<number | null>(null);
+  const [change, setChange] = useState<'hole' | 'rod' | 'none'>('hole');
+  const [centre, setCentre] = useState(true);
+  const two = ids.length === 2 ? ids : null;
+  const options = two ? [fitOf(project, two[0], two[1]), fitOf(project, two[1], two[0])].filter((f) => !!f) : [];
+  if (!options.length) return null;
+  // both could go in the other (two tubes): the thinner one is the rod
+  const fit = [...options].sort((a, b) => b.gap - a.gap)[swap && options.length > 1 ? 1 : 0];
+  const rod = project.nodes[fit.rod] as Part, host = project.nodes[fit.bore.owner] as Part, r = rodRadius(rod)!, mm = (v: number) => +v.toFixed(2);
+  const gap = gapText ?? (fit.gap > 0.01 ? mm(fit.gap) : 0.5);
+  const inLine = fit.off < 0.02 && fit.tilt < 0.05;
+  const now = fit.gap < 0 ? `${rod.name} is Ø${mm(2 * r)}, the hole Ø${mm(2 * fit.bore.radius)}: it doesn't go in.`
+    : inLine ? `Centred, ${mm(fit.gap)} mm free all round.`
+    : fit.tilt > 0.05 ? `Not in line yet (${fit.tilt.toFixed(1)}° apart).`
+    : `${mm(fit.off)} mm off centre: ${fit.off < fit.gap ? `${mm(fit.gap - fit.off)} mm free at the tightest side` : 'it runs into the wall'}.`;
+  return (
+    <Section title="Fit inside">
+      <p className="hint small" role="status">{now}</p>
+      <NumberField label="Gap all round" unit="mm" min={0} step={0.1} value={gap} onChange={setGap} title="The free space on each side: the hole is the rod plus twice this" />
+      <div className="field"><span className="field-label">Change</span>
+        <div className="chip-row">
+          <button className={`chip ${change === 'hole' ? 'on' : ''}`} onClick={() => setChange('hole')} title={fit.bore.cut ? 'The hole becomes as wide as needed' : 'The tube becomes wider or narrower; its wall keeps its thickness'}>the hole → Ø{mm(2 * (r + gap))}</button>
+          <button className={`chip ${change === 'rod' ? 'on' : ''}`} onClick={() => setChange('rod')}>{rod.name} → Ø{mm(Math.max(0, 2 * (fit.bore.radius - gap)))}</button>
+          <button className={`chip ${change === 'none' ? 'on' : ''}`} onClick={() => setChange('none')} title="Only line them up">nothing</button>
+        </div>
+      </div>
+      <Toggle label="Middle to middle" hint="Off: it keeps its place along the hole and is only put on its axis" checked={centre} onChange={setCentre} />
+      <div className="button-row">
+        <button className="primary" onClick={() => { const e = useStore.getState().fitInside(rod.id, host.id, gap, change, centre); useStore.getState().setNotice(e ?? `${rod.name} sits in ${host.name} with ${change === 'none' ? mm(fit.gap) : gap} mm free all round.`); }}><Icon name="fit" size={14} /> Put {rod.name} in {host.name}</button>
+        {options.length > 1 && <button onClick={() => setSwap(!swap)}>Swap</button>}
+      </div>
     </Section>
   );
 }

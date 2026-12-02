@@ -21,6 +21,7 @@ import { m3, v3, rotationFromEulerDeg, type Vec3, type Mat3 } from '../core/math
 import { getGeometry, partGeometry } from './geometry';
 import { isCut } from '../core/cuts';
 import { worldMatrix } from './interference';
+import { ContactStop } from './contactStop';
 
 /** Live meshes by part id — Play mode writes their matrices every frame. */
 const partMeshes = new Map<string, THREE.Object3D>();
@@ -544,6 +545,7 @@ function Gizmo() {
   const project = useStore((s) => s.project);
   const selection = useStore((s) => s.selection);
   const mode = useStore((s) => s.view.gizmo);
+  const stopper = useRef<ContactStop | null>(null);
   const start = useRef<{ pivot: THREE.Vector3; items: { id: string; pos: THREE.Vector3; quat: THREE.Quaternion }[] } | null>(null);
 
   // only the top-most selected nodes move (children ride along with their group)
@@ -641,7 +643,15 @@ function Gizmo() {
           worldMatrix(useStore.getState().project, id).decompose(pos, quat, scl);
           return { id, pos, quat };
         });
+        stopper.current = mode === 'translate' && st.view.contact ? new ContactStop(useStore.getState().project, [...ids, ...carried]) : null;
         start.current = { pivot: pivot.clone(), items: [...worlds, ...riderWorlds].map((w) => ({ id: w.id, pos: w.pos.clone(), quat: w.quat.clone() })) };
+      }}
+      limit={(delta, through) => {
+        const s = stopper.current;
+        if (!s) return { delta, hit: null };
+        if (through) { s.jump(delta); return { delta, hit: null }; }
+        const r = s.limit(delta);
+        return { delta: r.delta, hit: r.hit ? useStore.getState().project.nodes[r.hit]?.name ?? null : null };
       }}
       onDrag={(d) => {
         const s0 = start.current;
@@ -657,7 +667,7 @@ function Gizmo() {
           })));
         }
       }}
-      onEnd={() => { const moved = start.current?.items.map((it) => it.id) ?? []; start.current = null; useStore.getState().settleCuts(moved); }}
+      onEnd={() => { const moved = start.current?.items.map((it) => it.id) ?? []; start.current = null; stopper.current = null; useStore.getState().settleCuts(moved); }}
     />
   );
 }

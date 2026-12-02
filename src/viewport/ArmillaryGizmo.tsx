@@ -36,8 +36,10 @@ interface DragState {
 export interface SnapTarget { p: THREE.Vector3; name: string }
 
 export function ArmillaryGizmo({
-  position, mode, onStart, onDrag, onEnd, snapTargets = [],
+  position, mode, onStart, onDrag, onEnd, snapTargets = [], limit,
 }: {
+  /** how far a move gets before something is in the way (⌘ held: `through`, it isn't stopped) */
+  limit?: (delta: THREE.Vector3, through: boolean) => { delta: THREE.Vector3; hit: string | null };
   position: THREE.Vector3;
   mode: GizmoMode;
   /** centres of other parts: moving items softly snap into line with them */
@@ -140,12 +142,18 @@ export function ArmillaryGizmo({
           }
         }
       }
+      const stop = limit?.(delta, e.metaKey) ?? null;
+      if (stop) {
+        // a guide it was stopped short of doesn't hold
+        for (let i = found.length - 1; i >= 0; i--) if (Math.abs(stop.delta.getComponent(found[i].axis) - delta.getComponent(found[i].axis)) > 0.01) found.splice(i, 1);
+        delta = stop.delta;
+      }
       setGuides(found);
       onDrag({ kind: 'translate', delta });
       const text = h.type === 'axis'
         ? `${AXIS_NAMES[h.i]} ${fmtSigned(delta.dot(AXES[h.i]), 1)} mm`
         : `${fmtSigned(delta.length(), 1)} mm`;
-      setReadout({ text, at: center.clone().add(delta) });
+      setReadout({ text: stop?.hit ? `${text} · touches ${stop.hit}` : text, at: center.clone().add(delta) });
     }
   };
 

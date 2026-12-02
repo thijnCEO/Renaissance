@@ -502,3 +502,43 @@ Attached brief (verbatim):
 
 **Interpretation:** answer to my warning that a per-face model (each face on its own) can't make air speed up over a curved top, so it can't give wing lift, flutter or stall. The owner wants the real thing: a flow model in which faces see each other (the air around one face depends on all the others), never a rule or preset for what lifts. Order agreed: per-face first (passes #59 and gives honest drag), then the coupled-face flow model for lift, curves, flutter, stall and the turbine.
 
+
+## Session 5 handoff (written by session 3's chat, at the owner's request)
+
+### 63 — Session 5 brief (pasted into session 3's chat)
+> Continue Renaissance (https://github.com/thijnCEO/Renaissance, branch main). You are session 5; session 4 handed off at commit fe75dca.
+>
+> Read in this order before doing anything:
+> 1. docs/HANDOFF_PROMPT.md — my vision, examples and thought experiments, rules, design rules, how to work with me.
+> 2. HANDOFF.md §0 — start with "⚠ START HERE — session 4": what's done (air on every face, coupled flow, turbine), every measurement, the limits, and "Next (in order)". Also read "Air model (research + decisions, session 4)" — including the sign pitfall — and §0.5 (all my ideas and theories).
+> 3. docs/plan.md — step 7.5 "Air model research", step 7.5b "Heat and coupling research", the panel-vs-ball test (#59) and the turbine test (#45).
+> 4. docs/PROMPT_LOG.md — all my prompts verbatim, #1–#62, with interpretations.
+> 5. docs/SESSIONS.md — add your row as session 5 when you start.
+> Then: npm install, npm test (132 should pass, 4 report-only skipped), npm run build, npm run dev.
+> Code map for air: src/core/air.ts (per-face push), src/core/panel.ts (panel method: faces that see each other), src/core/flow.ts (BodyFlow: the blend, per part), src/sim/airFaces.ts (faces/panels from real geometry; unionSkin for fused parts), src/sim/runtime.ts (air in Play), src/kernel/laws.ts (air-on-faces, pitch-stability, lift-vs-weight). REPORT=1 on the air/aero/panel/turbine tests prints measurements.
+>
+> Next tasks, in order:
+> 1. Spiral (helical) wakes for spinning parts: lay each part's wake along the air that part itself meets (wind + its own motion, Q + r×ω), so spinning blades get lift from attached air. Today the turbine tops out at tip-speed ratio 0.5 at mid-blade; the no-loss limit is cot β = 1.73. Expect close to cot β minus losses. Same fix must make propellers and fans work.
+> 2. Boundary-layer separation from the flow itself, replacing the measured stall angles (12–18°): stall, separation on smooth bodies (a ball), and the push moving toward the leading edge in torn-away air — then a tilted falling sheet must flutter by itself (#59).
+> 3. Accuracy and speed: finer panels near sharp edges (flat sheets get ~25 % too little lift), mesh decimation (union skins and dense profile outlines; profiles need panels along the span; bodies over 1600 panels lose the coupled flow), move the solve into a Web Worker (it hitches the main thread).
+> 4. Wind-tunnel lens: pressure on surfaces (data already there: airLoad cp, panel pressures) and streamlines.
+> 5. Heat research (plan 7.5b) with spikes and measurements, then layer 3 heat: spreads through cut geometry, crosses contacts, carried off by the same air flow (fins and holes change cooling by themselves), radiates; feeds back (expansion closes clearances, hot materials weaken/melt, friction makes heat, hot air rises).
+> 6. Then clearance measurement, the pull-out tool (also a "drill here" gesture), loop cuts.
+>
+> Rules: build a world, not features. If it wouldn't work in real life it must not work in the sim, and vice versa — physics and shapes decide, never a label, preset or rule about what something "is". Every number gets a plain-language Why?. Measure before claiming; record numbers and decisions in HANDOFF. Calm, artisan Leonardo × defense design with no vibecoded tells. TypeScript everywhere. Check it in the browser before saying it works (dev hook window.__renaissance = { store, camera, size }; restart the dev server before Playwright checks after many edits — HMR gives you a second copy of modules; example scenes need a floor/stand, Play puts the floor under the lowest part). After every step: log my prompts verbatim + your interpretation in docs/PROMPT_LOG.md, update HANDOFF §0 + CHANGELOG.md, run npm test, commit, merge into main and push. Keep HANDOFF current so work can resume at any moment. Explain things to me in plain language; I have no physics background.
+>
+> it also caught some mistakes about air lift etc. so please be thorough.
+>
+> do this in a new /handoff session
+
+**Interpretation:** the brief for session 5 (work list 1–6 above). Session 4 found real mistakes in the air physics along the way (e.g. the flow-direction sign that a sphere test can't detect, a stitched skin giving −3140 N, stale world-frame loads on a rotor) — so verify every claim with measurements against known answers. Run it in a fresh session via the handoff routine.
+
+### 64
+> yo what no stop
+
+**Interpretation:** session 3's chat had started the new session directly with the brief instead of doing the handoff routine; the owner stopped it. **Outcome:** the session was interrupted while still reading files; nothing pushed (`main` stayed at `fe75dca`).
+
+### 65 — The handoff skill
+> yeah well start it again with handoff. also attached the skill. i want this account to have it. and i thought it wasnt there but it was lol. continue
+
+**Interpretation:** restart session 5 properly with the attached `handoff` skill: clean point → spec (`docs/specs/`) → lean handoff (`docs/handoffs/`) → one line in the always-loaded project memory → start a fresh session pointing at the handoff. Make the skill available everywhere. **Outcome:** the skill is committed at `.claude/skills/handoff/SKILL.md` (every Claude session on this repo gets it; a short "In this repository" note maps its layers to Renaissance's files). Account-wide (all projects) needs an upload in Claude's settings → Skills — that can't be done from inside a session. Added `CLAUDE.md` (always loaded), `docs/specs/session5-air-and-heat.md`, `docs/handoffs/2026-12-02-session5-air-and-heat.md`; the interrupted session was archived and a fresh session 5 started from the handoff.

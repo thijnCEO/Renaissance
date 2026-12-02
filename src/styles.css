@@ -68,11 +68,11 @@ button { cursor: default; }
 :focus-visible { outline: 1.5px solid var(--sanguine-text); outline-offset: 1px; }
 :focus:not(:focus-visible) { outline: none; box-shadow: none; }
 
-.app { display: grid; grid-template-rows: 52px 1fr 26px; height: 100vh; }
+.app { display: grid; grid-template-rows: 52px 1fr 26px; grid-template-columns: minmax(0, 1fr); height: 100vh; overflow: hidden; }
 
 /* ── Title bar ───────────────────────────────────────── */
 .toolbar {
-  display: flex; align-items: center; gap: 12px; padding: 0 12px;
+  display: flex; align-items: center; gap: 10px; padding: 0 12px; min-width: 0; overflow: hidden;
   background: var(--surface-1); border-bottom: .5px solid var(--hairline);
 }
 .traffic-light-space { width: 66px; height: 100%; flex: none; }
@@ -103,7 +103,7 @@ button { cursor: default; }
 @keyframes breathe { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
 
 /* ── Layout ─────────────────────────────────────────── */
-.workspace { display: grid; grid-template-columns: 248px 1fr 316px; min-height: 0; }
+.workspace { display: grid; grid-template-columns: 248px minmax(0, 1fr) 316px; min-height: 0; min-width: 0; }
 .sidebar { background: var(--surface-1); display: flex; flex-direction: column; min-height: 0; }
 .sidebar.left { border-right: .5px solid var(--hairline); }
 .sidebar.right { border-left: .5px solid var(--hairline); }
@@ -588,5 +588,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .moving-joint .chip { min-width: 30px; }
 .limit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .limit-row .field-label { flex-basis: 36px; }
-.examples { height: 28px; margin-left: 4px; background: transparent; border: 1px solid var(--hairline-strong); border-radius: var(--r-m); color: var(--text-2); padding: 0 8px; font-size: 12px; }
+.examples { height: 28px; margin-left: 4px; width: 168px; text-overflow: ellipsis; background: transparent; border: 1px solid var(--hairline-strong); border-radius: var(--r-m); color: var(--text-2); padding: 0 8px; font-size: 12px; }
 .examples:hover { color: var(--text-1); border-color: var(--hairline-bold); }
+
+/* Narrow windows: the add-shape buttons keep their engraved icons and drop the words (tooltips keep them). */
+@media (max-width: 1360px) { .tool.labeled > span { display: none; } }

@@ -86,6 +86,17 @@ describe('holes & cuts', () => {
     expect(m.volume * 1e9).toBeCloseTo(100 * 10 * 20 - 4 * 3 * 20, 3);
   });
 
+  it('a hollow wing (thin skin) loses only skin where it is drilled, not its empty inside', () => {
+    const p = emptyProject();
+    add(p, { id: 'wing', shape: { kind: 'wing', chord: 200, span: 400, naca: '0012' }, shell: { hollow: true, wall: 1, openEnds: false } });
+    // a 10 mm hole straight down through the wing at 30 % chord: it crosses the top and bottom skin only
+    add(p, { id: 'drill', shape: { kind: 'cylinder', radius: 5, length: 60 }, position: [10, 0, 0], cutFrom: ['wing'] });
+    const removed = cutResult(p, p.nodes.wing as Part)!.removed.volume * 1e9; // mm³
+    const twoSkins = 2 * Math.PI * 25 * 1;                                     // ≈ 157 mm³ (skins are ~1 mm, slightly sloped)
+    expect(removed).toBeGreaterThan(twoSkins * 0.95);
+    expect(removed).toBeLessThan(twoSkins * 1.15);
+  });
+
   it('a cut only removes material from the parts it was cut into', () => {
     const p = plateWithHole();
     add(p, { id: 'pin', shape: { kind: 'cylinder', radius: 2.5, length: 30 }, materialId: 'ss-304' });

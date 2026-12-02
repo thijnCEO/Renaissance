@@ -193,22 +193,26 @@ function CutSection({ part }: { part: Part }) {
       <Toggle label="Empty space (cut)" checked hint="Switch off to make this shape solid material again." onChange={makeCut} />
       <p className="hint small">Removes material from the ticked parts — like drilling or milling them. It has no mass and never collides.</p>
       {candidates.length === 0 && <p className="hint small">It doesn't overlap any part yet. Move it into the part you want to cut.</p>}
-      {candidates.map((id) => {
+      {candidates.filter((id) => part.cutFrom!.includes(id)).map((id) => {
         const target = project.nodes[id] as Part;
-        const on = part.cutFrom!.includes(id);
-        const r = on ? removedBy(project, part.id, id) : 0;
-        const dens = materials.get(target.materialId)?.density ?? 0;
+        const r = removedBy(project, part.id, id);
+        const m = materials.get(target.materialId);
         return (
-          <div key={id}>
-            <Toggle
-              label={target.name}
-              checked={on}
-              hint={on ? `Removes ${fixed(r * 1e9, 3)} mm³ (${fmtMass(r * dens)} of ${materials.get(target.materialId)?.name ?? 'material'}). Why? Removed volume = the overlap of this shape with the part; mass = that volume × the material's density.` : 'Tick to cut this part too.'}
-              onChange={(v) => updateNode(part.id, { cutFrom: v ? [...part.cutFrom!, id] : part.cutFrom!.filter((x) => x !== id) })}
-            />
-          </div>
+          <Toggle
+            key={id}
+            label={target.name}
+            checked
+            hint={`Removes ${fixed(r * 1e9, 3)} mm³ (${fmtMass(r * (m?.density ?? 0))} of ${m?.name ?? 'material'}). Why? Removed volume = the overlap of this shape with the part; mass = that volume × the material's density.`}
+            onChange={() => updateNode(part.id, { cutFrom: part.cutFrom!.filter((x) => x !== id) })}
+          />
         );
       })}
+      {candidates.some((id) => !part.cutFrom!.includes(id)) && (
+        <p className="hint small">Also passes through these, without cutting them — like a pin sitting in the hole. Tick one to cut it too.</p>
+      )}
+      {candidates.filter((id) => !part.cutFrom!.includes(id)).map((id) => (
+        <Toggle key={id} label={(project.nodes[id] as Part).name} checked={false} onChange={() => updateNode(part.id, { cutFrom: [...part.cutFrom!, id] })} />
+      ))}
     </Section>
   );
 }

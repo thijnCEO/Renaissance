@@ -402,3 +402,14 @@
 **Interpretation:** carry on with step 2 (Jolt evaluation) after an interrupted command.
 
 **Outcome (#49, step 2 — Jolt):** measured both engines on the hardest case (a steel hinge leaf dragged hard in 8 directions so it levers on its pin). Rapier tore the leaf off in 12 of 32 pulls even with a 4× finer step; Jolt held all 32 with ≤ 0.3 mm give, at less CPU, and matched every other behaviour (resting accuracy 0.05 mm, slides at 60° / holds at 20°, hinge rest angle, pin through a hole). Play now runs on Jolt; Rapier is removed. Verified in tests (102) and in the browser (dev + production build).
+
+### 52–54
+> Continue and fix the other things if needed
+>
+> [interrupted] Continue
+>
+> [interrupted] Keep handoff up to date
+
+**Interpretation:** carry on with the plan (friction pairs next), and first fix the loose ends reported after steps 1–2 where it makes sense (the cut checklist offering the pin, the Inspector clipped on the right, the hollow-wing cut). Update HANDOFF §0 after every step so the work can resume at any point.
+
+**Outcome (#52–54, loose ends):** fixed the layout (the app was always 1502 px wide: right panel and Assistant button were off-screen at normal window sizes), split the cut checklist into "cuts into" / "also passes through", and made holes in hollow wings remove only skin. Verified in tests (103) and the browser at 1280 and 1440 px. Next: friction pairs.

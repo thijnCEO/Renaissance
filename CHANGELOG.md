@@ -4,6 +4,11 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 3)
 
+### Fixed — layout, cut checklist, hollow wings with holes
+- **Layout**: the window was always laid out 1502 px wide, so at normal window sizes the right panel was partly off-screen (World/Learn tabs hidden) and the toolbar's last buttons (theme, Assistant ⌘K) fell off. The page grid now fits the window; below 1360 px the add-shape buttons show icons only (names stay in the tooltips). Checked at 1280 and 1440 px.
+- **Cut checklist**: a hole's Inspector now lists what it *cuts* separately from parts that only *pass through* it (like the pin in its hole), with a line explaining the difference.
+- **Hollow wings with cuts**: a hole through a hollow wing removes only the skin it crosses (the wing's solid is now built as a real skin: airfoil minus its inset outline, open tips, matching its exact mass). Before, it also "removed" the empty inside.
+
 ### Changed — Play runs on Jolt Physics (thin walls now hold under hard levering)
 - The physics engine is now **Jolt** (`jolt-physics` 1.1.1, WebAssembly, MIT), behind the same `Simulation` API; Rapier is removed (its runtime is kept in `docs/spikes/rapier-runtime.ts.txt`). Runs in centimetres, 1/1920 s steps, 20 + 4 solver passes, sharp-edged hulls, continuous collision, exact mass and inertia from the physics core.
 - Why (measured on the pin hinge, a steel or aluminium leaf dragged hard in 8 directions): Rapier held 30/32 pulls up to 300 mm but flipped to "leaf torn off the pin" when a setting was nudged, and even at 1/3840 s tore off in 12/32 pulls up to 1 m. Jolt holds **32/32 up to 1 m** with ≤ 0.3 mm dip, at less CPU. Everything else matched or improved: a pin rests in a bore within 0.05 mm of geometry, slides out at 60° and holds at 20°, the hinge rests at 36.4° (geometry 36.6°), a pin drops through a 6 mm hole. Jolt can also set friction per contact, which friction pairs need.

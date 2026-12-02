@@ -19,7 +19,7 @@ import Module, { type ManifoldToplevel, type Manifold, type Mat4 } from 'manifol
 import type { Part, Project, SceneNode } from './model';
 import { worldTransform } from './model';
 import type { GeomProps, Shape, Shell } from './shapes';
-import { sidesOf } from './shapes';
+import { sidesOf, wingSection } from './shapes';
 import type { Mat3, Vec3 } from './math';
 import { m3 } from './math';
 import { getGeometry } from '../viewport/geometry';
@@ -61,6 +61,16 @@ export function shapeSolid(shape: Shape, shell: Shell): Manifold {
   const key = shapeKey(shape, shell);
   let m = solidCache.get(key);
   if (m) return m;
+  if (shape.kind === 'wing' && shell.hollow && shell.wall > 0) {
+    // A hollow wing is a skin of `wall` thickness, open at the tips (as in its exact mass, shapes.ts
+    // skinProps). The rendered wing mesh is solid, so build the skin here: airfoil minus its inset outline.
+    const outer = wasm.CrossSection.ofPolygons([wingSection(shape)], 'NonZero');
+    const inner = outer.offset(-shell.wall, 'Miter');
+    m = outer.extrude(shape.span, 0, 0, [1, 1], true).subtract(inner.extrude(shape.span + 2, 0, 0, [1, 1], true));
+    outer.delete(); inner.delete();
+    solidCache.set(key, m);
+    return m;
+  }
   const g = getGeometry(shape, shell);
   const pos = g.attributes.position.array as ArrayLike<number>;
   const idx = g.index ? Array.from(g.index.array) : null;

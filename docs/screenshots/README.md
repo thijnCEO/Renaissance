@@ -33,3 +33,4 @@ Taken in the in-app browser while testing. Roughly in order: the first v0.1 rend
 | 30-drilled-hinge-played.jpg | Play on the drilled hinge: the top leaf swings down and rests on the post, held by the pin in the drilled holes. Status bar: "12 parts · 3 cuts". |
 | 31-hole-and-pin-clearance.jpg | Looking along the pin axis: the drilled hole in the top knuckle with the pin inside and a visible ring of clearance. |
 | 32-jolt-hand-pull.jpg | Physics now runs on Jolt: paused, the hand grabs the drilled hinge's top leaf off the post and drags it right; it swings about the pin and stays on ("Pulling with 0.43 N"). Same in the production build. |
+| 33-layout-1280.jpg | Layout fix at a 1280 px window: the right panel (all four tabs) and the whole toolbar, including the Assistant button, fit on screen; the shape buttons show icons only below 1360 px. The cut's Inspector separates "cuts into" from "also passes through (not cut)". |

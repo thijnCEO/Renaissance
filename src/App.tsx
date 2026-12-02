@@ -9,6 +9,7 @@ import { handleKey } from './app/keymap';
 import { usePlay, togglePlay, stepOnce, reset } from './sim/controller';
 import { reset as resetSim } from './sim/controller';
 import { EXAMPLES } from './app/examples';
+import { shelfList, openFromShelf, type ShelfEntry } from './app/shelf';
 import { Overlays } from './ui/Overlays';
 import { WhyPanel } from './ui/Why';
 import { LearnPanel } from './ui/LearnPanel';
@@ -84,6 +85,7 @@ function Toolbar() {
   const view = useStore((s) => s.view);
   const assistantOpen = useStore((s) => s.assistantOpen);
   const name = useStore((s) => s.project.name);
+  const [shelf, setShelf] = useState<ShelfEntry[]>(() => shelfList());
   const dirty = useStore((s) => s.dirty);
 
   return (
@@ -93,9 +95,18 @@ function Toolbar() {
         <button className="tool" title="Open… (⌘O)" onClick={() => openProject().catch(alert)}><Icon name="open" /></button>
         <button className="tool" title="Save (⌘S)" onClick={() => saveProject()}><Icon name="save" /></button>
         <button className="tool" title="Export STL for 3D printing (⌘E)" onClick={() => exportSTL()}><Icon name="export" /></button>
-        <select className="examples" value="" title="Load an example scene" onChange={(e) => { const ex = EXAMPLES.find((x) => x.id === e.target.value); if (ex) { resetSim(); useStore.getState().loadProject(ex.build()); useStore.getState().requestCamera({ kind: 'frame' }); } e.target.blur(); }}>
+        <select className="examples" value="" title="Open an example scene or one of your projects saved in this browser" onFocus={() => setShelf(shelfList())} onChange={(e) => {
+          const v = e.target.value;
+          const ex = EXAMPLES.find((x) => x.id === v);
+          if (ex) { resetSim(); useStore.getState().loadProject(ex.build()); useStore.getState().requestCamera({ kind: 'frame' }); }
+          else if (v === '__new') { resetSim(); useStore.getState().newProject(); }
+          else if (v.startsWith('shelf:')) { resetSim(); if (openFromShelf(v.slice(6))) useStore.getState().requestCamera({ kind: 'frame' }); }
+          e.target.blur();
+        }}>
           <option value="" disabled>Examples…</option>
           {EXAMPLES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+          {shelf.length > 0 && <optgroup label="Your projects in this browser">{shelf.map((x) => <option key={x.name} value={`shelf:${x.name}`}>{x.name}</option>)}</optgroup>}
+          <option value="__new">New empty project</option>
         </select>
       </div>
       <div className="tool-group">

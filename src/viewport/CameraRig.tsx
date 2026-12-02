@@ -22,7 +22,8 @@ export function CameraRig() {
     // bounds of the selection (or everything)
     const ids = new Set<string>();
     const visit = (id: string) => { ids.add(id); (project.children[id] ?? []).forEach(visit); };
-    selection.forEach(visit);
+    // nothing selected: what you are working on, else everything
+    (selection.length ? selection : useStore.getState().focus?.ids ?? []).forEach(visit);
     const box = new THREE.Box3();
     for (const n of Object.values(project.nodes)) {
       if (n.type !== 'part' || !n.visible || (ids.size && !ids.has(n.id))) continue;

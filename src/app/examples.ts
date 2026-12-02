@@ -119,6 +119,8 @@ export interface TurbineOptions {
   blades?: number;
   /** wind in Play, m/s (blows along +X, straight at the rotor) */
   wind?: number;
+  /** how the shaft's surface is prepared (default oiled: a dry one rattles itself to a crawl above ≈ 600 rpm) */
+  shaftSurface?: Part['surface'];
 }
 
 /**
@@ -128,7 +130,7 @@ export interface TurbineOptions {
  * carries the rest. Axis along X, the wind blows along +X.
  */
 export function turbineExample(o: TurbineOptions = {}): Project {
-  const { pitchDeg = 30, blades = 3, wind = 8 } = o;
+  const { pitchDeg = 30, blades = 3, wind = 8, shaftSurface = 'lubricated' } = o;
   const p = emptyProject();
   p.name = `Turbine from parts (blades at ${pitchDeg}°)`;
   const D = Math.PI / 180, Y = 300;
@@ -140,7 +142,7 @@ export function turbineExample(o: TurbineOptions = {}): Project {
   let n = 0;
   const fuse = (a: string, b: string, at: THREE.Vector3) => (p.joints ??= []).push({ id: `j${n++}`, a, b, kind: 'fused', point: worldToLocal(p.nodes, a, [at.x, at.y, at.z]) });
   part(p, { id: 'tube', name: 'Bearing tube', shape: { kind: 'cylinder', radius: 7, length: 30 }, shell: { hollow: true, wall: 2, openEnds: true }, ...pose(new THREE.Vector3(0, Y, 0), alongX), anchored: true, materialId: 'brass-c360' });
-  part(p, { id: 'shaft', name: 'Shaft Ø9 (0.5 mm clearance)', shape: { kind: 'cylinder', radius: 4.5, length: 80 }, ...pose(new THREE.Vector3(-10, Y, 0), alongX), materialId: 'ss-304' });
+  part(p, { id: 'shaft', name: 'Shaft Ø9, oiled (0.5 mm clearance)', surface: shaftSurface, shape: { kind: 'cylinder', radius: 4.5, length: 80 }, ...pose(new THREE.Vector3(-10, Y, 0), alongX), materialId: 'ss-304' });
   for (const [id, x] of [['stopFront', -16.5], ['stopBack', 16.5]] as const) {
     part(p, { id, name: `Stopper ${id === 'stopFront' ? 'front' : 'back'}`, shape: { kind: 'cylinder', radius: 9, length: 2 }, ...pose(new THREE.Vector3(x, Y, 0), alongX), materialId: 'ss-304' });
     fuse('shaft', id, new THREE.Vector3(x, Y, 0));

@@ -34,6 +34,8 @@ export interface PanelMesh {
   size: number;
   /** typical panel size, m */
   h: number;
+  /** each panel's three corners, as numbers shared by the panels that meet there; and how many corners there are */
+  tri: Int32Array; corners: number;
 }
 
 const FOUR_PI = 4 * Math.PI;
@@ -221,6 +223,11 @@ export const THIN_BASE_ELONGATION = 3;
  *  on a 518 mm rotor, and its back face was left enclosed by wakes (session 5b). */
 export const THIN_BASE_DEPTH = 1;
 
+/** …and only if it really is a back face: its outward direction points downstream within 60°. Without this, two
+ *  neighbouring pieces of one sharp trailing edge were taken for the two rims of a blunt tail (the "back face" being the
+ *  wing's whole upper side) as soon as the pieces were short, and the wing lost all its lift (session 7). */
+export const BASE_FACING = 0.5;
+
 /**
  * Sharp edges the air leaves from, coming from direction `dir` (unit, the way the air moves).
  * A blunt tail (a sheet's square back edge) has two such edges with a narrow face between them that
@@ -265,7 +272,7 @@ export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin
     const P = patch(base);
     // the matching edge on the other side of the same back face
     let best = -1, bestD = Infinity;
-    raw.forEach((o, j) => {
+    if (facing(base) > BASE_FACING) raw.forEach((o, j) => {
       if (j === idx || used.has(j)) return;
       const ob = P.has(o.up) ? o.up : P.has(o.down) ? o.down : -1;
       if (ob < 0) return;
@@ -452,6 +459,18 @@ function bodyInfluence(m: PanelMesh): { A: Float64Array; rhs: Float64Array[] } {
   return c;
 }
 
+/** For each basis flow: how much the oncoming air's own potential differs between the panel middles above and below a
+ *  trailing edge. The narrow back face of a blunt tail takes the mean of the two sides (its tie), so its "middle" is
+ *  the mean of theirs. */
+export function jumpOffset(m: PanelMesh, w: WakeEdge, ties: [number, number, number][]): number[] {
+  const at = (p: number): Vec3 => {
+    const t = ties.find((x) => x[0] === p), q = t ? [t[1], t[2]] : [p];
+    return [0, 1, 2].map((k) => q.reduce((s, x) => s + m.c[3 * x + k], 0) / q.length) as Vec3;
+  };
+  const u = at(w.up), d = at(w.down), x = (w.v0[0] + w.v1[0]) / 2, y = (w.v0[1] + w.v1[1]) / 2, z = (w.v0[2] + w.v1[2]) / 2;
+  return [0, 1, 2, 3, 4, 5].map((k) => { const b = basis(k, x, y, z); return b[0] * (u[0] - d[0]) + b[1] * (u[1] - d[1]) + b[2] * (u[2] - d[2]); });
+}
+
 /**
  * Solve the six basis flows for one wake layout (air arriving along `dir`, body frame).
  * Cost: N² influence terms + N³/3 for the factorisation — done once per layout, not per step.
@@ -486,6 +505,11 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
       wc[o + 3] = (uy * vz - uz * vy) / 2; wc[o + 4] = (uz * vx - ux * vz) / 2; wc[o + 5] = (ux * vy - uy * vx) / 2;
       wc[o + 6] = FAR_FIELD ** 2 * Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2);
     });
+    // The wake carries the jump in potential across the edge. It is read from the middles of the panels above and
+    // below, which lie at different distances from the edge; the oncoming air alone makes a difference between two
+    // such places, and that is no jump. Take it out (Morino & Kuo 1974). On irregular panels it was up to a fifth of
+    // the lift (session 7); on a regular grid, where the two middles lie opposite each other, it is nothing.
+    const C = w.thin ? jumpOffset(m, w, ties) : null;
     for (let i = 0; i < N; i++) {
       let om = 0;
       const px = m.c[3 * i], py = m.c[3 * i + 1], pz = m.c[3 * i + 2];
@@ -497,6 +521,7 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
       }
       A[i * N + w.up] += om / FOUR_PI;
       A[i * N + w.down] -= om / FOUR_PI;
+      if (C) for (let k = 0; k < 6; k++) rhs[k][i] += (om / FOUR_PI) * C[k];
     }
   }
   // dead-air back faces: μ_base = ½(μ_above + μ_below) replaces their no-flow condition
@@ -518,79 +543,166 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
   return { mu, wakes, dir, ties, dead };
 }
 
+// ─── From potential to surface speed ─────────────────────────────────────
+// The air's speed along the surface is the slope of the potential along it. Each panel has one value, at its middle.
+// Here every corner gets a value from the panels round it, and a panel's slope is that of the flat piece through its three
+// corners. Neighbours share corners, so the slopes add up exactly to the total rise from front to back: the push on a wing
+// agrees with the turning air it sheds, however coarse the panels (a flat sheet lost a quarter of its lift when each panel
+// fitted its own slope, session 7). Where air leaves (a wake) the potential jumps: the two sides get their own corners.
+
+/** For a mesh and a wake layout: how every corner's value follows from the panels', as weights. Three per panel. */
+interface CornerWeights { /** corner value used by panel i at its k-th corner */ slot: Int32Array; start: Int32Array; panel: Int32Array; w: Float64Array }
+const cornerCache = new WeakMap<WakeEdge[], CornerWeights>();
+function cornerWeights(m: PanelMesh, wakes: WakeEdge[]): CornerWeights {
+  const hit = cornerCache.get(wakes);
+  if (hit) return hit;
+  const N = m.count, shed = new Set<number>();
+  const pk = (a: number, b: number) => (a < b ? a * N + b : b * N + a);
+  for (const w of wakes) shed.add(pk(w.up, w.down));
+  const at: number[][] = Array.from({ length: m.corners }, () => []);
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) at[m.tri[3 * i + k]].push(3 * i + k);
+  const slot = new Int32Array(3 * N).fill(-1), start = [0], panel: number[] = [], wt: number[] = [];
+  const cosS = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180);
+  const dotN = (a: number, b: number) => m.n[3 * a] * m.n[3 * b] + m.n[3 * a + 1] * m.n[3 * b + 1] + m.n[3 * a + 2] * m.n[3 * b + 2];
+  for (let v = 0; v < m.corners; v++) {
+    const left = new Set(at[v]);
+    while (left.size) {
+      // the panels round this corner that hang together without crossing an edge air leaves from
+      const first = left.values().next().value!, fan = [first];
+      left.delete(first);
+      for (let q = 0; q < fan.length; q++) {
+        const i = Math.floor(fan[q] / 3), k = fan[q] % 3;
+        for (const e of [k, (k + 2) % 3]) {                    // the two edges of this panel that end here
+          const j = m.nbr[3 * i + e];
+          if (j < 0 || shed.has(pk(i, j))) continue;
+          for (const c of [3 * j, 3 * j + 1, 3 * j + 2]) if (left.has(c) && m.tri[c] === v) { left.delete(c); fan.push(c); }
+        }
+      }
+      const s = start.length - 1, x = m.v[3 * first], y = m.v[3 * first + 1], z = m.v[3 * first + 2], P = fan.map((c) => Math.floor(c / 3));
+      for (const c of fan) slot[c] = s;
+      // The sides of a crease each give their own value (the plane through their panels, read at the corner) and the
+      // corner takes the mean, nearer sides counting more: exact for any even slope, also on tiny panels.
+      const groups: number[][] = [];
+      for (const i of P) { const g = groups.find((q) => q.some((j) => dotN(i, j) > cosS)); if (g) g.push(i); else groups.push([i]); }
+      const list: number[] = [], w: number[] = [], far = (i: number) => Math.hypot(m.c[3 * i] - x, m.c[3 * i + 1] - y, m.c[3 * i + 2] - z) || 1e-12;
+      const pull = groups.map((g) => g.reduce((t, i) => t + 1 / far(i), 0)), sum = pull.reduce((p, q) => p + q, 0);
+      groups.forEach((g, gi) => {
+        let L = g, W = L.length >= 4 && groups.length === 1 && !shedsHere(m, P, shed, pk) ? planeWeights(m, L, x, y, z) : null;
+        // at a rim the corner lies outside its panels (or there are too few): their neighbours on the same side help
+        for (let ring = 0; !W && ring < 2; ring++) {
+          const more = new Set(L);
+          for (const i of L) for (let k = 0; k < 3; k++) { const j = m.nbr[3 * i + k]; if (j >= 0 && !shed.has(pk(i, j)) && dotN(i, j) > cosS) more.add(j); }
+          L = [...more];
+          W = planeWeights(m, L, x, y, z);
+        }
+        if (!W) { L = g; const r = g.map((i) => 1 / far(i)), t = r.reduce((p, q) => p + q, 0); W = r.map((v) => v / t); }
+        L.forEach((i, q) => { list.push(i); w.push((W![q] * pull[gi]) / sum); });
+      });
+      list.forEach((i, q) => { panel.push(i); wt.push(w[q]); });
+      start.push(panel.length);
+    }
+  }
+  const out = { slot, start: Int32Array.from(start), panel: Int32Array.from(panel), w: Float64Array.from(wt) };
+  cornerCache.set(wakes, out);
+  return out;
+}
+/** Panels far narrower than the ones beside them on the same side (two cut lines that nearly met), each with the nearest
+ *  proper panels round it. */
+const sliverCache = new WeakMap<PanelMesh, Map<number, number[]>>();
+function slivers(m: PanelMesh): Map<number, number[]> {
+  const hit = sliverCache.get(m);
+  if (hit) return hit;
+  const N = m.count, width = new Float64Array(N), cosS = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180);
+  for (let i = 0; i < N; i++) { let L = 0; for (let k = 0; k < 9; k += 3) { const a = 9 * i + k, b = 9 * i + (k + 3) % 9; L = Math.max(L, Math.hypot(m.v[a] - m.v[b], m.v[a + 1] - m.v[b + 1], m.v[a + 2] - m.v[b + 2])); } width[i] = (2 * m.a[i]) / (L || 1); }
+  const same = (i: number) => [0, 1, 2].map((k) => m.nbr[3 * i + k]).filter((j) => j >= 0 && m.n[3 * i] * m.n[3 * j] + m.n[3 * i + 1] * m.n[3 * j + 1] + m.n[3 * i + 2] * m.n[3 * j + 2] > cosS);
+  const out = new Map<number, number[]>();
+  for (let i = 0; i < N; i++) {
+    // up to three rings on the same side: slivers come in strips
+    const seen = new Set([i]);
+    let ring = [i];
+    for (let r = 0; r < 3; r++) { const next: number[] = []; for (const j of ring) for (const q of same(j)) if (!seen.has(q)) { seen.add(q); next.push(q); } ring = next; }
+    seen.delete(i);
+    const usual = [...seen].map((j) => width[j]).sort((a, b) => b - a)[Math.floor(seen.size / 3)] ?? 0;
+    if (width[i] > 0.25 * usual) continue;
+    const good = [...seen].filter((j) => width[j] > 0.5 * usual);
+    if (good.length) { const d = (j: number) => Math.hypot(m.c[3 * j] - m.c[3 * i], m.c[3 * j + 1] - m.c[3 * i + 1], m.c[3 * j + 2] - m.c[3 * i + 2]); out.set(i, good.sort((a, b) => d(a) - d(b)).slice(0, 2)); }
+  }
+  sliverCache.set(m, out);
+  return out;
+}
+const shedsHere = (m: PanelMesh, P: number[], shed: Set<number>, pk: (a: number, b: number) => number) => P.some((i) => [0, 1, 2].some((k) => m.nbr[3 * i + k] >= 0 && shed.has(pk(i, m.nbr[3 * i + k]))));
+/** Weights that give the value at (x, y, z) of the best plane through the panels' values (nearer ones count more); null
+ *  when the panels don't pin a plane down. */
+function planeWeights(m: PanelMesh, P: number[], x: number, y: number, z: number): number[] | null {
+  if (P.length < 3) return null;
+  let nx = 0, ny = 0, nz = 0;
+  for (const i of P) { nx += m.n[3 * i] * m.a[i]; ny += m.n[3 * i + 1] * m.a[i]; nz += m.n[3 * i + 2] * m.a[i]; }
+  const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+  let tx = Math.abs(nx) < 0.9 ? 1 : 0, ty = Math.abs(nx) < 0.9 ? 0 : 1, tz = 0;
+  const d = tx * nx + ty * ny + tz * nz; tx -= d * nx; ty -= d * ny; tz -= d * nz;
+  const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+  const ux = ny * tz - nz * ty, uy = nz * tx - nx * tz, uz = nx * ty - ny * tx;
+  const q = P.map((i) => { const dx = m.c[3 * i] - x, dy = m.c[3 * i + 1] - y, dz = m.c[3 * i + 2] - z, a = dx * tx + dy * ty + dz * tz, b = dx * ux + dy * uy + dz * uz; return { a, b, g: 1 / (a * a + b * b || 1e-30) }; });
+  let s0 = 0, sa = 0, sb = 0, saa = 0, sab = 0, sbb = 0;
+  for (const { a, b, g } of q) { s0 += g; sa += g * a; sb += g * b; saa += g * a * a; sab += g * a * b; sbb += g * b * b; }
+  // take out the middle first, then the slope; how well the panels spread tells whether the slope can be trusted
+  const ma = sa / s0, mb = sb / s0, A = saa - s0 * ma * ma, B = sab - s0 * ma * mb, C = sbb - s0 * mb * mb, det = A * C - B * B;
+  if (spread(A, B, C) < 1e-4 || !(det > 0)) return null;
+  const ga = (-ma * C + mb * B) / det, gb = (ma * B - mb * A) / det;      // value at 0 = mean + slope · (0 − middle)
+  const w = q.map(({ a, b, g }) => g / s0 + g * ((a - ma) * ga + (b - mb) * gb));
+  // a wild weight means the corner is far outside its panels: better the plain mean
+  return w.some((k) => Math.abs(k) > 3) ? null : w;
+}
+
 /** How well a panel's neighbours spread round it, 0 (all on one line) … 1 (evenly all round): the smaller over the
  *  larger principal moment of their directions. */
 function spread(sxx: number, sxy: number, syy: number): number {
   const h = (sxx + syy) / 2, d = Math.hypot((sxx - syy) / 2, sxy);
   return h + d > 0 ? Math.max(0, h - d) / (h + d) : 0;
 }
-/** Below SPREAD neighbours further out are taken in; below LINE they count as one line. (A long thin panel's
- *  neighbours lie at about (width ÷ length)² ≈ 1e-5 and do measure both directions: LINE must be far below that.) */
-const SPREAD = 1e-6, LINE = 1e-8;
+/** Strongest suction attached air can pull, as a multiple of the oncoming air's own pressure ½ρQ² there (Cp ≥ −6).
+ *  Frictionless air would run round a square corner infinitely fast; real air tears loose first: on real leading edges at
+ *  these sizes and speeds the peak reached before the flow lets go is about −4 … −8 (Abbott & von Doenhoff; Gault 1957). */
+export const MAX_SUCTION = 6;
 
 /**
  * Surface pressure of the attached (potential) flow on each panel, Pa, for travel velocity `Q` of the
  * oncoming air and spin ω (body frame).
  */
 export function panelPressures(m: PanelMesh, s: PanelSolution, rho: number, Q: Vec3, w: Vec3, out = new Float64Array(m.count)): Float64Array {
-  const ring: number[] = [];
   const N = m.count;
   const coef = [Q[0], Q[1], Q[2], w[0], w[1], w[2]];
   const mu = new Float64Array(N);
   for (let k = 0; k < 6; k++) { const c = coef[k]; if (c === 0) continue; for (let i = 0; i < N; i++) mu[i] += c * s.mu[k * N + i]; }
+  const cw = cornerWeights(m, s.wakes), val = new Float64Array(cw.start.length - 1);
+  for (let c = 0; c < val.length; c++) { let x = 0; for (let q = cw.start[c]; q < cw.start[c + 1]; q++) x += cw.w[q] * mu[cw.panel[q]]; val[c] = x; }
+  const G = new Float64Array(3 * N);
+  for (let i = 0; i < N; i++) {
+    const nx = m.n[3 * i], ny = m.n[3 * i + 1], nz = m.n[3 * i + 2];
+    // slope of the flat piece through the three corner values: Σ value · (n × opposite edge) / 2A
+    let gx = 0, gy = 0, gz = 0;
+    const o = 9 * i, f = 1 / (2 * m.a[i]);
+    for (let k = 0; k < 3; k++) {
+      const b = o + 3 * ((k + 1) % 3), c = o + 3 * ((k + 2) % 3), ex = m.v[c] - m.v[b], ey = m.v[c + 1] - m.v[b + 1], ez = m.v[c + 2] - m.v[b + 2], u = val[cw.slot[3 * i + k]] * f;
+      gx += u * (ny * ez - nz * ey); gy += u * (nz * ex - nx * ez); gz += u * (nx * ey - ny * ex);
+    }
+    G[3 * i] = gx; G[3 * i + 1] = gy; G[3 * i + 2] = gz;
+  }
+  const sliver = slivers(m);
   for (let i = 0; i < N; i++) {
     const nx = m.n[3 * i], ny = m.n[3 * i + 1], nz = m.n[3 * i + 2];
     const cx = m.c[3 * i], cy = m.c[3 * i + 1], cz = m.c[3 * i + 2];
-    // surface gradient of μ from neighbours on the same smooth surface (least squares in the tangent plane)
-    let sxx = 0, sxy = 0, syy = 0, bx = 0, by = 0;
-    // tangent basis
-    let tx = Math.abs(nx) < 0.9 ? 1 : 0, ty = Math.abs(nx) < 0.9 ? 0 : 1, tz = 0;
-    const d0 = tx * nx + ty * ny + tz * nz; tx -= d0 * nx; ty -= d0 * ny; tz -= d0 * nz;
-    const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
-    const ux = ny * tz - nz * ty, uy = nz * tx - nx * tz, uz = nx * ty - ny * tx;
-    // neighbours on the same smooth surface, and theirs (two rings): with only the three touching panels
-    // the fit is one-sided on irregular triangles (measured: a split blade got the wrong-sign torque)
-    let used = 0;
-    const cosS = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180);
-    const smooth = (a: number, b: number) => m.n[3 * a] * m.n[3 * b] + m.n[3 * a + 1] * m.n[3 * b + 1] + m.n[3 * a + 2] * m.n[3 * b + 2] >= cosS;
-    ring.length = 0;
-    for (let k = 0; k < 3; k++) { const j = m.nbr[3 * i + k]; if (j >= 0 && smooth(i, j)) ring.push(j); }
-    const first = ring.length;
-    for (let r = 0; r < first; r++) for (let k = 0; k < 3; k++) { const j = m.nbr[3 * ring[r] + k]; if (j >= 0 && j !== i && !ring.includes(j) && smooth(i, j) && smooth(ring[r], j)) ring.push(j); }
-    const fit = (list: number[]) => {
-      for (const j of list) {
-        const dx = m.c[3 * j] - cx, dy = m.c[3 * j + 1] - cy, dz = m.c[3 * j + 2] - cz;
-        const a = dx * tx + dy * ty + dz * tz, b = dx * ux + dy * uy + dz * uz, dm = mu[j] - mu[i];
-        const wgt = 1 / (a * a + b * b || 1e-30);
-        sxx += wgt * a * a; sxy += wgt * a * b; syy += wgt * b * b; bx += wgt * a * dm; by += wgt * b * dm; used++;
-      }
-    };
-    fit(ring);
-    // Neighbours (nearly) on one line say nothing about the slope across that line: the fit then divides by
-    // almost nothing (Cp 10⁹ on a drilled wing, session 7). Take in rings further out until they spread, or
-    // there are no more.
-    for (let from = first, more = 0; more < 3 && spread(sxx, sxy, syy) < SPREAD; more++) {
-      const end = ring.length;
-      for (let r = from; r < end; r++) for (let k = 0; k < 3; k++) { const j = m.nbr[3 * ring[r] + k]; if (j >= 0 && j !== i && !ring.includes(j) && smooth(i, j) && smooth(ring[r], j)) ring.push(j); }
-      if (ring.length === end) break;
-      fit(ring.slice(end));
-      from = end;
-    }
-    let ga = 0, gb = 0;
-    if (used >= 1) {
-      if (spread(sxx, sxy, syy) > LINE) { const det = sxx * syy - sxy * sxy; ga = (syy * bx - sxy * by) / det; gb = (sxx * by - sxy * bx) / det; }
-      else {
-        // still one line: the slope along it, none across
-        const l = sxx + syy, ex = sxx >= syy ? sxx : sxy, ey = sxx >= syy ? sxy : syy, e = Math.hypot(ex, ey) || 1, g = (bx * ex + by * ey) / (e * (l || 1));
-        ga = (g * ex) / e; gb = (g * ey) / e;
-      }
-    }
+    // a sliver takes the slope of the proper panels beside it: its own is a difference over almost no distance
+    let gx = G[3 * i], gy = G[3 * i + 1], gz = G[3 * i + 2];
+    const beside = sliver.get(i);
+    if (beside) { gx = gy = gz = 0; let t = 0; for (const j of beside) { gx += G[3 * j] * m.a[j]; gy += G[3 * j + 1] * m.a[j]; gz += G[3 * j + 2] * m.a[j]; t += m.a[j]; } gx /= t; gy /= t; gz /= t; }
     // onset flow here, its part along the surface, minus the surface gradient of μ (μ = −φ: the doublet
     // layer's jump in potential; a sphere gets μ = −½·U·a·cosθ and surface speed 1.5·U·sinθ — panel.test.ts)
     const qx = Q[0] + (cy * w[2] - cz * w[1]), qy = Q[1] + (cz * w[0] - cx * w[2]), qz = Q[2] + (cx * w[1] - cy * w[0]);
     const qn = qx * nx + qy * ny + qz * nz;
-    const vx = qx - qn * nx - (ga * tx + gb * ux), vy = qy - qn * ny - (ga * ty + gb * uy), vz = qz - qn * nz - (ga * tz + gb * uz);
-    out[i] = 0.5 * rho * (qx * qx + qy * qy + qz * qz - (vx * vx + vy * vy + vz * vz));
+    const vx = qx - qn * nx - gx, vy = qy - qn * ny - gy, vz = qz - qn * nz - gz;
+    const q2 = qx * qx + qy * qy + qz * qz;
+    out[i] = 0.5 * rho * (q2 - Math.min(vx * vx + vy * vy + vz * vz, (1 + MAX_SUCTION) * q2));
   }
   // a thin blunt tail's back face sits in dead air between the sheets leaving its top and bottom edges;
   // they leave at equal pressure (Kutta), and the dead air takes that pressure. (From the flow along the
@@ -647,5 +759,5 @@ export function panelMesh(verts9: Float64Array, part: Int32Array): { mesh: Panel
   }
   const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
   const h = 1.5 * Math.sqrt(a.reduce((x, y) => x + y, 0) / Math.max(1, N));
-  return { mesh: { count: N, v: verts9, c, n, a, part, edges: Int32Array.from(edges), nbr, size, h }, verts: Float64Array.from(verts) };
+  return { mesh: { count: N, v: verts9, c, n, a, part, edges: Int32Array.from(edges), nbr, size, h, tri, corners: ids.size }, verts: Float64Array.from(verts) };
 }

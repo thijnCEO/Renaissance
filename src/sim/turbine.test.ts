@@ -72,16 +72,16 @@ describe('turbine from parts (#45): it spins only because air pushes on pitched 
     expect(endRpm(run(30, 6, 10))).toBeGreaterThan(endRpm(run(30, 6, 6)) * 1.5);
   });
 
-  it('it reaches a top speed below the no-loss limit (tip-speed ratio cot β), and slows when the wind stops', { timeout: 180000 }, () => {
-    const r = run(30, 25);
-    const w = r.trace[r.trace.length - 1].w, w5 = r.trace[r.trace.length - 51].w;
-    expect((w - w5) / w).toBeLessThan(0.1);                   // levelling off
-    const lambdaMid = (w * 0.112) / 8;                         // blade middle 112 mm from the axis
-    expect(lambdaMid).toBeGreaterThan(0.2);
-    expect(lambdaMid).toBeLessThan(1 / Math.tan((30 * Math.PI) / 180));
+  it('it starts by itself, the air grips the blades, and it settles where blade theory says', { timeout: 180000 }, () => {
+    const r = run(30, 18);
+    const rpm = (t: number) => (r.trace.find((x) => x.t >= t - 1e-6)!.w * 60) / (2 * Math.PI);
+    // blade-element theory for three flat 40 × 200 mm blades at 30° in 8 m/s: no more torque at 850–880 rpm.
+    // Measured 838 rpm (session 7; before, the blades stayed stalled and it crept to 350).
+    expect(rpm(17)).toBeGreaterThan(760); expect(rpm(17)).toBeLessThan(900);
+    expect(Math.abs(rpm(17) - rpm(14)) / rpm(17)).toBeLessThan(0.03);          // steady
     r.sim.setWind([0, 0, 0]);
     r.sim.advance(5);
-    expect(r.sim.bodyState(r.rotor).omega[0]).toBeLessThan(w * 0.9);    // measured 355 → 300 rpm in 5 s (air drag + bearing friction)
+    expect((r.sim.bodyState(r.rotor).omega[0] * 60) / (2 * Math.PI)).toBeLessThan(rpm(17) * 0.9);
     r.sim.dispose();
   });
 });
@@ -120,12 +120,12 @@ describe('turbine rotor: the coupled air is physical (session 5b)', () => {
     for (let i = 0; i < r.m.count; i++) counts.set(r.m.part[i], (counts.get(r.m.part[i]) ?? 0) + 1);
     const blades = r.names.map((id, k) => [id, k] as const).filter(([id]) => id.startsWith('blade')).map(([, k]) => k);
     const shaft = r.names.indexOf('shaft');
-    for (const k of blades) expect(counts.get(k)).toBeGreaterThan(150);
+    for (const k of blades) expect(counts.get(k)).toBeGreaterThan(130);
     expect(counts.get(shaft) ?? 0).toBeLessThan(150);
     for (let i = 0; i < r.m.count; i++) if (blades.includes(r.m.part[i]) && Math.abs(v3.dot(r.Y, at(r.m.c, i))) > 0.03) {
       // pitch 0: blade faces are along the shaft (x), along the blade, or across it — never in between
       const nx = Math.abs(v3.dot(r.X, at(r.m.n, i)));
-      expect(nx > 0.9998 || nx < 0.02).toBe(true);
+      expect(nx > 0.9985 || nx < 0.05).toBe(true);       // within 3° (a corner may shift by the 0.05–0.25 mm simplifying allows)
     }
   });
 

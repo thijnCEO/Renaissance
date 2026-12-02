@@ -136,6 +136,7 @@ export const BINDINGS: Binding[] = [
   { group: 'Transform', keys: ['↑', '↓'], label: 'Nudge along Z', match: (e) => !cmd(e) && (e.key === 'ArrowUp' || e.key === 'ArrowDown'), run: (e) => nudge(2, (e.key === 'ArrowDown' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['PgUp', 'PgDn'], label: 'Nudge up / down (Y)', match: (e) => e.key === 'PageUp' || e.key === 'PageDown', run: (e) => nudge(1, (e.key === 'PageUp' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['[', ']'], label: 'Turn 15° about vertical (⇧ 5°)', match: (e) => !cmd(e) && (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}'), run: (e) => turn(1, (e.key === ']' || e.key === '}' ? -1 : 1) * (e.shiftKey ? 5 : 15)) },
+  ...(['X', 'Y', 'Z'] as const).map((ax, i): Binding => ({ group: 'Transform', keys: ['⌥', ax], label: `Turn 90° about ${ax} (⇧ the other way)`, match: (e) => e.altKey && !cmd(e) && e.code === `Key${ax}`, run: (e) => st().turnSelection(i as 0 | 1 | 2, e.shiftKey ? -90 : 90) })),
   { group: 'Transform', keys: ['Drag ⇧'], label: 'Coarse steps while dragging (10 mm / 15°)', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Drag ⌥'], label: 'Fine steps — press ⌥ once the drag has started (0.1 mm)', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Drag while playing'], label: 'Pull a part with a spring hand (also while paused) — physics decides how it moves', match: () => false, run: () => {} },
@@ -148,7 +149,7 @@ export const BINDINGS: Binding[] = [
 
   // Select & edit
   { group: 'Select & edit', keys: ['⌘', 'A'], label: 'Select all', match: (e) => cmd(e) && k(e) === 'a', run: () => st().select(Object.keys(st().project.nodes)) },
-  { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { if (st().splitPick || st().warpPick) { useStore.setState({ splitPick: null, warpPick: null }); return; } st().setOverlay(null); st().select([]); } },
+  { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { if (st().splitPick || st().warpPick) { useStore.setState({ splitPick: null, warpPick: null }); return; } st().setOverlay(null); if (!st().selection.length && st().focus) st().setFocus(null); st().select([]); } },
   { group: 'Select & edit', keys: ['⌫'], label: 'Delete', match: (e) => !cmd(e) && (e.key === 'Backspace' || e.key === 'Delete'), run: () => st().selection.length && st().deleteNodes(st().selection) },
   { group: 'Select & edit', keys: ['H'], label: 'Hide selected', match: (e) => plain(e) && !e.shiftKey && k(e) === 'h', run: () => st().selection.forEach((id) => st().updateNode(id, { visible: false })) },
   { group: 'Select & edit', keys: ['⌥', 'H'], label: 'Show everything', match: (e) => e.altKey && !cmd(e) && (k(e) === 'h' || e.code === 'KeyH'), run: () => st().commit((p) => Object.values(p.nodes).forEach((n) => { n.visible = true; })) },
@@ -160,6 +161,7 @@ export const BINDINGS: Binding[] = [
   { group: 'Select & edit', keys: ['⇧', 'click'], label: 'In the list: select everything from the last one to this one', match: () => false, run: () => {} },
 
   // View
+  { group: 'View', keys: ['/'], label: 'Work on the selection only (the rest greyed out); again: everything', match: (e) => plain(e) && e.key === '/', run: () => st().setFocus(st().focus ? null : st().selection) },
   { group: 'View', keys: ['L'], label: 'Part list: hide / show', match: (e) => plain(e) && !e.shiftKey && k(e) === 'l', run: () => togglePanel('left') },
   { group: 'View', keys: ['P'], label: 'Details panel: hide / show', match: (e) => plain(e) && !e.shiftKey && k(e) === 'p', run: () => togglePanel('right') },
   { group: 'View', keys: ['\\'], label: 'Only the model: hide / show both panels', match: (e) => plain(e) && e.key === '\\', run: () => toggleAllPanels() },

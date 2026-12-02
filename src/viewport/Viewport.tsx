@@ -11,7 +11,7 @@ import { WarpHandle, warpAt, DevCamera, warpDragEnd } from './WarpTool';
 import { OrientationArmillary } from './OrientationArmillary';
 import { CameraRig } from './CameraRig';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { useStore, eulerFromMatrix } from '../app/store';
+import { inFocus, useStore, eulerFromMatrix } from '../app/store';
 import { useMass, useMaterials, useKernel } from '../app/derived';
 import { worldTransform, jointWorldPoint, type Part, type Project } from '../core/model';
 import { rigidClusterOf, rigidRiders } from '../core/structure';
@@ -196,12 +196,12 @@ function CameraLights() {
 interface PartMeshProps {
   id: string; geometry: THREE.BufferGeometry; matrix: THREE.Matrix4;
   color: string; metal: boolean; roughness: number; fluid: boolean;
-  selected: boolean; clash: boolean; floating: boolean; playing: boolean;
+  selected: boolean; clash: boolean; floating: boolean; playing: boolean; ghost: boolean;
   drafting: boolean; wireframe: boolean; section: boolean; theme: string; clipPlanes: THREE.Plane[];
 }
 
 /** One solid part. Redrawn by React only when something about *this* part changes. */
-const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, roughness, fluid, selected, clash, floating, playing, drafting, wireframe, section, theme, clipPlanes }: PartMeshProps) {
+const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, roughness, fluid, selected, clash, floating, playing, ghost, drafting, wireframe, section, theme, clipPlanes }: PartMeshProps) {
   const hovered = useStore((s) => s.hoverBody != null && s.bodyOf(id) === s.hoverBody) && !selected;
   const picking = useStore((s) => s.splitPick === id);
   const ref = useRef<THREE.Mesh>(null);
@@ -214,11 +214,17 @@ const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, ro
     partMeshes.set(id, o);
     if (!playing) { o.matrix.copy(matrix); o.updateMatrixWorld(true); invalidate(); }
     return () => { if (partMeshes.get(id) === o) partMeshes.delete(id); };
-  }, [id, matrix, playing, invalidate]);
+  }, [id, matrix, playing, ghost, invalidate]);
   const st = useStore.getState;
   const paper = theme === 'atelier' ? '#CFC6B6' : '#F1EADB';
+  if (ghost) return (
+    <mesh ref={ref} key="ghost" geometry={geometry} matrixAutoUpdate={false} raycast={noRaycast} renderOrder={5}>
+      <meshBasicMaterial color={theme3d.ink} transparent opacity={0.045} depthWrite={false} clippingPlanes={clipPlanes} />
+      <lineSegments geometry={edgesOf(geometry)} renderOrder={5} raycast={noRaycast}><lineBasicMaterial color={theme3d.ink} transparent opacity={0.13} depthWrite={false} clippingPlanes={clipPlanes} /></lineSegments>
+    </mesh>
+  );
   return (
-    <Select enabled={selected}>
+    <Select key="part" enabled={selected}>
       <mesh
         ref={ref}
         geometry={geometry}
@@ -315,6 +321,7 @@ function Scene() {
   const materials = useMaterials();
   const kernel = useKernel();
   const playing = usePlay((s) => s.status !== 'stopped');
+  const focus = useStore((s) => s.focus);
   const { gl, scene, invalidate } = useThree();
 
   useEffect(() => {
@@ -366,24 +373,27 @@ function Scene() {
   const bounds = useMemo(() => {
     const b = new THREE.Box3();
     for (const p of Object.values(project.nodes)) {
-      if (p.type !== 'part') continue;
+      if (p.type !== 'part' || (focus && !inFocus(project, focus.ids, p.id))) continue;
       const g = partGeometry(project, p);
       b.union(g.boundingBox!.clone().applyMatrix4(worldMatrix(project, p.id)));
     }
     return b.isEmpty() ? new THREE.Box3(new THREE.Vector3(-100, -100, -100), new THREE.Vector3(100, 100, 100)) : b;
-  }, [project]);
+  }, [project, focus]);
   const size = bounds.getSize(new THREE.Vector3()).length();
   const R = size / 2;
   const cell = gridStep(size);
   const groundY = bounds.min.y - Math.max(1, size * 0.002);
   return (
     <>
-      <fog attach="fog" args={[theme3d.bgEdge, R * 6, R * 16]} />
+      <fog attach="fog" args={[theme3d.bgEdge, R * 6 + (focus ? 2000 : 0), R * 16 + (focus ? 6000 : 0)]} />
       <CameraLights />
 
       {parts.map((p) => {
         const matrix = matrices.get(p.id)!;
         const selected = highlighted.has(p.id);
+        // working on a few parts: the others are only a grey shadow of themselves (or gone)
+        const ghost = !playing && !!focus && !inFocus(project, focus.ids, p.id);
+        if (ghost && (focus!.hide || isCut(p))) return null;
         if (isCut(p)) return playing || (!view.cutters && !selected) ? null : <CutGhost key={p.id} part={p} matrix={matrix} selected={selected} clipPlanes={clipPlanes} />;
         const mat = materials.get(p.materialId);
         const floating = view.connections && kernel.tryGet(p.id, 'attached') === false;
@@ -392,7 +402,7 @@ function Scene() {
             key={p.id} id={p.id} geometry={partGeometry(project, p)} matrix={matrix}
             color={view.structure ? sfColor(kernel.tryGet(p.id, 'sf') as number | undefined) : calmColor(mat?.color ?? '#999')}
             metal={!view.structure && mat?.category === 'Metal'} roughness={Math.max(0.35, mat?.roughness ?? 0.5)} fluid={mat?.category === 'Fluid'}
-            selected={selected} clash={clashing.has(p.id)} floating={floating} playing={playing}
+            selected={selected} clash={clashing.has(p.id)} floating={floating} playing={playing} ghost={ghost}
             drafting={view.drafting} wireframe={view.wireframe} section={view.section} theme={view.theme} clipPlanes={clipPlanes}
           />
         );
@@ -558,6 +568,7 @@ function Gizmo() {
   const project = useStore((s) => s.project);
   const selection = useStore((s) => s.selection);
   const mode = useStore((s) => s.view.gizmo);
+  const focus = useStore((s) => s.focus);
   const stopper = useRef<ContactStop | null>(null);
   const alone = useRef<Set<string> | null>(null);
   const setMovingAlone = (on: boolean) => useBroken.setState({ dragging: on });
@@ -588,7 +599,7 @@ function Gizmo() {
     rigidClusterOf(project, [...moving].filter((id) => project.nodes[id]?.type === 'part')).forEach((id) => moving.add(id));
     const cache = new Map<string, THREE.Box3>();
     return Object.values(project.nodes)
-      .filter((n) => n.type === 'part' && !moving.has(n.id))
+      .filter((n) => n.type === 'part' && !moving.has(n.id) && (!focus || inFocus(project, focus.ids, n.id)))
       .map((n) => ({ p: nodeBounds(project, n.id, cache).getCenter(new THREE.Vector3()), name: n.name }));
   }, [ids, project]);
 

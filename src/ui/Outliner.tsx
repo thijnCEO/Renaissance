@@ -2,7 +2,7 @@
 // part redraws one row, not all of them (session 7: with 129 parts every edit redrew everything).
 
 import { memo, useEffect, useRef, useState } from 'react';
-import { useStore } from '../app/store';
+import { inFocus, useStore } from '../app/store';
 import { massOf, kernelOf, materialsOf } from '../app/derived';
 import { massRemovedBy } from '../core/cuts';
 import { nodeMassProps } from '../core/massProperties';
@@ -81,6 +81,7 @@ const Row = memo(function Row({ id, depth }: { id: string; depth: number }) {
   const mass = useStore((s) => massText(s.project, id));
   const floating = useStore((s) => kernelOf(s.project).tryGet(id, 'attached') === false);
   const renaming = useStore((s) => s.renaming === id);
+  const out = useStore((s) => !!s.focus && !inFocus(s.project, s.focus.ids, id));
   const row = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
   // selecting a part in the 3D view brings its row into sight
@@ -93,7 +94,7 @@ const Row = memo(function Row({ id, depth }: { id: string; depth: number }) {
     <>
       <div
         ref={row}
-        className={`row ${selected ? 'selected' : ''} ${clash ? 'clash' : ''} ${node.visible ? '' : 'hidden'} ${bodyHover ? 'body-hover' : ''} ${over ? 'drop' : ''}`}
+        className={`row ${selected ? 'selected' : ''} ${clash ? 'clash' : ''} ${node.visible ? '' : 'hidden'} ${bodyHover ? 'body-hover' : ''} ${over ? 'drop' : ''} ${out ? 'out' : ''}`}
         style={{ paddingLeft: 8 + depth * 14 }}
         onMouseEnter={() => setHoverBody(useStore.getState().bodyOf(id))}
         onMouseLeave={() => setHoverBody(null)}

@@ -10,9 +10,13 @@
 
 /** Merge corners of a closed triangle mesh while the surface moves less than `tol` (same units as the
  *  corners). Triangles: 9 numbers each (A, B, C, counter-clockwise from outside). Returns a new soup. */
-export function decimate(tris: Float64Array, tol: number, opts: { minTris?: number } = {}): Float64Array {
+export function decimate(tris: Float64Array, tol: number, opts: { minTris?: number; /** never make an edge longer than this; the shortest edges merge first (even panels) */ maxEdge?: number; /** which line a corner lies on (0 = none): such a corner only ever moves along its line */ lineOf?: (x: number, y: number, z: number) => number } = {}): Float64Array {
+  if (tris.length / 9 < 8) return tris;
+  // Needles on flat faces first: a merge that leaves a needle is refused, so a fan of them on a wing's end caps
+  // kept every one of its strips (464 of 476 triangles; with the flips first 112, session 7) and the budget went
+  // into panels 190 times longer than wide.
+  tris = splitConforming(tris, Infinity);
   const nT0 = tris.length / 9;
-  if (nT0 < 8) return tris;
   // ── weld corners
   const weld = Math.max(tol * 1e-3, 1e-12);
   const ids = new Map<string, number>();
@@ -40,6 +44,8 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
   for (let t = 0; t < nT0; t++) if (alive[t]) for (let k = 0; k < 3; k++) { const key = ek(T[3 * t + k], T[3 * t + (k + 1) % 3]); edgeCount.set(key, (edgeCount.get(key) ?? 0) + 1); }
   const pinned = new Uint8Array(nV);
   for (const [key, c] of edgeCount) if (c !== 2) for (const s of key.split(',')) pinned[+s] = 1;
+  const line = new Int32Array(nV);
+  if (opts.lineOf) for (let i = 0; i < nV; i++) line[i] = opts.lineOf(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
   const normal = (t: number, out: number[]) => {
     const a = 3 * T[3 * t], b = 3 * T[3 * t + 1], c = 3 * T[3 * t + 2];
     const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
@@ -84,22 +90,33 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
   // original triangles near one new triangle, each once (`seen` = the round it was last added in)
   const near: number[] = [], seen = new Int32Array(nT0);
   let mark = 0;
+  const maxEdge = opts.maxEdge ?? Infinity;
+  // a swallowed corner this close counts as on the surface (how close only matters when it sets the order)
+  const near0 = maxEdge < Infinity ? tol / 4 : 1e-12;
+  /** the longest edge from the merged corner */
+  const fanReach = (nf: number, u: number, v: number, x: number, y: number, z: number) => {
+    let far = 0;
+    for (let k = 0; k < 3 * nf; k++) { const w = fanIds[k]; if (w !== u && w !== v) far = Math.max(far, Math.hypot(pos[3 * w] - x, pos[3 * w + 1] - y, pos[3 * w + 2] - z)); }
+    return far;
+  };
   /** best place for the merged corner (one of the two ends or the middle: no new points off the surface) */
   const plan = (u: number, v: number): [number, number, number, number] | null => {
     if (pinned[u] && pinned[v]) return null;
-    const cands: [number, number, number][] = [];
-    if (!pinned[v]) cands.push([pos[3 * u], pos[3 * u + 1], pos[3 * u + 2]]);
-    if (!pinned[u]) cands.push([pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]]);
-    if (!pinned[u] && !pinned[v]) cands.push([(pos[3 * u] + pos[3 * v]) / 2, (pos[3 * u + 1] + pos[3 * v + 1]) / 2, (pos[3 * u + 2] + pos[3 * v + 2]) / 2]);
+    if (line[u] && line[v] && line[u] !== line[v]) return null;
+    const cands: [number, number, number][] = [], uStays = line[u] && !line[v], vStays = line[v] && !line[u];
+    if (!pinned[v] && !vStays) cands.push([pos[3 * u], pos[3 * u + 1], pos[3 * u + 2]]);
+    if (!pinned[u] && !uStays) cands.push([pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]]);
+    if (!pinned[u] && !pinned[v] && !uStays && !vStays) cands.push([(pos[3 * u] + pos[3 * v]) / 2, (pos[3 * u + 1] + pos[3 * v + 1]) / 2, (pos[3 * u + 2] + pos[3 * v + 2]) / 2]);
     // the cheap check first (swallowed corners against the new triangles), for each place
     const ranked: [number, number, number, number][] = [];
     for (const [x, y, z] of cands) {
       const nf = fanOf(u, v, x, y, z);
       if (nf <= 0) continue;
+      if (maxEdge < Infinity && fanReach(nf, u, v, x, y, z) > maxEdge) continue;
       let worst = 0;
       for (const list of [absorbed[u], absorbed[v]]) for (const i of list) {
         let d = Infinity;
-        for (let f = 0; f < nf && d > 1e-12; f++) d = Math.min(d, pointTriangle(orig[3 * i], orig[3 * i + 1], orig[3 * i + 2], fan, 9 * f));
+        for (let f = 0; f < nf && d > near0; f++) d = Math.min(d, pointTriangle(orig[3 * i], orig[3 * i + 1], orig[3 * i + 2], fan, 9 * f));
         if (d > worst) worst = d;
         if (worst > tol) break;
       }
@@ -152,7 +169,15 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
     if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l].c < heap[m].c) m = l; if (r < heap.length && heap[r].c < heap[m].c) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
     return top;
   };
+  const lazy = maxEdge < Infinity;
   const consider = (u: number, v: number) => {
+    // shortest edge first: the order needs only its length, so whether (and where) it can merge is worked out when its
+    // turn comes, not at every change around it (17 s → under 1 s for a drilled wing)
+    if (lazy) {
+      if ((pinned[u] && pinned[v]) || (line[u] && line[v] && line[u] !== line[v])) return;
+      push({ c: Math.hypot(pos[3 * u] - pos[3 * v], pos[3 * u + 1] - pos[3 * v + 1], pos[3 * u + 2] - pos[3 * v + 2]), u, v, su: stamp[u], sv: stamp[v], x: 0, y: 0, z: 0 });
+      return;
+    }
     const p = plan(u, v);
     if (p && p[3] <= tol) push({ c: p[3], u, v, su: stamp[u], sv: stamp[v], x: p[0], y: p[1], z: p[2] });
   };
@@ -166,6 +191,7 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
   while (heap.length && nT > minTris) {
     const e = pop();
     if (e.su !== stamp[e.u] || e.sv !== stamp[e.v]) continue;
+    if (lazy) { const p = plan(e.u, e.v); if (!p) continue; e.x = p[0]; e.y = p[1]; e.z = p[2]; }
     const { u, v } = e;
     // keep the surface a closed sheet: an edge's two corners may share exactly the two corners across it
     const nu = neighbours(u), nv = neighbours(v);
@@ -196,6 +222,7 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
     // merge v into u
     pos[3 * u] = e.x; pos[3 * u + 1] = e.y; pos[3 * u + 2] = e.z;
     if (pinned[v]) pinned[u] = 1;
+    if (line[v]) line[u] = line[v];
     absorbed[u] = absorbed[u].concat(absorbed[v]);
     for (const t of vtris[v]) {
       if (vtris[u].has(t)) { alive[t] = 0; nT--; for (let k = 0; k < 3; k++) { const w = T[3 * t + k]; if (w !== v) vtris[w].delete(t); } continue; }
@@ -255,6 +282,173 @@ function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: n
  */
 /** Decides whether the edge from (ax, ay, az) to (bx, by, bz) is too long and must be split. */
 export type EdgeTest = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
+/**
+ * Cut a closed mesh along planes across x, y and z, `h` apart. Every edge is cut where it crosses a plane, the same
+ * way in both its triangles, so the surface stays closed and where it was.
+ */
+export function slice(tris: Float64Array, h: number): Float64Array {
+  let cur: number[] = Array.from(tris);
+  for (let ax = 0; ax < 3; ax++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = ax; i < cur.length; i += 3) { lo = Math.min(lo, cur[i]); hi = Math.max(hi, cur[i]); }
+    const n = Math.ceil((hi - lo) / h - 1e-9), eps = (hi - lo) * 1e-6;
+    for (let p = 1; p < n; p++) {
+      const at = lo + ((hi - lo) * p) / n, next: number[] = [];
+      for (let t = 0; t < cur.length; t += 9) {
+        const s = [0, 3, 6].map((k) => { const d = cur[t + k + ax] - at; return Math.abs(d) < eps ? 0 : Math.sign(d); });
+        if (!(s.includes(1) && s.includes(-1))) { for (let k = 0; k < 9; k++) next.push(cur[t + k]); continue; }
+        // walk round the triangle, adding a corner wherever an edge crosses: a piece on each side
+        const side: Record<string, number[][]> = { '1': [], '-1': [] };
+        for (let k = 0; k < 3; k++) {
+          const A = cur.slice(t + 3 * k, t + 3 * k + 3), j = (k + 1) % 3, B = cur.slice(t + 3 * j, t + 3 * j + 3);
+          if (s[k] >= 0) side['1'].push(A);
+          if (s[k] <= 0) side['-1'].push(A);
+          if (s[k] * s[j] < 0) {
+            // always from the lower end, so both triangles at this edge get the very same point
+            const [L, H] = A[ax] < B[ax] ? [A, B] : [B, A], f = (at - L[ax]) / (H[ax] - L[ax]), X = L.map((v, q) => v + (H[q] - v) * f);
+            X[ax] = at;
+            side['1'].push(X); side['-1'].push(X);
+          }
+        }
+        for (const P of [side['1'], side['-1']]) for (let k = 1; k + 1 < P.length; k++) next.push(...P[0], ...P[k], ...P[k + 1]);
+      }
+      cur = next;
+    }
+  }
+  return Float64Array.from(cur);
+}
+
+/** Strips along sharp edges: the planes that cut them off, each with the stretches of edge it belongs to. */
+interface Strip { n: [number, number, number]; d: number; segs: number[][]; reach: number }
+/**
+ * Planes `w` in from every sharp edge. A thin wedge (a trailing edge) gets one plane straight across it, so the strips
+ * above and below are equally wide; a square edge gets one for each face, parallel to the other face.
+ */
+function edgeStrips(tris: Float64Array, w: number): Strip[] {
+  const key = (o: number) => `${Math.round(tris[o] * 1e7)},${Math.round(tris[o + 1] * 1e7)},${Math.round(tris[o + 2] * 1e7)}`;
+  const nT = tris.length / 9, N: [number, number, number][] = [], at = new Map<string, number>();
+  for (let t = 0; t < nT; t++) {
+    const o = 9 * t, ux = tris[o + 3] - tris[o], uy = tris[o + 4] - tris[o + 1], uz = tris[o + 5] - tris[o + 2], vx = tris[o + 6] - tris[o], vy = tris[o + 7] - tris[o + 1], vz = tris[o + 8] - tris[o + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
+    N.push([x / l, y / l, z / l]);
+    for (let k = 0; k < 3; k++) at.set(`${key(o + 3 * k)}>${key(o + 3 * ((k + 1) % 3))}`, t);
+  }
+  const strips = new Map<string, Strip>();
+  const addStrip = (n: [number, number, number], p: number[], q: number[]) => {
+    const l = Math.hypot(...n);
+    if (l < 1e-6) return;
+    n = [n[0] / l, n[1] / l, n[2] / l];                     // pointing into the body
+    const d = n[0] * p[0] + n[1] * p[1] + n[2] * p[2] + w, id = `${n.map((v) => Math.round(v * 200)).join(',')},${Math.round((d / w) * 20)}`;
+    const s = strips.get(id);
+    if (s) s.segs.push([...p, ...q]); else strips.set(id, { n, d, segs: [[...p, ...q]], reach: w });
+  };
+  for (let t = 0; t < nT; t++) for (let k = 0; k < 3; k++) {
+    const o = 9 * t + 3 * k, o2 = 9 * t + 3 * ((k + 1) % 3), u = at.get(`${key(o2)}>${key(o)}`);
+    if (u === undefined || u <= t) continue;
+    const A = N[t], B = N[u], c = A[0] * B[0] + A[1] * B[1] + A[2] * B[2];
+    if (c > 0.5) continue;                                   // folds less than 60°
+    const p = [tris[o], tris[o + 1], tris[o + 2]], q = [tris[o2], tris[o2 + 1], tris[o2 + 2]], e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], L = Math.hypot(e[0], e[1], e[2]);
+    if (L < w) continue;
+    // convex edges only: the third corner of B lies behind A
+    let third = -1;
+    for (let j = 0; j < 3; j++) { const kk = key(9 * u + 3 * j); if (kk !== key(o) && kk !== key(o2)) third = 9 * u + 3 * j; }
+    if (third < 0 || (tris[third] - p[0]) * A[0] + (tris[third + 1] - p[1]) * A[1] + (tris[third + 2] - p[2]) * A[2] > 0) continue;
+    if (c < -0.5) { addStrip([-(A[0] + B[0]), -(A[1] + B[1]), -(A[2] + B[2])], p, q); continue; }
+    // a square edge: only where the body is a thin sheet just inside it (air turning round a hub's rim carries no lift,
+    // and strips there took the panels the blades needed)
+    for (const [F, G] of [[A, B], [B, A]]) {
+      // on face F, `w` in from the edge: how thick is the body under it?
+      const x = (p[0] + q[0]) / 2 - G[0] * w, y = (p[1] + q[1]) / 2 - G[1] * w, z = (p[2] + q[2]) / 2 - G[2] * w;
+      if (thickness(tris, x, y, z, F) < 0.6 * w) addStrip([-G[0], -G[1], -G[2]], p, q);
+    }
+  }
+  return [...strips.values()];
+}
+/** From a point on the surface straight into the body (against normal n): how far to the other side. */
+function thickness(t: Float64Array, x: number, y: number, z: number, n: number[]): number {
+  let best = Infinity;
+  const dx = -n[0], dy = -n[1], dz = -n[2];
+  for (let o = 0; o < t.length; o += 9) {
+    const e1x = t[o + 3] - t[o], e1y = t[o + 4] - t[o + 1], e1z = t[o + 5] - t[o + 2], e2x = t[o + 6] - t[o], e2y = t[o + 7] - t[o + 1], e2z = t[o + 8] - t[o + 2];
+    const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x, det = e1x * hx + e1y * hy + e1z * hz;
+    if (Math.abs(det) < 1e-18) continue;
+    const f = 1 / det, sx = x - t[o], sy = y - t[o + 1], sz = z - t[o + 2], u = f * (sx * hx + sy * hy + sz * hz);
+    if (u < -1e-9 || u > 1 + 1e-9) continue;
+    const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = f * (dx * qx + dy * qy + dz * qz);
+    if (v < -1e-9 || u + v > 1 + 1e-9) continue;
+    const d = f * (e2x * qx + e2y * qy + e2z * qz);
+    if (d > 1e-7 && d < best) best = d;
+  }
+  return best;
+}
+/** Is a point of a strip's plane beside one of its stretches of edge? */
+function onStrip(s: Strip, x: number, y: number, z: number): boolean {
+  for (const g of s.segs) {
+    const ex = g[3] - g[0], ey = g[4] - g[1], ez = g[5] - g[2], l2 = ex * ex + ey * ey + ez * ez, f = Math.max(0, Math.min(1, ((x - g[0]) * ex + (y - g[1]) * ey + (z - g[2]) * ez) / l2));
+    if (Math.hypot(x - g[0] - f * ex, y - g[1] - f * ey, z - g[2] - f * ez) < 1.6 * s.reach) return true;
+  }
+  return false;
+}
+/** Cut the edges that cross a strip's plane beside its stretch of edge; closed stays closed (each edge is cut the same
+ *  way in both its triangles). */
+function cutStrip(cur: Float64Array, s: Strip): Float64Array {
+  const next: number[] = [], eps = s.reach * 0.02;
+  let cut = false;
+  for (let t = 0; t < cur.length; t += 9) {
+    const h = [0, 3, 6].map((k) => { const d = s.n[0] * cur[t + k] + s.n[1] * cur[t + k + 1] + s.n[2] * cur[t + k + 2] - s.d; return Math.abs(d) < eps ? 0 : d; });
+    const P = [0, 3, 6].map((k) => [cur[t + k], cur[t + k + 1], cur[t + k + 2]]), M: (number[] | null)[] = [null, null, null];
+    for (let k = 0; k < 3; k++) {
+      const j = (k + 1) % 3;
+      if (h[k] * h[j] >= 0) continue;
+      const [a, b, ha, hb] = h[k] < h[j] ? [P[k], P[j], h[k], h[j]] : [P[j], P[k], h[j], h[k]], f = -ha / (hb - ha), X = a.map((v, q) => v + (b[q] - v) * f);
+      if (onStrip(s, X[0], X[1], X[2])) M[k] = X;
+    }
+    const n = M.filter(Boolean).length;
+    if (!n) { for (let k = 0; k < 9; k++) next.push(cur[t + k]); continue; }
+    cut = true;
+    if (n === 1) { const k = M.findIndex(Boolean), m = M[k]!; next.push(...P[k], ...m, ...P[(k + 2) % 3], ...m, ...P[(k + 1) % 3], ...P[(k + 2) % 3]); continue; }
+    // two cut edges share the corner that is alone on its side
+    const k = M.findIndex((m) => !m), c = (k + 2) % 3, a = P[k], b = P[(k + 1) % 3], C = P[c], mb = M[(k + 1) % 3]!, ma = M[c]!;
+    next.push(...C, ...ma, ...mb, ...a, ...b, ...mb, ...a, ...mb, ...ma);
+  }
+  return cut ? Float64Array.from(next) : cur;
+}
+
+/**
+ * Even panels for the coupled flow: the surface simplified to within `tol`, then laid out so that no edge is much longer
+ * than some h, with a narrow strip along every sharp edge, and h as small as `budget` panels allow.
+ *
+ * Why: on regular wing grids the flow is right to a few per cent with 200 panels. Plain splitting gave strips 190 times
+ * longer than wide, 20 % off, and an answer that changed when a hole moved a millimetre (session 7). The strip makes the
+ * panels above and below a trailing edge lie opposite each other, which is where the lift is decided.
+ */
+export function evenPanels(tris: Float64Array, tol: number, budget: number): Float64Array {
+  const base = decimate(tris, tol);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < base.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k], base[i]); hi[k] = Math.max(hi[k], base[i]); }
+  const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  const at = (h: number) => {
+    const strips = STRIPS.flatMap((f) => edgeStrips(base, f * h));
+    let s = base;
+    for (const x of strips) s = cutStrip(s, x);
+    s = slice(s, h);
+    if (s.length / 9 > 10 * budget) return null;             // far too many to be worth merging
+    const lineOf = (x: number, y: number, z: number) => { for (let i = 0; i < strips.length; i++) { const q = strips[i]; if (Math.abs(q.n[0] * x + q.n[1] * y + q.n[2] * z - q.d) < 0.021 * q.reach && onStrip(q, x, y, z)) return i + 1; } return 0; };
+    return decimate(s, tol, { maxEdge: 1.5 * h, lineOf });
+  };
+  let best = base, a = size / 60, b = size, h = size / 12;
+  for (let k = 0; k < 5; k++) {
+    const m = at(h), n = m ? m.length / 9 : Infinity;
+    if (m && n <= budget) { if (m.length > best.length || best === base) best = m; b = h; if (n > 0.8 * budget) break; } else a = h;
+    // panels go roughly with 1/h²: aim for 90 % of the budget, within what is known
+    const guess = isFinite(n) ? h * Math.sqrt(n / (0.9 * budget)) : h * 1.7;
+    h = guess > a * 1.02 && guess < b * 0.98 ? guess : Math.sqrt(a * b);
+  }
+  return best;
+}
+/** Strips along a sharp edge, how far in, as a fraction of h. */
+const STRIPS = [0.4];
+
 /**
  * Better triangles on the same surface (Lawson's flips, the Delaunay criterion): where two triangles lie flat
  * against each other and the corners across their shared edge add up to more than 180°, the other diagonal gives

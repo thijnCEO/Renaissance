@@ -121,7 +121,9 @@ export function ArmillaryGizmo({
       // modifiers: ⌘ free, ⌥ fine (0.1 mm), ⇧ coarse; grid snap when switched on
       const snap = useStore.getState().view.snap;
       if (!e.metaKey) {
-        const step = e.altKey ? 0.1 : snap > 0 ? (e.shiftKey ? snap * 10 : snap) : e.shiftKey ? 10 : 0.5;
+        // finer steps when you are close: the gizmo is always the same size on screen, so its size says how close
+        const own = scaleRef.current > 60 ? 0.5 : scaleRef.current > 12 ? 0.1 : 0.02;
+        const step = e.altKey ? own / 5 : snap > 0 ? (e.shiftKey ? snap * 10 : snap) : e.shiftKey ? own * 20 : own;
         delta.set(Math.round(delta.x / step) * step, Math.round(delta.y / step) * step, Math.round(delta.z / step) * step);
       }
       // smart guides: soft-snap the moving centre into line with other parts' centres
@@ -151,7 +153,7 @@ export function ArmillaryGizmo({
       setGuides(found);
       onDrag({ kind: 'translate', delta });
       const text = h.type === 'axis'
-        ? `${AXIS_NAMES[h.i]} ${fmtSigned(delta.dot(AXES[h.i]), 1)} mm`
+        ? `${AXIS_NAMES[h.i]} ${fmtSigned(delta.dot(AXES[h.i]), scaleRef.current > 60 ? 1 : 2)} mm`
         : `${fmtSigned(delta.length(), 1)} mm`;
       setReadout({ text: stop?.hit ? `${text} · touches ${stop.hit}` : text, at: center.clone().add(delta) });
     }

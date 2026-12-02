@@ -744,3 +744,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Outcome:** a hook after an early return in the attitude instrument (session 7's own change) crashed the page when a part was added to an empty project. Fixed, panels guarded, `scripts/check-hooks.sh` before every deploy, `docs/bench/smoke.mjs` walks through the built site.
 
+### 101
+> and can i get the whole cutting up part already? like i select a section and modify it?
+
+**Outcome:** it is live (Sections on cylinders and cones); steps given. Not yet for boxes: added to the plan.
+

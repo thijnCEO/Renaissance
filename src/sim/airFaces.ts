@@ -10,7 +10,7 @@ import { BodyFlow } from '../core/flow';
 import { partGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
 import { matterParts, unionSkin, cutResult } from '../core/cuts';
-import { decimate, splitConforming } from '../core/decimate';
+import { decimate, evenPanels } from '../core/decimate';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree?: MeshBVH };
 
@@ -80,26 +80,13 @@ export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => T
     for (let i = 0; i < t.length; i += 3) b.expandByPoint(v.set(t[i], t[i + 1], t[i + 2]));
     return Math.min(SIMPLIFY_MAX_M, Math.max(SIMPLIFY_MIN_M, opts.simplify! * b.getSize(new THREE.Vector3()).length()));
   };
-  if (skin && opts.simplify) { const m = Float64Array.from(skin, (x) => x / 1000); skin = Float64Array.from(decimate(m, tolOf(m)), (x) => x * 1000); }
   // panels (corners kept) are split conformingly before they are given out to parts: an edge is split in
   // both faces that share it, so the coupled flow's surface has no cracks (T-junctions)
   const conform = !!opts.keepVerts && !!opts.simplify;
-  // one edge length for all panels, the shortest that fits the budget (the conforming split keeps them
-  // watertight). Edge-graded sizes (core/decimate.ts gradedEdges) were measured no better on a blade.
-  const conformH = (lists: Float64Array[]) => {
-    const b = new THREE.Box3();
-    for (const t of lists) for (let i = 0; i < t.length; i += 3) b.expandByPoint(v.set(t[i], t[i + 1], t[i + 2]));
-    const sz = b.isEmpty() ? 0 : b.getSize(new THREE.Vector3()).length();
-    const budget = opts.budget ?? CAP;
-    const count = (x: number) => lists.reduce((n, t) => n + splitConforming(t, x, budget + 1).length / 9, 0);
-    let lo = Math.max(MIN_EDGE_M, sz * 1e-3), hi = Math.max(MAX_EDGE_M, sz);
-    if (count(lo) <= budget) return lo;
-    for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (count(mid) > budget) lo = mid; else hi = mid; }
-    return hi;
-  };
-  if (skin && conform) {
+  const budget = opts.budget ?? CAP;
+  if (skin && opts.simplify) {
     const m = Float64Array.from(skin, (x) => x / 1000);
-    skin = Float64Array.from(splitConforming(m, conformH([m])), (x) => x * 1000);
+    skin = Float64Array.from(conform ? evenPanels(m, tolOf(m), budget) : decimate(m, tolOf(m)), (x) => x * 1000);
   }
   if (skin) {
     const per: number[][] = parts.map(() => []);
@@ -130,13 +117,8 @@ export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => T
       out.push(v.x, v.y, v.z);
       box.expandByPoint(v);
     }
-    tris.push(opts.simplify ? Array.from(decimate(Float64Array.from(out), tolOf(out))) : out);
+    tris.push(!opts.simplify ? out : Array.from(conform ? evenPanels(Float64Array.from(out), tolOf(out), budget / parts.length) : decimate(Float64Array.from(out), tolOf(out))));
   });
-  if (!skin && conform) {
-    const lists = tris.map((t) => Float64Array.from(t));
-    const hh = conformH(lists);
-    lists.forEach((t, k) => { tris[k] = Array.from(splitConforming(t, hh)); });
-  }
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), pc = new THREE.Vector3();
   const size = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length();
   const length = box.isEmpty() ? 0 : Math.max(...box.getSize(new THREE.Vector3()).toArray());

@@ -27,7 +27,7 @@ await pg.screenshot({ path: `${out}/2-side.png` });
 const p0 = await pos('post'); const c = await toScreen(p0);
 await pg.mouse.move(c[0] + 70, c[1]); await wait(80); await pg.mouse.down(); for (let i = 1; i <= 20; i++) { await pg.mouse.move(c[0] + 70 + i * 4, c[1]); await wait(10); }
 await pg.screenshot({ path: `${out}/3-drag.png` }); await pg.mouse.up(); await wait(150); const p1 = await pos('post');
-ok('drag along X', Math.abs(p1[0] - p0[0]) > 10 && p1[1] === p0[1], JSON.stringify([p0, p1]));
+ok('drag along X (stops at the shaft’s stopper, 5.5 mm on)', Math.abs(p1[0] - p0[0] - 5.5) < 0.2 && p1[1] === p0[1], JSON.stringify([p0, p1]));
 await pg.keyboard.press('Meta+z'); await wait(100); ok('undo drag', JSON.stringify(await pos('post')) === JSON.stringify(p0));
 // orbit (drag empty space) redraws
 const cam0 = await ev(() => window.__renaissance.camera.position.toArray()); await pg.mouse.move(1000, 620); await pg.mouse.down(); for (let i = 0; i < 10; i++) { await pg.mouse.move(1000 + i * 10, 620); await wait(16); } await pg.mouse.up(); await wait(500);

@@ -3,6 +3,10 @@
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 7)
+- **The small wind turbine now does what a real one does.** In 8 m/s of wind it starts by itself, surges when the air grips the blades, and settles at 838 rpm; blade theory says 850–880. (Before, its blades stayed stalled and it crept to about 350.) With a dry shaft in its loose bushing it starts to rattle round above 600 rpm and brakes itself, as real dry bearings do, so the example's shaft is oiled.
+- **Wings lift as theory says,** and drilled wings no longer depend on where exactly a hole is: 0012 wing 0.237 (lifting-line theory 0.235, was 0.284), flat sheet 0.20 (was 0.16), 2412 with one / two / three holes 0.32 / 0.30 / 0.28, steady within 5 % when the holes shift a few mm (was 23 %).
+- **Work on this only:** press / (or the button on a part or group). The rest is greyed out, or hidden, and can't be clicked; the camera moves in and dragging gets finer the closer you are. New parts join what you are working on. Esc or / to leave.
+- **Turn by 90°:** X ↻ Y ↻ Z ↻ under Placement, or ⌥X ⌥Y ⌥Z (with ⇧ the other way). Several parts turn together round their middle, joined parts come along. "Straighten" turns something to the nearest right angles.
 - **Fixed a crash:** opening an empty project and adding a part blanked the whole page. If a panel ever breaks again, only that panel stops, says so and can be tried again. Every deploy is now checked for this kind of mistake.
 - **Editing is fast again on big models.** Measured on the owner's Mac (M2) with 129 parts: renaming a part took 996 ms, now 26; each step of a drag 984, now 18; selecting 651, now 17; hiding 1056, now 18. (On the built site, which is faster than the development version these were measured on: about 13 ms each.)
   - The whole model's mass and physics were worked out again by every row of the part list and every field. Now once per change, shared.

@@ -114,6 +114,14 @@ interface State {
   /** Cut a round part in two at height y (its own frame): the piece above the line becomes a part of its own.
    *  Connections and holes go with the piece they are on. Returns the new part. */
   sawOff: (part: string, y: number) => string | null;
+  /** Working on these only (parts or groups): the rest is greyed out and can't be clicked. Null: everything. */
+  focus: { ids: string[]; hide: boolean } | null;
+  /** start working on the given nodes only (empty: leave) */
+  setFocus: (ids: string[] | null) => void;
+  /** Turn the selection as one by `deg` about a world axis, round its own middle; joined parts come along. */
+  turnSelection: (axis: 0 | 1 | 2, deg: number) => void;
+  /** turn each selected thing to the nearest right angles */
+  straighten: () => void;
   /** the section being edited of a turned part (core/turned.ts), and the part waiting for a click to place a line */
   activeSection: { part: string; i: number } | null;
   splitPick: string | null;
@@ -255,7 +263,8 @@ export const useStore = create<State>((set, get) => ({
     const id = opts.id ?? newId();
     const sel = get().selection[0];
     const selNode = sel ? get().project.nodes[sel] : undefined;
-    const parentId = opts.parentId !== undefined ? opts.parentId : selNode?.type === 'group' ? selNode.id : null;
+    const focus = get().focus, home = focus?.ids.map((x) => get().project.nodes[x]).find((n) => n?.type === 'group')?.id ?? null;
+    const parentId = opts.parentId !== undefined ? opts.parentId : selNode?.type === 'group' ? selNode.id : home;
     get().commit((p) => {
       const count = Object.values(p.nodes).filter((n) => n.type === 'part' && n.shape.kind === kind).length;
       const part: Part = {
@@ -275,6 +284,8 @@ export const useStore = create<State>((set, get) => ({
       p.nodes[id] = part;
       (p.children[parentId ?? ROOT] ??= []).push(id);
     });
+    // something new while working on a few parts belongs to what you are working on
+    if (focus && !inFocus(get().project, focus.ids, id)) set({ focus: { ...focus, ids: [...focus.ids, id] } });
     set({ selection: [id] });
     return id;
   },
@@ -333,6 +344,33 @@ export const useStore = create<State>((set, get) => ({
     });
     if (done.length && !keep) set({ selection: done });
     return done;
+  },
+  focus: null,
+  setFocus: (ids) => {
+    const p = get().project, keep = (ids ?? []).filter((id) => p.nodes[id]);
+    set({ focus: keep.length ? { ids: keep, hide: get().focus?.hide ?? false } : null });
+    if (keep.length) get().requestCamera({ kind: 'frame' });
+  },
+  turnSelection: (axis, deg) => {
+    const p0 = get().project, tops = topLevelOf(p0, get().selection);
+    if (!tops.length) return;
+    const box = new THREE.Box3(), only = tops.length === 1 ? p0.nodes[tops[0]] : null;
+    tops.forEach((id) => box.union(nodeBounds(p0, id)));
+    const c = only?.type === 'part' ? worldTransform(p0.nodes, only.id).t : box.isEmpty() ? worldTransform(p0.nodes, tops[0]).t : (box.getCenter(new THREE.Vector3()).toArray() as Vec3);
+    const e: Vec3 = [0, 0, 0]; e[axis] = deg;
+    const R = rotationFromEulerDeg(e).map((v) => (Math.abs(v - Math.round(v)) < 1e-12 ? Math.round(v) : v)) as Mat3;
+    let moved: string[] = [];
+    get().commit((p) => { moved = moveWithRiders(p, tops, R, c, [0, 0, 0], eulerFromMatrix); });
+    get().settleCuts(moved);
+  },
+  straighten: () => {
+    const p0 = get().project, tops = topLevelOf(p0, get().selection);
+    get().commit((p) => {
+      for (const id of tops) {
+        const w = worldTransform(p.nodes, id), R = nearestRightAngles(w.R);
+        moveWithRiders(p, [id], m3.mul(R, m3.transpose(w.R)), w.t, [0, 0, 0], eulerFromMatrix);
+      }
+    });
   },
   activeSection: null,
   splitPick: null,
@@ -718,8 +756,8 @@ export const useStore = create<State>((set, get) => ({
 
   setEnvironment: (e) => get().commit((p) => { p.environment = { ...p.environment, ...e }; }),
   addCustomMaterial: (m) => get().commit((p) => { p.customMaterials.push({ ...m, custom: true }); }),
-  loadProject: (p, path = null) => set({ project: migrateProject(p), past: [], future: [], selection: [], interference: null, filePath: path, dirty: false }),
-  newProject: () => set({ project: emptyProject(), past: [], future: [], selection: [], interference: null, filePath: null, dirty: false }),
+  loadProject: (p, path = null) => set({ focus: null, project: migrateProject(p), past: [], future: [], selection: [], interference: null, filePath: path, dirty: false }),
+  newProject: () => set({ focus: null, project: emptyProject(), past: [], future: [], selection: [], interference: null, filePath: null, dirty: false }),
   markSaved: (path) => set({ filePath: path, dirty: false }),
 }));
 
@@ -731,6 +769,12 @@ function initialTheme(): 'atelier' | 'codex' {
 // ─── Cloning (duplicate, paste, patterns) ─────────────────────────────────
 
 export interface Snapshot { roots: string[]; nodes: Record<string, SceneNode>; children: Record<string, string[]>; joints: Joint[] }
+
+/** Is a node one of these, or inside one of them? */
+export function inFocus(p: Project, ids: string[], id: string): boolean {
+  for (let x: string | null | undefined = id; x; x = p.nodes[x]?.parentId) if (ids.includes(x)) return true;
+  return false;
+}
 
 /** Only the top-most of the selected nodes (children ride along with their group). */
 export function topLevelOf(p: Project, ids: string[]): string[] {
@@ -819,6 +863,20 @@ function removeNode(p: Project, id: string) {
 function axisAngle(a: Vec3, ang: number): Mat3 {
   const l = Math.hypot(...a) || 1, x = a[0] / l, y = a[1] / l, z = a[2] / l, c = Math.cos(ang), s = Math.sin(ang), C = 1 - c;
   return [c + x * x * C, x * y * C - z * s, x * z * C + y * s, y * x * C + z * s, c + y * y * C, y * z * C - x * s, z * x * C - y * s, z * y * C + x * s, c + z * z * C];
+}
+
+/** The rotation made only of right angles that is nearest to R. */
+export function nearestRightAngles(R: Mat3): Mat3 {
+  let best: Mat3 = m3.identity(), most = -Infinity;
+  for (const p of [[0, 1, 2], [1, 2, 0], [2, 0, 1], [0, 2, 1], [2, 1, 0], [1, 0, 2]]) for (let s = 0; s < 8; s++) {
+    const M = [0, 0, 0, 0, 0, 0, 0, 0, 0] as Mat3, g = [s & 1 ? -1 : 1, s & 2 ? -1 : 1, s & 4 ? -1 : 1];
+    for (let k = 0; k < 3; k++) M[3 * k + p[k]] = g[k];
+    const det = M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6]);
+    if (det < 0) continue;                                  // a mirror image is no turn
+    const fit = M.reduce((a, v, i) => a + v * R[i], 0);
+    if (fit > most + 1e-9) { most = fit; best = M; }
+  }
+  return best;
 }
 
 /** XYZ Euler (degrees) from a rotation matrix — inverse of rotationFromEulerDeg. */

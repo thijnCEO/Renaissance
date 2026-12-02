@@ -246,6 +246,7 @@ function ViewOverlay() {
           <Icon name="clash" size={15} /> {checking ? 'Checking…' : 'Check collisions'}
         </button>
       </div>
+      <FocusBar />
       {notice && (
         <div className="toast ok">
           {notice}
@@ -274,6 +275,20 @@ function ViewOverlay() {
         </div>
         );
       })()}
+    </div>
+  );
+}
+
+/** Shown while working on a few parts only. */
+function FocusBar() {
+  const focus = useStore((s) => s.focus);
+  const names = useStore((s) => (s.focus?.ids ?? []).map((id) => s.project.nodes[id]?.name).filter(Boolean).slice(0, 2).join(', '));
+  if (!focus) return null;
+  return (
+    <div className="focus-bar" role="status">
+      <span>Working on <strong>{names}{focus.ids.length > 2 ? ` and ${focus.ids.length - 2} more` : ''}</strong></span>
+      <button className="link" title="The rest: greyed out, or not drawn at all" onClick={() => useStore.setState({ focus: { ...focus, hide: !focus.hide } })}>{focus.hide ? 'Grey out the rest' : 'Hide the rest'}</button>
+      <button className="hud-button" title="Leave (/ or Esc)" onClick={() => useStore.getState().setFocus(null)}>Show everything</button>
     </div>
   );
 }

@@ -59,9 +59,11 @@ function MultiSelection({ ids }: { ids: string[] }) {
         <div className="button-row">
           <button onClick={groupSelection}><Icon name="group" size={14} /> Group</button>
           <button onClick={() => duplicate(ids)}><Icon name="duplicate" size={14} /> Duplicate</button>
+          <FocusButton ids={ids} />
           <button className="danger" onClick={() => deleteNodes(ids)}><Icon name="trash" size={14} /> Delete</button>
         </div>
         <KindChips within={ids} />
+        <QuarterTurns />
       </Section>
       <FitInside key={ids.join()} ids={ids} />
       <ConnectMany ids={ids} />
@@ -122,6 +124,7 @@ function CommonHeader({ node }: { node: SceneNode }) {
       <button className="icon-button danger" title="Delete (⌫)" onClick={() => deleteNodes([node.id])}><Icon name="trash" size={14} /></button>
     </div>
     <BodyLine node={node} />
+    <div className="button-row pad"><FocusButton ids={[node.id]} /></div>
     </>
   );
 }
@@ -134,6 +137,7 @@ function TransformSection({ node }: { node: SceneNode }) {
     <Section title="Placement" right={<ResetButton title="Reset position and rotation" onClick={() => updateNode(node.id, { position: [0, 0, 0], rotation: [0, 0, 0] })} />}>
       <Vec3Field label="Position" unit="mm" value={node.position} onChange={(v) => updateNode(node.id, { position: v })} />
       <Vec3Field label="Rotation" unit="°" step={5} value={node.rotation} onChange={(v) => updateNode(node.id, { rotation: v })} />
+      <QuarterTurns />
       <label className="field">
         <span className="field-label">Attached to</span>
         <select value={node.parentId ?? ''} onChange={(e) => reparent(node.id, e.target.value || null)}>
@@ -144,6 +148,27 @@ function TransformSection({ node }: { node: SceneNode }) {
       <p className="hint small">Positions are relative to the group a part is attached to. Moving a group moves everything in it.</p>
     </Section>
   );
+}
+
+/** Right angles in one click, for one thing or everything selected together. */
+function QuarterTurns() {
+  const { turnSelection, straighten } = useStore.getState();
+  return (
+    <div className="field"><span className="field-label">Turn 90°</span>
+      <div className="chip-row">
+        {(['X', 'Y', 'Z'] as const).map((ax, i) => (
+          <button key={ax} className="chip" title={`Turn 90° about ${ax} (⌥${ax}); ⇧-click turns the other way`} onClick={(e) => turnSelection(i as 0 | 1 | 2, e.shiftKey ? -90 : 90)}><span className={`axis axis-${ax.toLowerCase()}`}>{ax}</span> ↻</button>
+        ))}
+        <button className="chip" title="Turn it to the nearest right angles" onClick={straighten}>Straighten</button>
+      </div>
+    </div>
+  );
+}
+/** Work on a few parts with the rest greyed out. */
+function FocusButton({ ids }: { ids: string[] }) {
+  const focus = useStore((s) => s.focus);
+  const { setFocus } = useStore.getState();
+  return <button title="Only these can be clicked and changed; the rest is greyed out (/)" onClick={() => setFocus(focus ? null : ids)}><Icon name="focus" size={14} /> {focus ? 'Show everything' : 'Work on this only'}</button>;
 }
 
 /**

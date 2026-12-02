@@ -1,0 +1,16 @@
+# Screenshots
+
+## Owner's bug reports / feedback (most important) — described in docs/PROMPT_LOG.md and HANDOFF §7
+| File | What it shows |
+|---|---|
+| 1.webp | Battery inside the body tube, crowded view (dimensions + gizmo + guides). Owner wants easy centring, smart guides, declutter; asks about mounts, hinges, screws. |
+| 2.webp | Jagged selection outline on a wing section (since fixed with a post-processing outline). |
+| 3.webp | Assistant: "Placeholder · 0 changes applied · 2 skipped", header gone, couldn't return (panel fixed; skipped reasons + repair round added; live test still pending). |
+| 4.webp | Wireframe wing + cylinder; rotation confusion. |
+| 5.webp | Rod through a wing → "1 overlap or contact"; owner wants the overlap shown, struts, stronger relative explode. |
+| 6.webp | Same overlap in wireframe. |
+| 7.webp | Sphere in a group but floating 300 mm away — "there's no connection" → connections/structure system. |
+| 8.webp, 9.webp | Codex (light) theme: top "hinge" leaf dragged straight up off its abstract hinge — proves the preset hinge is wrong; owner wants dragging to respect real connections. |
+
+## Claude's verification screenshots (chronological, session 1) — `verification/01–20.jpg`
+Taken in the in-app browser while testing. Roughly in order: the first v0.1 render (demo fuselage pod), battery selected + section view, collision check toast, Mass & Balance tab, Flight tab, the assistant panel, the first "Ink & Instrument" restyle (armillary gizmo, attitude instrument, dimension lines), wing selection with the new outline, hierarchical exploded view, structure view (safety-factor colours, joint chips), the "drop on floor" load case (foam wing panels failing), battery framed for the smart-guide drag test, and the hinge example before Play worked. Use them to compare visuals, not as specs.

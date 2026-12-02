@@ -5,7 +5,7 @@
 
 ## 0. Work in progress right now — READ FIRST (end of session 1)
 
-**State:** green — typecheck clean, 66/66 tests, `npm run build` OK. Repo: https://github.com/thijnCEO/Renaissance (branch `main`). Every owner prompt verbatim + interpretation: `docs/PROMPT_LOG.md` (#1–#37). Screenshots referenced there: `docs/screenshots/1–9.webp` (8–9 = top hinge leaf dragged straight off its "hinge" → proves the abstract hinge is wrong).
+**State:** green — typecheck clean, 66/66 tests, `npm run build` OK. Repo: https://github.com/thijnCEO/Renaissance (branch `main`). Every owner prompt verbatim + interpretation: `docs/PROMPT_LOG.md` (#1–#37). Screenshots: `docs/screenshots/README.md` indexes the owner's 1–9.webp (8–9 = top hinge leaf dragged straight off its "hinge" → proves the abstract hinge is wrong) and 20 verification screenshots in `docs/screenshots/verification/`.
 
 **Hard rules (owner):** (1) build a *world*, not features — `docs/simulation-principle.md`; (2) if it wouldn't work in real life it must not work in the sim, and vice versa — because of physics, shapes, connections, never a label; (3) no preset mechanisms (no "hinge" type) — the user builds mechanisms from shapes; (4) no "vibecoded tells" (pills, dashed help boxes, curved accent bars on rounded cards = "eyebrows", uppercase tracked labels, gradients); (5) TypeScript everywhere, Rust only as Tauri shell; (6) log every prompt + decision + WIP in PROMPT_LOG / HANDOFF / CHANGELOG after every step; commit as you go.
 

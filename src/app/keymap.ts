@@ -10,6 +10,7 @@ import { worldTransform } from '../core/model';
 import { eulerFromMatrix } from './store';
 import type { ShapeKind } from '../core/shapes';
 import { handlesFor } from '../viewport/ResizeHandles';
+import { togglePlay, reset as resetSim } from '../sim/controller';
 
 export interface Binding {
   keys: string[];          // display, e.g. ['⌘', 'Z']
@@ -91,6 +92,9 @@ export const ADD_ITEMS: { kind: ShapeKind; label: string; key: string; hint: str
 ];
 
 export const BINDINGS: Binding[] = [
+  // Simulate
+  { group: 'View', keys: ['Space'], label: 'Play / pause the simulation', match: (e) => e.key === ' ' && !e.shiftKey && !cmd(e), run: () => { togglePlay(); } },
+  { group: 'View', keys: ['⇧', 'Space'], label: 'Reset the simulation', match: (e) => e.key === ' ' && e.shiftKey, run: () => resetSim() },
   // Create
   { group: 'Create', keys: ['⇧', 'A'], label: 'Add part menu', match: (e) => e.shiftKey && plain(e) && k(e) === 'a', run: () => st().setOverlay('add') },
   { group: 'Create', keys: ['⌘', 'G'], label: 'Group selection', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'g', run: () => st().groupSelection() },

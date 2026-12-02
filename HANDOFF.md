@@ -5,15 +5,17 @@
 
 ## 0. Work in progress right now (update before/after every step)
 
-- **Current step:** Play mode, layer 1 of `docs/simulation-principle.md`.
-  - Done in this step so far (uncommitted until the step completes): `@dimforge/rapier3d-compat@0.21.0` installed; `symmetricEigen` (eigenvectors) in `src/core/math.ts`; `Joint` gained `axis`, `limits`, `damping`, `drive`, `collide`; new joint kinds `fused` (one piece) and `slider`; `isRigidJoint()`; `Part.anchored` (fixed to the world in Play).
-  - ✅ `src/sim/simScene.ts` (rigid clusters via union-find over rigid joints; exact cluster mass/CoM/principal inertia; convex-hull colliders, hollow parts as wall segments, 0.3 mm shrink) and `src/sim/runtime.ts` (Rapier world, fixed 1/240 s step, ground, material friction/restitution, hinge = revolute with limits/damping/servo, slider = prismatic, push, partMatrix).
-  - ✅ Tests `src/sim/sim.test.ts`: hinge acceptance (top leaf 10° → rests on the stop at the exact geometric contact angle 36.6°, sim 36.98°), falls past horizontal without the stop, unconnected ball rests on floor, battery inside hollow tube rests on the inner wall. 65 tests pass.
-  - Next: Play controller + viewport reading poses each frame; Play bar (play/pause/step/reset/speed, Space); inspector: hinge axis/limits/damping/servo, "fixed in place" toggle; hide editing tools while playing.
-  - Acceptance test (unit + live): upright hinge, top leaf starts 10° to the left, gravity on → swings down and stops against a stop part without passing through.
-- **Queued next (in order):** pull-out tool (click a surface → new fused shape grows out along the normal; drag to length) → live assistant test (owner added a key in their browser) → layer 2 air (wind, per-surface aerodynamics, wind-tunnel lens) → layer 3 heat (sources, flow, heat lens, hover loupe).
-- **Decisions made this round:** "fused" = one solid piece (full material strength, rigid in Play, one print); hinges/sliders don't collide with their own partner by default (real hinges have clearance; avoids solver fights); jointed bodies start with identity orientation in Rapier and colliders carry the part poses.
-- **Paper trail:** every owner prompt verbatim + interpretation in `docs/PROMPT_LOG.md` — append each new prompt.
+- **Current step:** fixing Play mode in the browser ("expected instance of p" from Rapier when pressing Play; Node tests pass). Excluding Rapier from Vite pre-bundling did not fix it. Next: reproduce in Node with the exact scene.
+- **Decisions this round (owner prompts #32–34 in docs/PROMPT_LOG.md):**
+  - **No preset mechanisms.** Remove "hinge"/"slider" connection types and the hinge example from the UI. Connections = how material is joined only (fused / glued / bolted / press-fit). Mechanisms must be *built* from shapes and emerge from contact (pin in a hole, clearance, stoppers, living hinges…). The engine's revolute/prismatic code in `src/sim` stays but is not exposed.
+  - Remove all curved accent bars on rounded cards (toasts, callouts, messages, chips) and mouse focus rings — "eyebrows".
+  - Overlaps between parts joined on purpose (fused/glued/bolted/press-fit) are not reported as collisions.
+- **Next steps after that, in order:**
+  1. Emergent-mechanism test in Node: two leaves with tube knuckles (fused), clearance gap, loose pin with stopper heads → leaf swings under gravity; same without stoppers on a tilted axis → pin slides out.
+  2. **Holes & cuts** (boolean subtract via `manifold-3d`): a part can be marked "cut" and removes material from what it overlaps — rendering, collisions and exact mass all follow. Enables pin holes, grooves, mounts, serrations.
+  3. Clearance measurement tool (gap between two parts, min distance readout).
+  4. Pull-out tool (fused feature grown from a surface), loop cuts.
+  5. Layer 2 air, layer 3 heat (docs/simulation-principle.md).
 
 ## 1. What Renaissance is (owner's vision)
 

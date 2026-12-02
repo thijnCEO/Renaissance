@@ -6,6 +6,9 @@ import { useStore, type RightTab } from './app/store';
 import { useMass } from './app/derived';
 import { saveProject, openProject, exportSTL } from './app/files';
 import { handleKey } from './app/keymap';
+import { usePlay, togglePlay, stepOnce, reset } from './sim/controller';
+import { reset as resetSim } from './sim/controller';
+import { EXAMPLES } from './app/examples';
 import { Overlays } from './ui/Overlays';
 import { WhyPanel } from './ui/Why';
 import { LearnPanel } from './ui/LearnPanel';
@@ -48,6 +51,7 @@ export default function App() {
           <ViewOverlay />
           <AttitudeSlot />
           <StructureLegend />
+          <PlayBar />
           <AssistantPanel />
           <Overlays />
           <WhyPanel />
@@ -89,6 +93,10 @@ function Toolbar() {
         <button className="tool" title="Open… (⌘O)" onClick={() => openProject().catch(alert)}><Icon name="open" /></button>
         <button className="tool" title="Save (⌘S)" onClick={() => saveProject()}><Icon name="save" /></button>
         <button className="tool" title="Export STL for 3D printing (⌘E)" onClick={() => exportSTL()}><Icon name="export" /></button>
+        <select className="examples" value="" title="Load an example scene" onChange={(e) => { const ex = EXAMPLES.find((x) => x.id === e.target.value); if (ex) { resetSim(); useStore.getState().loadProject(ex.build()); useStore.getState().requestCamera({ kind: 'frame' }); } e.target.blur(); }}>
+          <option value="" disabled>Examples…</option>
+          {EXAMPLES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+        </select>
       </div>
       <div className="tool-group">
         <button className="tool" disabled={!canUndo} title="Undo (⌘Z)" onClick={undo}><Icon name="undo" /></button>
@@ -185,6 +193,37 @@ function ViewOverlay() {
           <button className="toast-close" onClick={() => setInterference(null)}><Icon name="close" size={10} /></button>
         </div>
       )}
+    </div>
+  );
+}
+
+function PlayBar() {
+  const { status, speed, ground, time, error, setSpeed, setGround } = usePlay();
+  const active = status !== 'stopped';
+  return (
+    <div className={`playbar ${active ? 'active' : ''}`} role="toolbar" aria-label="Simulation">
+      <button className={`hud-button ${status === 'playing' ? 'on' : ''}`} onClick={() => togglePlay()} title={status === 'playing' ? 'Pause (Space)' : 'Play — gravity, collisions and joints come alive (Space)'}>
+        <Icon name={status === 'playing' ? 'pause' : 'play'} size={15} /> {status === 'playing' ? 'Pause' : status === 'paused' ? 'Resume' : status === 'loading' ? 'Starting…' : 'Play'}
+      </button>
+      {active && (
+        <>
+          <button className="hud-button" onClick={stepOnce} disabled={status !== 'paused'} title="Advance 1/60 s"><Icon name="step" size={15} /></button>
+          <button className="hud-button" onClick={reset} title="Reset to how you built it (⇧Space)"><Icon name="reset" size={15} /></button>
+          <span className="hud-sep" />
+          <span className="play-time">{time.toFixed(2)} s</span>
+          <span className="hud-sep" />
+          {[0.1, 0.25, 0.5, 1, 2].map((v) => (
+            <button key={v} className={`hud-button speed ${speed === v ? 'on' : ''}`} onClick={() => setSpeed(v)} title={v < 1 ? 'Slow motion' : v > 1 ? 'Fast forward' : 'Real time'}>{v}×</button>
+          ))}
+        </>
+      )}
+      {!active && (
+        <label className="hud-button" title="A floor under the model">
+          <input type="checkbox" checked={ground} onChange={(e) => setGround(e.target.checked)} /> Floor
+        </label>
+      )}
+      {active && <span className="play-hint">Click a part to push it</span>}
+      {error && <span className="play-error">{error}</span>}
     </div>
   );
 }

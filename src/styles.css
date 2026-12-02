@@ -565,3 +565,22 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .structure-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .stat strong.muted { color: var(--text-3); font-family: var(--font-ui); font-size: 12px; }
 .gizmo-tag.snap { color: var(--gilt); font-family: var(--font-mono); font-size: 10.5px; box-shadow: inset 2px 0 0 var(--gilt); }
+
+/* ── Play bar ───────────────────────────────────────── */
+.playbar {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 2px; padding: 4px;
+  background: color-mix(in srgb, var(--surface-2) 82%, transparent); backdrop-filter: var(--blur-panel); -webkit-backdrop-filter: var(--blur-panel);
+  border-radius: var(--r-xl); box-shadow: var(--shadow-2);
+}
+.playbar.active { box-shadow: var(--shadow-2), 0 0 0 1px color-mix(in srgb, var(--instrument) 45%, transparent); }
+.playbar .hud-button input { accent-color: var(--sanguine); margin: 0 4px 0 0; }
+.playbar .speed { font-family: var(--font-mono); font-size: 11px; min-width: 34px; }
+.play-time { font: 450 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--instrument); min-width: 62px; text-align: center; }
+.play-hint { font-size: 11px; color: var(--text-3); padding: 0 8px; }
+.play-error { font-size: 11px; color: var(--danger); padding: 0 8px; }
+.moving-joint { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-l); background: var(--surface-2); }
+.moving-joint .chip { min-width: 30px; }
+.limit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.limit-row .field-label { flex-basis: 36px; }
+.examples { height: 28px; margin-left: 4px; background: transparent; border: 1px solid var(--hairline-strong); border-radius: var(--r-m); color: var(--text-2); padding: 0 8px; font-size: 12px; }
+.examples:hover { color: var(--text-1); border-color: var(--hairline-bold); }

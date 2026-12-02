@@ -208,3 +208,28 @@
 > and remember to log every decision, work in progress, idea, and state of something in the changelog/handoff so when my usage cuts of for example we can continue EXACTLY where we left of. also wth my exact prompts with your interpretation following so we always have a paper trail
 
 **Interpretation:** maintain this log + a live "work in progress" section in HANDOFF, updated before/after every step. **Outcome:** this file; HANDOFF §0.
+
+### 32 — The hinge example was physically fake
+> i see you used a pin (cylinder) but wouldnt that only work if it was connected using like a hole in the pane? not sticking through. and what about distance of bottom of top pane and top of bottom pane? pin is inside, it could never turn like that in real life. and cylinder is wedged and connected (atleast looks like it) between the 2 panes. so cylinder cant spin, and its straight through panes instead of 2 little things sticking out of the bottom from the pane where the cylinder is in. so that it could spin 'around' the pane.
+>
+> and if that were the case, think about it. wouldnt you need stoppers? otherwise when you tilt it on its axis it can just slide off, right? add that into live simulation too. again, think steps ahead, what happens when i do x, and what is the consequence of that happening. reason.
+>
+> again we build a system that allows this, not that specialises in hinges.
+
+**Interpretation:** the "hinge" joint let a pin pass through solid leaves with no holes or clearance; rotation came from a label, not physics. Real mechanisms must emerge from geometry + contact (holes, clearance, loose pin, stoppers); consequences (pin slides out when tilted without stoppers) must happen in the live simulation. **Outcome:** decision below (#33).
+
+### 33 — Eyebrows again; handoff
+> and fix this please. again with the eyebrows btw.
+>
+> and remember. handoff. always
+
+(Screenshot: collision toast with a curved rose bar on its left edge; "Check collisions" button with a curved sanguine focus ring; list "Base plate ↔ Bottom leaf, Base plate ↔ Stop post, Bottom leaf ↔ Pin, Top leaf ↔ Pin".)
+
+**Interpretation:** remove every curved inset accent bar on rounded cards (toasts, callouts, messages, chips) and mouse-focus rings; intentional joins shouldn't be reported as collisions. Keep HANDOFF current at all times.
+
+### 34 — No preset hinges
+> well no thats just one way to build a hinge. you have multiple hinges lmao.
+>
+> dont have 'preset' hinges. build the system that allowes me to build a hinge
+
+**Interpretation & decision:** remove "hinge" and "slider" as connection types from the UI and remove the hinge example. Connections describe only how material is joined (fused / glued / bolted / press-fit). Any mechanism (pin hinge, living hinge, ball joint, pivot bolt…) must be *built* from shapes and emerge from contact physics. Build general capabilities instead: holes & cuts (boolean subtract), loose parts held by contact, clearance measurement, Play mode. Engine-level joint code stays dormant (not exposed) — documented in HANDOFF.

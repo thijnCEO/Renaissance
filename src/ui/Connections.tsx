@@ -6,7 +6,7 @@ import { useStore } from '../app/store';
 import { useKernel } from '../app/derived';
 import type { JointKind, Part, BoltSize } from '../core/model';
 import { suggestConnections } from '../viewport/contacts';
-import { Section, Toggle } from './fields';
+import { Section, Toggle, NumberField } from './fields';
 import { KStat } from './Why';
 import { Icon } from './icons';
 
@@ -38,6 +38,8 @@ export function ConnectionsSection({ part }: { part: Part }) {
       )}
       <Toggle label="Holds up this body (support)" checked={!!isSupport} onChange={(v) => v && setSupport(part.id)}
         hint="The part that is held, mounted or carries the lift. The structure check pulls everything else down onto it." />
+      <Toggle label="Fixed in place when playing" checked={!!part.anchored} onChange={(v) => useStore.getState().updateNode(part.id, { anchored: v })}
+        hint="Bolted to the world — a table, a wall, a test stand. It won't move in Play mode; everything else can." />
 
       {joints.map((j) => {
         const other = project.nodes[j.a === part.id ? j.b : j.a];
@@ -62,6 +64,7 @@ export function ConnectionsSection({ part }: { part: Part }) {
                 </>
               )}
             </div>
+            {(j.kind === 'hinge' || j.kind === 'slider') && <MovingJointControls jointId={j.id} />}
           </div>
         );
       })}
@@ -83,6 +86,57 @@ export function ConnectionsSection({ part }: { part: Part }) {
         </div>
       )}
     </Section>
+  );
+}
+
+const AXES: { label: string; v: [number, number, number] }[] = [
+  { label: 'X', v: [1, 0, 0] }, { label: 'Y', v: [0, 1, 0] }, { label: 'Z', v: [0, 0, 1] },
+];
+
+/** Axis, limits, friction and servo for hinges and sliders. */
+function MovingJointControls({ jointId }: { jointId: string }) {
+  const j = useStore((s) => (s.project.joints ?? []).find((x) => x.id === jointId));
+  const a = useStore((s) => (j ? s.project.nodes[j.a]?.name : ''));
+  const { updateJoint } = useStore.getState();
+  if (!j) return null;
+  const hinge = j.kind === 'hinge';
+  const axis = j.axis ?? [0, 1, 0];
+  const axisIdx = AXES.findIndex((x) => x.v.every((c, i) => c === axis[i]));
+  const unit = hinge ? '°' : 'mm';
+  return (
+    <div className="moving-joint">
+      <div className="field">
+        <span className="field-label">{hinge ? 'Turns around' : 'Slides along'}</span>
+        <div className="chip-row">
+          {AXES.map((x, i) => (
+            <button key={x.label} className={`chip ${axisIdx === i ? 'on' : ''}`} onClick={() => updateJoint(jointId, { axis: x.v })} title={`${a}'s own ${x.label} axis`}>
+              <span className={`axis axis-${x.label.toLowerCase()}`}>{x.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <Toggle label={hinge ? 'Limit how far it turns' : 'Limit how far it slides'} checked={!!j.limits}
+        onChange={(v) => updateJoint(jointId, { limits: v ? (hinge ? [-90, 90] : [-50, 50]) : null })} />
+      {j.limits && (
+        <div className="limit-row">
+          <NumberField label="From" unit={unit} value={j.limits[0]} onChange={(v) => updateJoint(jointId, { limits: [v, j.limits![1]] })} />
+          <NumberField label="To" unit={unit} value={j.limits[1]} onChange={(v) => updateJoint(jointId, { limits: [j.limits![0], v] })} />
+        </div>
+      )}
+      <NumberField label="Friction" min={0} step={0.01} value={j.damping ?? 0} onChange={(v) => updateJoint(jointId, { damping: v })}
+        title="0 swings freely; higher values resist motion like a stiff hinge" />
+      <Toggle label={hinge ? 'Servo (drives to an angle)' : 'Actuator (drives to a position)'} checked={!!j.drive}
+        onChange={(v) => updateJoint(jointId, { drive: v ? { target: 0, stiffness: 5 } : null })} />
+      {j.drive && (
+        <>
+          <NumberField label="Target" unit={unit} value={j.drive.target} onChange={(v) => updateJoint(jointId, { drive: { ...j.drive!, target: v } })} />
+          <NumberField label="Strength" min={0} step={0.5} value={j.drive.stiffness} onChange={(v) => updateJoint(jointId, { drive: { ...j.drive!, stiffness: v } })} title="How hard it pushes towards the target" />
+        </>
+      )}
+      <Toggle label="The two parts can bump into each other" checked={!!j.collide} onChange={(v) => updateJoint(jointId, { collide: v })}
+        hint="Off by default: real hinges have a little clearance at the pin." />
+      <p className="hint small">Angles and positions count from where it is now. Press Space to play.</p>
+    </div>
   );
 }
 

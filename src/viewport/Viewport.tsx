@@ -14,9 +14,28 @@ import { useStore, eulerFromMatrix } from '../app/store';
 import { useMass, useMaterials, useKernel } from '../app/derived';
 import { worldTransform, jointWorldPoint, type Part, type Project } from '../core/model';
 import { explodeOffsets, nodeBounds } from './explode';
+import { usePlay, activeSim, tick, pushPart } from '../sim/controller';
 import { m3, v3, type Vec3, type Mat3 } from '../core/math';
 import { getGeometry } from './geometry';
 import { worldMatrix } from './interference';
+
+/** Live meshes by part id — Play mode writes their matrices every frame. */
+const partMeshes = new Map<string, THREE.Object3D>();
+
+/** Drives the physics clock and moves the meshes to the simulated poses. */
+function SimDriver() {
+  const status = usePlay((s) => s.status);
+  useFrame((_, dt) => {
+    const sim = activeSim();
+    if (!sim) return;
+    tick(dt);
+    for (const [id, obj] of partMeshes) {
+      if (sim.partMatrix(id, obj.matrix)) obj.matrixWorldNeedsUpdate = true;
+    }
+  });
+  void status;
+  return null;
+}
 
 /** EdgesGeometry per mesh geometry, computed once (ink crease lines). */
 const edgeCache = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
@@ -118,6 +137,7 @@ function Scene() {
   const { total } = useMass();
   const materials = useMaterials();
   const kernel = useKernel();
+  const playing = usePlay((s) => s.status !== 'stopped');
   const { gl, scene } = useThree();
 
   useEffect(() => {
@@ -174,7 +194,7 @@ function Scene() {
       {parts.map((p) => {
         const mat = materials.get(p.materialId);
         const m = worldMatrix(project, p.id);
-        const off = explodeMap.get(p.id);
+        const off = playing ? undefined : explodeMap.get(p.id);
         if (off) m.premultiply(new THREE.Matrix4().makeTranslation(off));
         const selected = highlighted.has(p.id);
         const hovered = !selected && hoverBody != null && bodyOf(p.id) === hoverBody;
@@ -188,14 +208,16 @@ function Scene() {
         return (
           <Select key={p.id} enabled={selected}>
           <mesh
+            ref={(o) => { if (o) partMeshes.set(p.id, o); else partMeshes.delete(p.id); }}
             geometry={geometry}
-            matrix={m}
+            matrix={playing ? (partMeshes.get(p.id)?.matrix ?? m) : m}
             matrixAutoUpdate={false}
             onPointerOver={(e) => { e.stopPropagation(); useStore.getState().setHoverBody(bodyOf(p.id)); }}
             onPointerOut={() => useStore.getState().setHoverBody(null)}
             onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().select([p.id]); useStore.getState().requestCamera({ kind: 'frame' }); }}
             onClick={(e) => {
               e.stopPropagation();
+              if (playing) { pushPart(p.id, e.camera.position); return; }
               const st = useStore.getState();
               if (e.metaKey || e.shiftKey) st.toggleSelect(p.id);
               else st.select([p.id]);
@@ -242,11 +264,11 @@ function Scene() {
         );
       })}
 
-      {view.showCOM && total.mass > 0 && <CenterOfMassMarker position={centerMm} groundY={groundY} />}
+      {view.showCOM && total.mass > 0 && !playing && <CenterOfMassMarker position={centerMm} groundY={groundY} />}
 
-      <Gizmo />
-      <SelectedDimensions />
-      {(view.connections || view.structure) && <JointMarkers explodeMap={explodeMap} />}
+      {!playing && <Gizmo />}
+      {!playing && <SelectedDimensions />}
+      {(view.connections || view.structure) && !playing && <JointMarkers explodeMap={explodeMap} />}
 
       {view.grid && (
         <>
@@ -483,6 +505,7 @@ export function Viewport() {
       </Selection>
       <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
       <CameraRig />
+      <SimDriver />
       <GizmoHelper alignment="bottom-right" margin={[80, 80]} renderPriority={2}>
         <OrientationArmillary />
       </GizmoHelper>

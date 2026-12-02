@@ -70,6 +70,11 @@ export const MAX_SPIN_RAD_S = 4200;
 /** Farthest a body may turn in one step, rad. A gyroscope (steel wheel held at one end) at 800 rad/s, against the textbook:
  *  0.42 rad per step: it loses a third of its speed and wanders off; 0.1 rad: its round walk is right to 1 % (session 7). */
 export const MAX_TURN = 0.11;
+/** Small steps per step while bearings, motors or servos close a loop (a linkage: crank, rod, rocker and frame). Each pin is
+ *  solved on its own, so in a loop they fight each other and give way. Measured on the Humboldt's over-centre lock (servo off,
+ *  a steady push on wing 2): at the normal step its servo shaft slid 2.7 mm and it folded under 3 N; 4 small steps held 15 N
+ *  but not 20; 8 held 20 N within 1° — and ran faster than 4 (less shaking). 255 solver passes instead held only 3 N. */
+export const LOOP_FINER = 8;
 
 /** Air forces are worked out every AIR_EVERY physics steps (1/240 s) and held in between. Why: air
  *  changes how a body moves over tens of milliseconds at the quickest (a light sheet settling to its
@@ -164,6 +169,7 @@ export class Simulation {
     this.warnings.push(...scene.warnings);
     for (const b of scene.bodies) this.bodies.set(b.id, this.addBody(b));
     for (const d of scene.devices) this.addDevice(d);
+    this.loopFiner = hasLoop(scene.devices) ? LOOP_FINER : 1;
   }
 
   private addBody(b: SimBody): BodyID {
@@ -455,10 +461,11 @@ export class Simulation {
   /** Small steps inside one step while something spins fast, so it turns at most MAX_TURN per step. */
   private finer = 1;
   private lastDt = 0;
+  private loopFiner = 1;
   private finerSteps(): number {
     let w = 0;
     for (const b of this.scene.bodies) if (!b.anchored) { const a = this.bi.GetAngularVelocity(this.bodies.get(b.id)!); w = Math.max(w, Math.hypot(a.GetX(), a.GetY(), a.GetZ())); }
-    let n = 1;
+    let n = this.loopFiner;
     while (n < 8 && (w * this.step) / n > MAX_TURN) n *= 2;
     return n;
   }
@@ -561,4 +568,18 @@ export class Simulation {
     J!.destroy(this.jolt);
     J!.destroy(this.listener);
   }
+}
+
+/** Do turning devices (bearings, motors, servos) join bodies into a closed loop? Bodies are points, devices lines between them:
+ *  a loop exists when a device joins two bodies that are already joined through others. */
+export function hasLoop(devices: SimDevice[]): boolean {
+  const up = new Map<string, string>();
+  const root = (b: string): string => { let r = b; while (up.has(r)) r = up.get(r)!; return r; };
+  for (const d of devices) {
+    if (d.device.kind === 'gyro' || d.bodyA === d.bodyB) continue;
+    const a = root(d.bodyA), b = root(d.bodyB);
+    if (a === b) return true;
+    up.set(a, b);
+  }
+  return false;
 }

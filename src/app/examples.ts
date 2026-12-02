@@ -2,6 +2,7 @@
 // connections — nothing here is special-cased by the simulation.
 
 import * as THREE from 'three';
+import { m3 } from '../core/math';
 import { componentById, insertComponent } from '../components/catalog';
 import { findContact } from '../viewport/contacts';
 import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Project } from '../core/model';
@@ -306,8 +307,8 @@ export function bladedRotorExample(o: { blades?: number; wind?: number; joined?:
  * reads lift, drag and whether the nose returns into the wind — from the shape alone.
  * Not in it yet: a motor for the fan (and the shared airflow that would turn its push into thrust).
  */
-export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'folded' | 'out'; cargo?: boolean; build?: 'plastic' | 'foam' } = {}): Project {
-  const { airspeed = 40, aoa = 4, wings = 'out', cargo = true, build = 'plastic' } = o;
+export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'folded' | 'out'; cargo?: boolean; build?: 'plastic' | 'foam'; past?: number } = {}): Project {
+  const { airspeed = 40, aoa = 4, wings = 'out', cargo = true, build = 'plastic', past = 4 } = o;
   // wing thickness, mm: a hollow printed wing needs room inside for its ribs (owner #108); foam is solid
   const WT = build === 'plastic' ? 14 : 8, HW = WT / 2;
   const p = emptyProject();
@@ -437,19 +438,57 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
   // ── fold-out wings (owner #106, sketch #114/#115): "wing 2", nearly as big as the outer half of the main wing,
   // tucked under it and hinged at its BASE (its inner front corner, near the fuselage, where the sketch has the
   // servo). It swings forward round that hinge, out from under the main wing (the sketch's "direction" arc).
-  // A swing under 90° lets a servo turn it directly: MG996R (catalogue: 60° each way, 9.4 kg·cm).
-  const S0 = 170, S1 = 590, IN2 = 15, PT = 6, SK = 0.5, SWING = 60;   // SWING: the angle it is locked at when out
+  const S0 = 170, S1 = 590, IN2 = 15, PT = 6, SK = 0.5;
   const ring: [number, number][] = [];
   for (let k = 0; k <= 10; k++) { const sq = S0 + ((S1 - S0) * k) / 10; ring.push([chordAt(sq)[0] + IN2, sq]); }
   for (let k = 10; k >= 0; k--) { const sq = S0 + ((S1 - S0) * k) / 10; ring.push([chordAt(sq)[1] - IN2, sq]); }
   const hinge = { x: ring[0][0] + 10, s: S0 + 10 };            // the inner front corner, 10 mm in
+  // ── the over-centre lock (owner #119): a four-bar linkage in plan, every pin upright. An MG996R servo under the main
+  // wing turns a crank; a rod runs from the crank's end to a short arm under wing 2, 25 mm behind its hinge. When wing 2
+  // is out, crank and rod stand in one straight line and then 4° past it, where the crank's tail rests on a stop. Air
+  // pushing wing 2 back now squeezes the rod, and a squeezed rod that is past straight turns the crank further INTO its
+  // stop: it holds with the servo switched off. To fold, the servo pulls the crank back over straight (Why it works:
+  // near straight the rod meets the crank end-on, so the wing's push has almost no lever on the servo.)
+  // Plan coordinates: x along the body, s out along the span; angles from +x toward +s.
+  const LEVER = 25, CRANK = 50, PAST = 4, D = Math.PI / 180;
+  const C: [number, number] = [-500, 150];                      // the servo's shaft
+  const rotP = (v: [number, number], t: number): [number, number] => [v[0] * Math.cos(t) - v[1] * Math.sin(t), v[0] * Math.sin(t) + v[1] * Math.cos(t)];
+  const wingArm = (t: number): [number, number] => { const r = rotP([LEVER, 0], t); return [hinge.x + r[0], hinge.s + r[1]]; };
+  const at = (phi: number, r = CRANK): [number, number] => [C[0] + r * Math.cos(phi), C[1] + r * Math.sin(phi)];
+  const ang = (a: [number, number], b: [number, number]) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const dist = (a: [number, number], b: [number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  // where wing 2 stands when the crank is at phi: its arm's end is on a circle round the hinge, the rod's length from the crank's end
+  const wingAt = (phi: number, rod: number, hint: number) => {
+    const P = at(phi), d = dist([hinge.x, hinge.s], P), a = (LEVER * LEVER - rod * rod + d * d) / (2 * d), h = Math.sqrt(Math.max(0, LEVER * LEVER - a * a));
+    const base = ang([hinge.x, hinge.s], P), off = Math.atan2(h, a);
+    const pick = [base + off, base - off].map((t) => Math.atan2(Math.sin(t - hint), Math.cos(t - hint)) + hint);
+    return Math.abs(pick[0] - hint) < Math.abs(pick[1] - hint) ? pick[0] : pick[1];
+  };
+  // the rod's length: chosen so that 4° past straight wing 2 stands at 60° (straight is a hair further out, at its furthest)
+  let thStraight = 61 * D, ROD = 0, phiStraight = 0;
+  for (let it = 0; it < 30; it++) {
+    ROD = dist(C, wingArm(thStraight)) - CRANK; phiStraight = ang(C, wingArm(thStraight));
+    thStraight += 60 * D - wingAt(phiStraight - PAST * D, ROD, 60 * D);
+  }
+  ROD = dist(C, wingArm(thStraight)) - CRANK; phiStraight = ang(C, wingArm(thStraight));
+  const phiLock = phiStraight - PAST * D;
+  // folded: the crank on the side of straight it comes from
+  const W0 = wingArm(0), dd = dist(C, W0), aa = (CRANK * CRANK - ROD * ROD + dd * dd) / (2 * dd);
+  const phiFold = ang(C, W0) + Math.acos(aa / CRANK);
   const out = wings === 'out';
-  const th = (SWING * Math.PI) / 180;
-  const py = Y - HW - PT / 2;   // locked (owner): its top skin bonded flat against the main wing's underside
+  // past: how far past straight the crank stands when out (a negative number = short of straight: no lock, for the test)
+  const phi = out ? phiStraight - past * D : phiFold;
+  const th = out ? wingAt(phi, ROD, 60 * D) : 0;
+  const py = Y - HW - 0.5 - PT / 2;
+  // heights (mm): wing 2 from 386.5 to 392.5; under it the servo (case against the main wing), its horn, the crank, the rod
+  const O = Y - HW - 26.6, yHorn = O - 15.3, yCrank = yHorn - 1.5, yRod = yCrank - 1.5 - 0.5 - 1.5;
+  const housing = build === 'plastic' ? 'wingBot' : 'wing';
   for (const side of [1, -1]) {
     const k = side > 0 ? 'L' : 'R';
-    // plan points relative to the hinge; "out" = turned forward by SWING (+s turns toward −x)
-    const pts = ring.map(([x, sq]) => { const dx = x - hinge.x, ds = sq - hinge.s; return (out ? [dx * Math.cos(th) - ds * Math.sin(th), dx * Math.sin(th) + ds * Math.cos(th)] : [dx, ds]) as [number, number]; });
+    const w3 = (q: [number, number], y: number): [number, number, number] => [q[0], y, -q[1] * side];
+    const rotY = (a: number): [number, number, number] => [0, (a / D) * side, 0];
+    // plan points relative to the hinge; "out" = turned forward by th (+s turns toward −x)
+    const pts = ring.map(([x, sq]) => rotP([x - hinge.x, sq - hinge.s], th));
     const pos: [number, number, number] = [hinge.x, py, -hinge.s * side];
     const plan2 = { from: 'points' as const, points: pts.map(([dx, ds]) => [dx, -ds * side] as [number, number]) };
     part(p, { id: `outer${k}`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: bottom skin (folds out)`, materialId: 'lw-pla', shape: { kind: 'profile', length: SK, outline: plan2 }, position: [pos[0], py - PT / 2 + SK / 2, pos[2]], rotation: [90, 0, 0] });
@@ -457,20 +496,50 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
     part(p, { id: `outer${k}Edge`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: edge wall`, materialId: 'lw-pla', shape: { kind: 'profile', length: PT, outline: plan2 }, shell: { hollow: true, wall: 1, openEnds: true }, position: pos, rotation: [90, 0, 0] });
     fuse(`outer${k}Edge`, `outer${k}`, [pos[0], py - PT / 2 + SK / 2, pos[2]]);
     fuse(`outer${k}Edge`, `outer${k}Top`, [pos[0], py + PT / 2 - SK / 2, pos[2]]);
-    // LOCKED for now (owner, Humboldt session): bonded to the main wing at the hinge, no servo — it doesn't move. (The servo
-    // swing is open: in Play it didn't reach its end position; see PROMPT_LOG, Humboldt session.)
-    const housing = build === 'plastic' ? 'wingBot' : 'wing';
-    fuse(housing, `outer${k}Top`, [hinge.x, Y - HW, -hinge.s * side]);
-    if (build === 'plastic') fuse('wing', `outer${k}Top`, [hinge.x, Y - HW, -hinge.s * side]);
-    // its edge wall touches the main wing's underside too: bonded at its inner front corner
-    const [cdx, cds] = pts[0], corner: [number, number, number] = [hinge.x + cdx, Y - HW, -(hinge.s + cds) * side];
-    fuse(housing, `outer${k}Edge`, corner);
-    if (build === 'plastic') fuse('wing', `outer${k}Edge`, corner);
+    const dev = (id: string, a: string, b: string, w: [number, number, number]) => (p.devices ??= []).push({ id, kind: 'bearing', spec: '608-2rs', a, b, point: worldToLocal(p.nodes, a, w), axis: worldDirToLocal(a, [0, 1, 0]), set: 0, on: true });
+    const worldDirToLocal = (a: string, d: [number, number, number]) => m3.mulVec(m3.transpose(worldTransform(p.nodes, a).R), d);
+    // wing 2's hinge: a pin in a ball bearing at its inner front corner
+    dev(`hinge${k}`, housing, `outer${k}`, [hinge.x, Y - HW, -hinge.s * side]);
+    // the arm under wing 2 that the rod pulls: a solid PLA post from its bottom skin down to the rod
+    const Wp = wingArm(th), armTop = py - PT / 2, armBot = yRod + 1.5 + 0.5;
+    part(p, { id: `arm${k}`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: lock arm (PLA)`, materialId: 'pla', shape: { kind: 'box', width: 8, height: armTop - armBot, depth: 8, fillet: 0 }, position: w3(Wp, (armTop + armBot) / 2), rotation: rotY(th) });
+    fuse(`outer${k}`, `arm${k}`, w3(Wp, armTop));
+    fuse(`outer${k}Edge`, `arm${k}`, w3(Wp, armTop));
+    // the servo: a real MG996R, shaft down, its case glued flat against the main wing's underside
+    const tail = phiStraight - PAST * D + Math.PI, caseDir = tail - 10 * D;
+    const g = insertComponent(p, componentById('mg996r')!, null, w3(C, O));
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), caseDir * side).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI));
+    const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+    p.nodes[g].rotation = [e.x / D, e.y / D, e.z / D];
+    p.nodes[g].name = `Wing 2 ${side > 0 ? 'left' : 'right'}: servo MG996R`;
+    const kid = (re: RegExp) => p.children[g].find((id) => re.test(p.nodes[id].name))!;
+    const caseId = kid(/^Case/), hornId = kid(/^Horn/), shaftId = kid(/^Output shaft/);
+    // the horn put on the shaft's splines in line with the crank
+    const hn = p.nodes[hornId] as Part, lv = new THREE.Vector3(Math.cos(phi), 0, -Math.sin(phi) * side).applyQuaternion(q.clone().invert()), gam = Math.atan2(-lv.z, lv.x), hr = hn.position[0];
+    hn.position = [hr * Math.cos(gam), hn.position[1], -hr * Math.sin(gam)]; hn.rotation = [0, gam / D, 0];
+    fuse(housing, caseId, w3(at(caseDir, 10.2), Y - HW));
+    if (build === 'plastic') fuse('wing', caseId, w3(at(caseDir, 10.2), Y - HW));
+    const sv = p.devices!.find((d) => d.a === caseId)!;
+    sv.on = !out; sv.set = out ? 0 : ((phiFold - phiLock) / D + 3) * side;   // folded: turn out to the lock and a little into the stop
+    // the crank: PLA, 50 mm from the shaft to the rod's pin, with a 30 mm tail behind the shaft that meets the stop
+    part(p, { id: `crank${k}`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: crank (PLA)`, materialId: 'pla', shape: { kind: 'box', width: 30 + CRANK + 6, height: 3, depth: 8, fillet: 0 }, position: w3(at(phi, (CRANK + 6 - 30) / 2), yCrank), rotation: rotY(phi) });
+    (p.joints ??= []).push({ id: `j${n++}`, a: hornId, b: `crank${k}`, kind: 'bolted', point: worldToLocal(p.nodes, hornId, w3(C, yHorn)), fastener: { size: 'M2', count: 2 } });
+    (p.joints ??= []).push({ id: `j${n++}`, a: shaftId, b: `crank${k}`, kind: 'press', point: worldToLocal(p.nodes, shaftId, w3(C, yHorn)) });   // the shaft's end sits in the crank's hole
+    // the stop: a PLA block glued under the servo case, its face square to the crank's tail when 4° past straight
+    const n2: [number, number] = [Math.cos(tail - Math.PI / 2), Math.sin(tail - Math.PI / 2)], sc = at(tail, 24), stopC: [number, number] = [sc[0] + n2[0] * 7.3, sc[1] + n2[1] * 7.3];
+    const caseBot = O - 10.3, stopBot = yCrank - 1.5;
+    part(p, { id: `stop${k}`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: lock stop (PLA)`, materialId: 'pla', shape: { kind: 'box', width: 6, height: caseBot - stopBot, depth: 6, fillet: 0 }, position: w3(stopC, (caseBot + stopBot) / 2), rotation: rotY(tail) });
+    fuse(caseId, `stop${k}`, w3(stopC, caseBot));
+    // the rod: PLA, pins 6 mm in from its ends
+    const P = at(phi), rl = dist(P, Wp);
+    part(p, { id: `rod${k}`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: lock rod (PLA)`, materialId: 'pla', shape: { kind: 'box', width: rl + 12, height: 3, depth: 6, fillet: 0 }, position: w3([(P[0] + Wp[0]) / 2, (P[1] + Wp[1]) / 2], yRod), rotation: rotY(ang(P, Wp)) });
+    dev(`pinC${k}`, `crank${k}`, `rod${k}`, w3(P, yCrank));
+    dev(`pinW${k}`, `arm${k}`, `rod${k}`, w3(Wp, armBot));
   }
   // ── cargo mount (owner #106): a carbon rail under the fuselage, right under the balance point so a load
   // doesn't tip the nose; brackets bolt on (M3 × 2 each) — unbolt one and bolt on another size to swap it.
   // Each bracket here is a PETG sleeve, Ø 60 inside, for a 330 ml bottle (Ø 60): held by a press fit.
-  const cx = -90;   // under the balance point in flight (wing 2 swung forward moves it to x ≈ −90 mm)
+  const cx = -130;   // under the balance point in flight (wing 2 swung forward and the two servos move it to x ≈ −130 mm)
   part(p, { id: 'rail', name: 'Cargo rail', materialId: 'pla', shape: { kind: 'box', width: 180, height: 2, depth: 130, fillet: 0 }, position: [cx, Y - 55, 0] });   // a 2 mm solid PLA plate, wide enough to reach over both brackets (~75 g)
   fuse('body', 'rail', [cx, Y - 54.5, 0]);
   if (cargo) {
@@ -570,7 +639,8 @@ export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'drop', label: 'Sheet and ball let go from 5 m', build: () => dropExample() },
   { id: 'drop-tilted', label: 'Sheet tilted 30° and ball let go from 5 m', build: () => dropExample({ tiltDeg: 30 }) },
   { id: 'turbine', label: 'Turbine from parts, 8 m/s wind', build: () => turbineExample() },
-  { id: 'humboldt', label: 'The Humboldt — diamond-wing drone, wings out, 2 beers (World → Lift & drag)', build: () => humboldtExample() },
+  { id: 'humboldt', label: 'The Humboldt — diamond-wing drone, wings out and locked over centre (servos off), 2 beers (World → Lift & drag)', build: () => humboldtExample() },
+  { id: 'humboldt-folded', label: 'The Humboldt — wings folded (Play: the servos swing them out until the linkage locks)', build: () => humboldtExample({ wings: 'folded' }) },
   { id: 'jet-engine', label: 'Jet engine layout from parts (spins in 15 m/s wind; no fuel or thrust yet)', build: () => jetEngineExample() },
   { id: 'turbine-30', label: 'Turbine, 30 blades round a cone, 8 m/s wind', build: () => bladedRotorExample() },
   { id: 'turbine-flat', label: 'Turbine with flat blades (0°), 8 m/s wind', build: () => turbineExample({ pitchDeg: 0 }) },

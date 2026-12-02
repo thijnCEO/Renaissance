@@ -4,13 +4,13 @@
 
 import type { Part, Project } from './model';
 import { worldTransform } from './model';
-import { m3, v3, type Mat3, type Vec3 } from './math';
+import { m3, v3, rotationFromEulerDeg, type Mat3, type Vec3 } from './math';
 import { cutsInto, isMatter } from './cuts';
 import { insetRadius, sidesOf } from './shapes';
 import { rigidRiders } from './structure';
 
 /** A round hole: its radius (mm), a point on its axis and the axis direction (world). */
-export interface Bore { owner: string; /** the cut that makes it, or null: the owner is hollow */ cut: string | null; radius: number; point: Vec3; axis: Vec3 }
+export interface Bore { owner: string; /** the cut that makes it, or null: the owner is hollow */ cut: string | null; /** the applied hole that makes it */ hole?: string; radius: number; point: Vec3; axis: Vec3 }
 
 const yOf = (R: Mat3): Vec3 => [R[1], R[4], R[7]];
 
@@ -24,6 +24,11 @@ export function boresOf(p: Project, part: Part): Bore[] {
   for (const c of cutsInto(p, part.id)) if (c.shape.kind === 'cylinder' && !sidesOf(c.shape.sides)) {
     const w = worldTransform(p.nodes, c.id);
     out.push({ owner: part.id, cut: c.id, radius: c.shape.radius, point: w.t, axis: yOf(w.R) });
+  }
+  if (part.holes?.length) {
+    const w = worldTransform(p.nodes, part.id);
+    for (const h of part.holes) if (h.shape.kind === 'cylinder' && !sidesOf(h.shape.sides))
+      out.push({ owner: part.id, cut: null, hole: h.id, radius: h.shape.radius, point: v3.add(w.t, m3.mulVec(w.R, h.position)), axis: yOf(m3.mul(w.R, rotationFromEulerDeg(h.rotation))) });
   }
   return out;
 }

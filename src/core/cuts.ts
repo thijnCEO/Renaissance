@@ -5,6 +5,9 @@
 // knuckle is a solid cylinder with a cylinder of empty space through it, and whether a pin turns,
 // slides or jams in it is decided by the resulting geometry and contact physics (owner, #32–#35).
 //
+// A cut can stay a shape of its own (move it and the hole moves), or be applied: then the hole belongs to the
+// part (`Part.holes`) and the cutting shape is gone (owner #87).
+//
 // Everything downstream sees the same cut solid:
 //   • mass, centre of mass, inertia: the exact closed-form shape MINUS the removed piece (the part's
 //     solid ∩ the union of its cuts), integrated from the cut mesh (error ≈ 0.1 % of the removed
@@ -17,12 +20,12 @@
 
 import Module, { type ManifoldToplevel, type Manifold, type Mat4 } from 'manifold-3d';
 import { warpPoint, warpEdgeLength } from './warp';
-import type { Part, Project, SceneNode } from './model';
+import type { Hole, Part, Project, SceneNode } from './model';
 import { worldTransform } from './model';
 import type { GeomProps, Shape, Shell } from './shapes';
 import { sidesOf, profileSection, sectionStats } from './shapes';
 import type { Mat3, Vec3 } from './math';
-import { m3 } from './math';
+import { m3, rotationFromEulerDeg } from './math';
 import { getGeometry } from '../viewport/geometry';
 
 let wasm: ManifoldToplevel | null = null;
@@ -50,6 +53,14 @@ export function cutsInto(p: Project, partId: string): Part[] {
   for (const id in p.nodes) { const n = p.nodes[id] as Part; if (n.cutFrom && n.cutFrom.includes(partId)) out.push(n); }
   return out;
 }
+
+/** An applied hole, as the cutting part it once was. */
+export const holeAsPart = (owner: Part, h: Hole): Part => ({
+  id: `${owner.id}#${h.id}`, name: h.name, type: 'part', parentId: null, position: h.position, rotation: h.rotation, visible: true,
+  shape: h.shape, shell: h.shell, warps: h.warps, materialId: '', massOverride: null, cutFrom: [owner.id],
+});
+/** Does anything remove material from this part (cutting parts or applied holes)? */
+export const isDrilled = (p: Project, part: Part): boolean => !!part.holes?.length || cutsInto(p, part.id).length > 0;
 
 // ─── Solids ────────────────────────────────────────────────────────────────
 
@@ -203,14 +214,18 @@ export function cutResult(p: Project, part: Part): CutResult | null {
   if (!wasm || isCut(part)) return null;
   const cuts = cutsInto(p, part.id);
   const wk = warpKey(part);
-  if (!cuts.length && !wk) return null;
-  const poses = cuts.map((c) => ({ part: c, ...relativePose(p, part.id, c.id) }));
+  const holes = part.holes ?? [];
+  if (!cuts.length && !holes.length && !wk) return null;
+  const poses = [
+    ...cuts.map((c) => ({ part: c, ...relativePose(p, part.id, c.id) })),
+    ...holes.map((h) => ({ part: holeAsPart(part, h), R: rotationFromEulerDeg(h.rotation), t: h.position })),
+  ];
   const key = JSON.stringify([shapeKey(part.shape, part.shell), wk, poses.map((c) => [shapeKey(c.part.shape, c.part.shell), warpKey(c.part), c.R.map((v) => +v.toFixed(9)), c.t.map((v) => +v.toFixed(6))])]);
   const hit = resultCache.get(key);
   if (hit) return hit;
   const base = partSolid(part);
   let result: CutResult;
-  if (!cuts.length) {
+  if (!poses.length) {
     const solid = base.translate([0, 0, 0]);
     result = { key, solid, removed: { volume: 0, centroid: [0, 0, 0], second: m3.zero() }, cuts: [], own: manifoldProps(solid) };
   } else {
@@ -234,10 +249,22 @@ export function cutResult(p: Project, part: Part): CutResult | null {
  * What one cut takes away from one part, on its own (overlaps with other cuts ignored): volume m³.
  * Shown as "−0.6 g" next to the cut, so it is clear that empty space removes mass.
  */
-export function removedByCut(p: Project, cutId: string, targetId: string): number {
-  const only: Project = { ...p, nodes: Object.fromEntries(Object.entries(p.nodes).map(([k, n]) => [k, n.type === 'part' && n.cutFrom && k !== cutId ? { ...n, cutFrom: [] } : n])) };
-  const t = only.nodes[targetId];
-  return t?.type === 'part' ? cutResult(only, t)?.removed.volume ?? 0 : 0;
+export function removedByCut(p: Project, cutId: string, targetId: string, cuts?: string[]): number {
+  const tool = p.nodes[cutId], target = p.nodes[targetId];
+  if (tool?.type !== 'part' || target?.type !== 'part') return 0;
+  const bare: Part = { ...target, holes: undefined };
+  const nodes: Project['nodes'] = { [targetId]: bare, [cutId]: { ...tool, cutFrom: cuts ?? tool.cutFrom } };
+  // only these two and the groups they sit in
+  for (const n of [tool, target]) for (let g = n.parentId; g && p.nodes[g]; g = p.nodes[g].parentId) nodes[g] = p.nodes[g];
+  return cutResult({ ...p, nodes }, bare)?.removed.volume ?? 0;
+}
+
+/** What one applied hole takes away from its part, on its own, m³. */
+export function removedByHole(p: Project, partId: string, holeId: string): number {
+  const n = p.nodes[partId];
+  if (n?.type !== 'part') return 0;
+  const alone: Part = { ...n, holes: n.holes?.filter((h) => h.id === holeId) };
+  return cutResult({ ...p, nodes: { [partId]: alone } }, alone)?.removed.volume ?? 0;
 }
 
 /** Mass (kg) a cut removes from all the parts it cuts. */

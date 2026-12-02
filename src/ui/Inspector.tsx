@@ -9,7 +9,7 @@ import { WarpSection } from './WarpSection';
 import { nodeMassProps } from '../core/massProperties';
 import { MATERIAL_CATEGORIES, specificStiffness, specificStrength, type Material } from '../core/materials';
 import type { Part, Group, SceneNode } from '../core/model';
-import { removedByCut } from '../core/cuts';
+import { removedByCut, removedByHole } from '../core/cuts';
 import { pairFriction, SURFACE_LABEL, type SurfaceCondition } from '../core/friction';
 import { touchingPairs } from '../viewport/contacts';
 import { isRigidJoint } from '../core/model';
@@ -241,6 +241,13 @@ function CutSection({ part }: { part: Part }) {
   const { updateNode, setNotice } = useStore.getState();
   const materials = useMaterials();
   const isCut = !!part.cutFrom;
+  const still = useSettledProject();
+  // parts this solid is sunk into and not joined to (a joint overlaps on purpose)
+  const inside = useMemo(() => {
+    if (isCut || still.nodes[part.id] !== part) return [];
+    const joined = new Set((still.joints ?? []).filter((j) => isRigidJoint(j.kind) && (j.a === part.id || j.b === part.id)).map((j) => (j.a === part.id ? j.b : j.a)));
+    return overlapsOf(still, part.id).filter((id) => !joined.has(id) && removedByCut(still, part.id, id, [id]) * 1e9 > 1);
+  }, [still, part, isCut]);
   const makeCut = (on: boolean) => {
     if (!on) return updateNode(part.id, { cutFrom: undefined });
     const into = overlapsOf(project, part.id);
@@ -253,6 +260,14 @@ function CutSection({ part }: { part: Part }) {
     return (
       <Section title="Material or empty space">
         <Toggle label="Empty space (cut)" checked={false} hint="Turns this shape into a hole, groove or cut-out. It removes material from the parts it overlaps: a cylinder through a part is a drilled hole. Mass, looks, collisions and Play all follow." onChange={makeCut} />
+        {inside.length > 0 && (
+          <div className="button-row">
+            <button title="Makes a pocket of exactly this shape in the parts it overlaps, and keeps this part: a battery sunk into foam" onClick={() => {
+              const done = useStore.getState().applyCut(part.id, { into: inside, keep: true });
+              setNotice(done.length ? `${done.map((id) => project.nodes[id]?.name).join(', ')} now ${done.length > 1 ? 'have' : 'has'} a pocket that ${part.name} fits in exactly.` : 'Nothing to cut there.');
+            }}>Cut its shape out of {inside.length === 1 ? project.nodes[inside[0]]?.name : `${inside.length} parts`}</button>
+          </div>
+        )}
       </Section>
     );
   }
@@ -261,6 +276,14 @@ function CutSection({ part }: { part: Part }) {
     <Section title="Empty space (cut)">
       <Toggle label="Empty space (cut)" checked hint="Switch off to make this shape solid material again." onChange={makeCut} />
       <p className="hint small">Removes material from the ticked parts — like drilling or milling them. It has no mass and never collides.</p>
+      {part.cutFrom!.length > 0 && (
+        <div className="button-row">
+          <button className="primary" title="The hole becomes part of what it cuts and this pink shape is gone. You can take it out again under the part’s Holes." onClick={() => {
+            const done = useStore.getState().applyCut(part.id);
+            setNotice(done.length ? `The hole is now part of ${done.map((id) => project.nodes[id]?.name).join(', ')}.` : 'It doesn’t reach into the ticked parts, so there is no hole to keep.');
+          }}>Apply: keep the hole, drop this shape</button>
+        </div>
+      )}
       {candidates.length === 0 && <p className="hint small">It doesn't overlap any part yet. Move it into the part you want to cut.</p>}
       {candidates.filter((id) => part.cutFrom!.includes(id)).map((id) => {
         const target = project.nodes[id] as Part;
@@ -291,6 +314,33 @@ function CutSection({ part }: { part: Part }) {
  * How the part's surface is prepared, and the friction it has with every part it touches. Friction belongs
  * to the pair of surfaces (core/friction.ts); Play uses exactly these numbers for each contact.
  */
+/** Holes that belong to the part (applied cuts): each can be resized, taken out as a shape again, or filled. */
+function HolesSection({ part }: { part: Part }) {
+  const project = useStore((s) => s.project);
+  const materials = useMaterials();
+  const { takeOutHole, fillHole, commit } = useStore.getState();
+  if (!part.holes?.length) return null;
+  const density = materials.get(part.materialId)?.density ?? 0;
+  const set = (id: string, key: string, v: number) => commit((p) => { const h = (p.nodes[part.id] as Part).holes?.find((x) => x.id === id); if (h) h.shape = { ...h.shape, [key]: v } as Shape; });
+  return (
+    <Section id="Holes" title={`Holes (${part.holes.length})`}>
+      {part.holes.map((h) => (
+        <div key={h.id} className="joint-row">
+          <div className="joint-head">
+            <span><Icon name={h.shape.kind} size={12} /> {h.name}</span>
+            <span className="row-mass" title="The mass this hole takes away, on its own">−{fmtMass(removedByHole(project, part.id, h.id) * density)}</span>
+          </div>
+          {h.shape.kind === 'cylinder' && <NumberField label="Radius" unit="mm" min={0.05} step={0.5} value={h.shape.radius} onChange={(v) => set(h.id, 'radius', v)} />}
+          <div className="button-row">
+            <button className="ghost" title="Makes it a cutting shape of its own again, to move or turn it" onClick={() => takeOutHole(part.id, h.id)}>Take out to move</button>
+            <button className="ghost" onClick={() => fillHole(part.id, h.id)}>Fill</button>
+          </div>
+        </div>
+      ))}
+    </Section>
+  );
+}
+
 function SurfaceSection({ part }: { part: Part }) {
   const project = useStore((s) => s.project);
   const materials = useMaterials();
@@ -361,6 +411,7 @@ function PartInspector({ part }: { part: Part }) {
         )}
       </Section>
 
+      <HolesSection part={part} />
       <CutSection part={part} />
       {!part.cutFrom && <WarpSection part={part} />}
 

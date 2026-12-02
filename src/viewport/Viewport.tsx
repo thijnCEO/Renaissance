@@ -20,6 +20,7 @@ import { usePlay, activeSim, tick, grabPart, pullTo, releasePart, handInfo, isHo
 import { m3, v3, rotationFromEulerDeg, type Vec3, type Mat3 } from '../core/math';
 import { getGeometry, partGeometry } from './geometry';
 import { isCut } from '../core/cuts';
+import { holdInPlace } from '../core/edit';
 import { worldMatrix } from './interference';
 import { ContactStop } from './contactStop';
 
@@ -373,7 +374,7 @@ function Scene() {
       {parts.map((p) => {
         const matrix = matrices.get(p.id)!;
         const selected = highlighted.has(p.id);
-        if (isCut(p)) return playing ? null : <CutGhost key={p.id} part={p} matrix={matrix} selected={selected} clipPlanes={clipPlanes} />;
+        if (isCut(p)) return playing || (!view.cutters && !selected) ? null : <CutGhost key={p.id} part={p} matrix={matrix} selected={selected} clipPlanes={clipPlanes} />;
         const mat = materials.get(p.materialId);
         const floating = view.connections && kernel.tryGet(p.id, 'attached') === false;
         return (
@@ -589,9 +590,9 @@ function Gizmo() {
         onChange={(shape, position) => useStore.getState().live((p) => {
           const n = p.nodes[single.id];
           if (n.type !== 'part') return;
-          // pushing a face moves the part's own zero point; its connections stay where they are
+          // pushing a face moves the part's own zero point; its connections and holes stay where they are
           const shift = m3.mulVec(m3.transpose(rotationFromEulerDeg(n.rotation)), v3.sub(position, n.position));
-          for (const j of p.joints ?? []) if (j.a === n.id) j.point = v3.sub(j.point, shift);
+          holdInPlace(p, n, shift);
           n.shape = shape; n.position = position;
         })}
       />

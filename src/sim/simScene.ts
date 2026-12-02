@@ -17,7 +17,7 @@ import { symmetricEigen, m3, type Vec3 } from '../core/math';
 import { sidesOf, insetRadius, profileSection } from '../core/shapes';
 import { materialLookup } from '../app/store';
 import { getGeometry, partGeometry } from '../viewport/geometry';
-import { matterParts, cutPieces, cutsInto } from '../core/cuts';
+import { matterParts, cutPieces, isDrilled } from '../core/cuts';
 import { worldMatrix } from '../viewport/interference';
 import { flowOf } from './airFaces';
 import type { BodyFlow } from '../core/flow';
@@ -341,7 +341,7 @@ export function buildSimScene(project: Project): SimScene {
       const ext = partGeometry(project, part).boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5 / 1000);
       const fallbackHalf: Vec3 = [ext.x, ext.y, ext.z];
       // holes / grooves: convex pieces split around each cut, so a hole stays a hole (core/cuts.ts)
-      const pieces = cutsInto(project, id).length || part.warps?.length ? cutPieces(project, part, partHulls(part)) : null;
+      const pieces = isDrilled(project, part) || part.warps?.length ? cutPieces(project, part, partHulls(part)) : null;
       const prim = pieces ? null : primitiveCollider(part);
       const rod = pieces ? null : roundRodColliders(part);
       if (pieces) {

@@ -42,7 +42,7 @@ export function KindChips({ within }: { within?: string[] }) {
 export function SelectAlike({ part }: { part: Part }) {
   const project = useStore((s) => s.project);
   const alike = useMemo(() => {
-    const key = (p: Part) => JSON.stringify([p.shape, p.shell.hollow ? p.shell : null, !!p.cutFrom]), k = key(part);
+    const key = (p: Part) => JSON.stringify([p.shape, p.shell.hollow ? p.shell : null, !!p.cutFrom, p.holes?.map((h) => [h.shape, h.position, h.rotation])]), k = key(part);
     return partsInOrder(project).filter((p) => p.shape.kind === part.shape.kind && key(p) === k).map((p) => p.id);
   }, [project, part]);
   if (alike.length < 2) return null;
@@ -192,7 +192,7 @@ export function FitInside({ ids }: { ids: string[] }) {
       <NumberField label="Gap all round" unit="mm" min={0} step={0.1} value={gap} onChange={setGap} title="The free space on each side: the hole is the rod plus twice this" />
       <div className="field"><span className="field-label">Change</span>
         <div className="chip-row">
-          <button className={`chip ${change === 'hole' ? 'on' : ''}`} onClick={() => setChange('hole')} title={fit.bore.cut ? 'The hole becomes as wide as needed' : 'The tube becomes wider or narrower; its wall keeps its thickness'}>the hole → Ø{mm(2 * (r + gap))}</button>
+          <button className={`chip ${change === 'hole' ? 'on' : ''}`} onClick={() => setChange('hole')} title={fit.bore.cut || fit.bore.hole ? 'The hole becomes as wide as needed' : 'The tube becomes wider or narrower; its wall keeps its thickness'}>the hole → Ø{mm(2 * (r + gap))}</button>
           <button className={`chip ${change === 'rod' ? 'on' : ''}`} onClick={() => setChange('rod')}>{rod.name} → Ø{mm(Math.max(0, 2 * (fit.bore.radius - gap)))}</button>
           <button className={`chip ${change === 'none' ? 'on' : ''}`} onClick={() => setChange('none')} title="Only line them up">nothing</button>
         </div>

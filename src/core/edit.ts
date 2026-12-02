@@ -56,8 +56,14 @@ export function resizePart(p: Project, id: string, key: string, value: number, k
   moveOrigin(p, part, shift);
 }
 
-/** Move a part's own zero point by `shift` (its own axes, mm), keeping its connections where they are in the world. */
+/** Move a part's own zero point by `shift` (its own axes, mm), keeping its connections and holes where they are in
+ *  the world. */
 export function moveOrigin(p: Project, part: Part, shift: Vec3): void {
   part.position = v3.add(part.position, m3.mulVec(rotationFromEulerDeg(part.rotation), shift)).map((x) => Math.round(x * 1e4) / 1e4) as Vec3;
+  holdInPlace(p, part, shift);
+}
+/** The part's zero point moved by `shift` (its own axes): what is written in its own frame stays where it was. */
+export function holdInPlace(p: Project, part: Part, shift: Vec3): void {
   for (const j of p.joints ?? []) if (j.a === part.id) j.point = v3.sub(j.point, shift);
+  for (const h of part.holes ?? []) h.position = v3.sub(h.position, shift);
 }

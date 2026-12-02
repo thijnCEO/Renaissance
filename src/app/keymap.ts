@@ -172,6 +172,7 @@ export const BINDINGS: Binding[] = [
   { group: 'View', keys: ['B'], label: 'Exploded view on / off', match: (e) => plain(e) && !e.shiftKey && k(e) === 'b', run: () => st().setView({ explode: st().view.explode > 0 ? 0 : 0.8 }) },
   { group: 'View', keys: ['C'], label: 'Cut-away section view', match: (e) => plain(e) && !e.shiftKey && k(e) === 'c', run: () => st().setView({ section: !st().view.section }) },
   { group: 'View', keys: ['Z'], label: 'Wireframe', match: (e) => plain(e) && !e.shiftKey && k(e) === 'z', run: () => st().setView({ wireframe: !st().view.wireframe }) },
+  { group: 'View', keys: ['X'], label: 'Cutting shapes (empty space): show / hide', match: (e) => plain(e) && !e.shiftKey && k(e) === 'x', run: () => st().setView({ cutters: !st().view.cutters }) },
   { group: 'View', keys: ['D'], label: 'Dimension lines — one part: its sizes; several or a group: the overall size', match: (e) => plain(e) && !e.shiftKey && k(e) === 'd', run: () => st().setView({ dimensions: !st().view.dimensions }) },
 
   // Analyse

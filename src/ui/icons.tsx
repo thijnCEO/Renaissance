@@ -35,6 +35,7 @@ const paths: Record<string, string> = {
   com: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18M3 12h18',
   contact: 'M3 6h7.5v12H3zM13.5 6H21v12h-7.5zM12 3v18',
   fit: 'M5 3v18M19 3v18M9 5h6v14H9zM5 12h4M15 12h4',
+  cutters: 'M12 2.5v3M12 18.5v3M6.5 5.5h11v13h-11zM6.5 9h2M10.5 9h3M15.5 9h2M6.5 15h2M10.5 15h3M15.5 15h2',
   clash: 'M9 4a6 6 0 1 0 0 12A6 6 0 0 0 9 4Zm6 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z',
   export: 'M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6',
   open: 'M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h9A1.5 1.5 0 0 1 21 9.5V11M3 7.5V18l3-7h16l-3 8H4.5',

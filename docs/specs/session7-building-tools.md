@@ -28,7 +28,7 @@
 2. **Connect many at once (#85):** ✅ done. select blades + cone (cone last) → "Connect all to Cone 1" (fused / glued / bolted) — one joint per part at its contact point (`findContact`).
 3. **Edit many at once (#89):** ✅ done. with several parts of the same shape kind selected, the Shape fields edit all (blank where they differ; typing sets all; +/− steps all).
 4. **Fit with clearance (#86):** ✅ done. "Fit inside" for a rod/pole and a hollow tube: coaxial + a radial gap you type (e.g. 4 mm → tube inner Ø = pole Ø + 8, or report the gap); and drag that stops at contact (no clip-through) unless ⌘ held; show the gap live.
-5. **Cuts (#87):** "Apply cut" (bake the hole into the part's shape: the cut solid becomes part of `cutFrom` history so deleting the tool keeps the hole) + a View toggle to hide cut ghosts.
+5. **Cuts (#87):** ✅ done. "Apply cut" (bake the hole into the part's shape: the cut solid becomes part of `cutFrom` history so deleting the tool keeps the hole) + a View toggle to hide cut ghosts.
 6. **Sections on round parts (#88):** a turned shape: split lines along a cylinder's axis → sections, each with its own length and end radii (a cone = different radii); still one part; "remove section". Exact mass (stack of frustums); air/collision via the lathe mesh.
 7. **Moving bonded parts (#90):** document ⌥-drag (moves it on its own, detaches); show a red dashed line + notice when a kept connection's parts no longer touch (out of contact).
 8. Then back to the air work (owner #82): drilled-2412 regression (`it.fails` in `kernel/aero.test.ts`), then the full-plan handoff's items.

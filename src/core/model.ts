@@ -34,10 +34,24 @@ export interface Part extends NodeBase {
    * (a drilled hole, a groove, a cut-out). It has no mass and doesn't collide. See core/cuts.ts.
    */
   cutFrom?: string[];
+  /** holes made in it for good: the shapes of empty space that were applied (or whose tool was deleted). They
+   *  move with the part. See core/cuts.ts. */
+  holes?: Hole[];
   /** pushes and pulls on its surface (core/warp.ts): the warped shape is the real shape */
   warps?: import('./warp').Warp[];
   /** how its surface is prepared: dry (default), oiled/greased, PTFE-coated — sets friction with what it touches */
   surface?: import('./friction').SurfaceCondition;
+}
+
+/** A shape of empty space in a part, placed in the part's own frame (mm, XYZ Euler degrees). */
+export interface Hole {
+  id: string;
+  name: string;
+  shape: Shape;
+  shell: Shell;
+  warps?: import('./warp').Warp[];
+  position: Vec3;
+  rotation: Vec3;
 }
 
 export interface Group extends NodeBase {

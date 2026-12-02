@@ -57,7 +57,7 @@ const shapeKeys = new WeakMap<Project, string>();
 function shapeKey(p: Project): string {
   let k = shapeKeys.get(p);
   if (k === undefined) {
-    k = JSON.stringify(Object.values(p.nodes).map((n) => [n.id, n.parentId, n.position, n.rotation, ...(n.type === 'part' ? [(n as Part).shape, n.shell, n.cutFrom, n.warps] : [])]));
+    k = JSON.stringify(Object.values(p.nodes).map((n) => [n.id, n.parentId, n.position, n.rotation, ...(n.type === 'part' ? [(n as Part).shape, n.shell, n.cutFrom, n.warps, n.holes] : [])]));
     shapeKeys.set(p, k);
   }
   return k;

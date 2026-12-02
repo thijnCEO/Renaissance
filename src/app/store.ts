@@ -10,6 +10,7 @@ import {
   type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
 } from '../core/model';
 import { DIMS, dimValue, heldEnd, partsIn, resizePart, type Keep } from '../core/edit';
+import { relativePose, removedByCut } from '../core/cuts';
 import { fitOf, moveWithRiders, rodRadius, rotationBetween } from '../core/fit';
 import { rigidRoots } from '../core/structure';
 import { findContact, touchingPairs, TOUCH_MM } from '../viewport/contacts';
@@ -50,6 +51,8 @@ export interface ViewState {
   structure: boolean;
   /** dragging stops where parts touch (⌘ while dragging goes through) */
   contact: boolean;
+  /** draw cutting shapes (empty space) as ghosts; off: only the holes they make */
+  cutters: boolean;
 }
 
 interface State {
@@ -104,6 +107,13 @@ interface State {
   /** empty-space parts that cut nothing yet start cutting the parts they now overlap */
   settleCuts: (ids: string[]) => void;
   deleteNodes: (ids: string[]) => void;
+  /** Make a shape's hole part of the parts it cuts (or of `into`). The shape goes, unless `keep`: then it stays as
+   *  the solid that fits in the hole. Returns the parts that got a hole. */
+  applyCut: (tool: string, opts?: { into?: string[]; keep?: boolean }) => string[];
+  /** an applied hole becomes a cutting shape of its own again */
+  takeOutHole: (part: string, hole: string) => void;
+  /** fill an applied hole */
+  fillHole: (part: string, hole: string) => void;
   duplicate: (ids: string[]) => void;
   copy: () => void;
   paste: () => void;
@@ -164,7 +174,7 @@ export const useStore = create<State>((set, get) => ({
   selection: [],
   past: [],
   future: [],
-  view: { explode: 0, showCOM: true, section: false, sectionOffset: 0, gizmo: 'translate', wireframe: false, dimensions: true, attitude: true, grid: true, snap: 0, theme: initialTheme(), drafting: false, connections: false, structure: false, contact: true },
+  view: { explode: 0, showCOM: true, section: false, sectionOffset: 0, gizmo: 'translate', wireframe: false, dimensions: true, attitude: true, grid: true, snap: 0, theme: initialTheme(), drafting: false, connections: false, structure: false, contact: true, cutters: true },
   rightTab: 'inspector',
   assistantOpen: false,
   interference: null,
@@ -295,9 +305,45 @@ export const useStore = create<State>((set, get) => ({
   },
 
   deleteNodes: (ids) => {
-    get().commit((p) => ids.forEach((id) => removeNode(p, id)));
+    // deleting a cutting shape keeps the hole it made (owner #87), unless the part it cuts goes too
+    const p0 = get().project, gone = new Set(partsIn(p0, ids).map((n) => n.id)), kept = new Set<string>();
+    get().commit((p) => {
+      for (const id of gone) { const n = p.nodes[id] as Part; if (n.cutFrom?.length) for (const t of makeHoles(p, n, n.cutFrom.filter((x) => !gone.has(x)))) kept.add(t); }
+      ids.forEach((id) => removeNode(p, id));
+    });
     set({ selection: [] });
+    if (kept.size) get().setNotice(`The hole${kept.size > 1 ? 's stay' : ' stays'} in ${[...kept].map((id) => p0.nodes[id]?.name).join(', ')}. To fill ${kept.size > 1 ? 'them' : 'it'}: select the part → Holes.`);
   },
+  applyCut: (tool, { into, keep = false } = {}) => {
+    const n0 = get().project.nodes[tool];
+    if (n0?.type !== 'part') return [];
+    let done: string[] = [];
+    get().commit((p) => {
+      const n = p.nodes[tool] as Part;
+      done = makeHoles(p, n, into ?? n.cutFrom ?? []);
+      if (!done.length) return;
+      if (keep) delete n.cutFrom; else removeNode(p, tool);
+    });
+    if (done.length && !keep) set({ selection: done });
+    return done;
+  },
+  takeOutHole: (part, hole) => {
+    const id = newId();
+    get().commit((p) => {
+      const n = p.nodes[part] as Part, h = n.holes?.find((x) => x.id === hole);
+      if (!h) return;
+      const w = worldTransform(p.nodes, part), par = n.parentId ? worldTransform(p.nodes, n.parentId) : { R: m3.identity(), t: [0, 0, 0] as Vec3 }, Pt = m3.transpose(par.R);
+      p.nodes[id] = {
+        id, name: h.name, type: 'part', parentId: n.parentId, visible: true, shape: h.shape, shell: h.shell, ...(h.warps ? { warps: h.warps } : {}), materialId: n.materialId, massOverride: null, cutFrom: [part],
+        position: m3.mulVec(Pt, v3.sub(v3.add(w.t, m3.mulVec(w.R, h.position)), par.t)).map((x) => Math.round(x * 1e4) / 1e4) as Vec3,
+        rotation: eulerFromMatrix(m3.mul(Pt, m3.mul(w.R, rotationFromEulerDeg(h.rotation)))),
+      };
+      (p.children[n.parentId ?? ROOT] ??= []).push(id);
+      dropHole(n, hole);
+    });
+    if (get().project.nodes[id]) set({ selection: [id] });
+  },
+  fillHole: (part, hole) => get().commit((p) => dropHole(p.nodes[part] as Part, hole)),
 
   duplicate: (ids) => {
     // Smart duplicate: if you duplicated, moved/turned the copy, and duplicate again,
@@ -564,7 +610,9 @@ export const useStore = create<State>((set, get) => ({
       if (change === 'hole') {
         const hole = Math.round((rodR + gap) * 1e4) / 1e4;
         const c = f.bore.cut ? (p.nodes[f.bore.cut] as Part) : null;
-        if (c) c.shape = { ...c.shape, radius: hole } as Part['shape'];
+        const applied = h.holes?.find((x) => x.id === f.bore.hole);
+        if (applied) applied.shape = { ...applied.shape, radius: hole } as Part['shape'];
+        else if (c) c.shape = { ...c.shape, radius: hole } as Part['shape'];
         // a tube keeps its wall: its outside grows or shrinks with the hole
         else h.shape = { ...h.shape, radius: Math.round((hole + h.shell.wall) * 1e4) / 1e4 } as Part['shape'];
       }
@@ -694,6 +742,23 @@ export function cloneSubtrees(p: Project, snap: Snapshot, roots: { root: string;
     if (n.type === 'part' && n.cutFrom?.some((t) => map.has(t))) n.cutFrom = n.cutFrom.map((t) => map.get(t) ?? t);
   }
   return out;
+}
+
+/** Write a tool's shape into each target as a hole of its own; returns the targets it really touches. */
+function makeHoles(p: Project, tool: Part, targets: string[]): string[] {
+  const out: string[] = [];
+  for (const t of targets) {
+    const n = p.nodes[t];
+    if (n?.type !== 'part' || n.cutFrom || t === tool.id || removedByCut(p, tool.id, t, [t]) <= 1e-15) continue;
+    const { R, t: at } = relativePose(p, t, tool.id);
+    (n.holes ??= []).push({ id: newId(), name: tool.name, shape: structuredClone(tool.shape), shell: structuredClone(tool.shell), ...(tool.warps?.length ? { warps: structuredClone(tool.warps) } : {}), position: at.map((x) => Math.round(x * 1e5) / 1e5) as Vec3, rotation: eulerFromMatrix(R) });
+    out.push(t);
+  }
+  return out;
+}
+function dropHole(n: Part, hole: string) {
+  n.holes = n.holes?.filter((x) => x.id !== hole);
+  if (!n.holes?.length) delete n.holes;
 }
 
 function pruneSelection() {

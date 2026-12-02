@@ -1,7 +1,7 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: session 7, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (176 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
+> Last updated: session 7, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (181 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
 
 ## 0. Work in progress right now — READ FIRST
 
@@ -19,7 +19,8 @@
 
 - **Done: panels (#94), connect many (#85), size many (#89).** `app/layout.ts` (panel widths, folded sections, localStorage), `Section` folds by `id`/title; `core/edit.ts` (`DIMS` per shape, `resizePart` with what stays put, `heldEnd` from the connections, `moveOrigin` keeps joints in place) + store `connectAll` (only where parts touch), `disconnectAll`, `resizeMany`, `updateMany`, `selectRange`; UI `ui/Many.tsx`. `NumberField` has `mixed` and `onStep`. Browser check `docs/bench/ui.mjs`; `verification/41`.
 - **Done: fit and contact (#86).** `core/fit.ts` (`boresOf`: inside of a hollow cylinder, cylinders cut through a part; `fitOf`, `moveWithRiders`), store `fitInside`, UI `FitInside` in `ui/Many.tsx`. `viewport/contactStop.ts`: per drag, shapes tested a 0.05 mm skin smaller, steps of 0.8 × the thinnest material then bisection, one axis at a time (slides); 30-blade rotor 30 ms to start, ≈ 3 ms per step. Limits: moves only (no stop while turning), fit only for round rods in round, straight holes. Browser `verification/42`.
-- **Next:** spec plan step 5 (cuts that stay, hide ghosts).
+- **Done: holes that stay (#87).** `Part.holes: Hole[]` (shape + pose in the part's own frame); `cutResult` treats them like live cuts (`holeAsPart`), so mass, drawing, collision pieces and air are identical before/after applying (tests `core/holes.test.ts`). Store `applyCut` (also `keep`: a solid presses its own shape), `takeOutHole`, `fillHole`; `deleteNodes` on a cutter applies it. `view.cutters` (X) hides ghosts. `isDrilled` instead of `cutsInto(…).length` where "has any hole" is meant. `verification/43`.
+- **Next:** spec plan step 6 (sections on round parts).
 
 **Session 6.** Owner #74–79: controls first (copy in place, circle copies around a part, cut auto-tick), then warping — both this session; air later.
 - **Done (controls, owner #75/#76/#80):** ⌘D copies land in place (`store.duplicate`; the old +20/0/+20 nudge leaked into the repeated step). Repeat → Around a circle → **Around: any part** (`pattern` mode `about`): turns copies about the line through that part's centre along its own X/Y/Z (Rodrigues `axisAngle`, world space, then back into the copy's parent frame). **Cut auto-tick:** `store.settleCuts(ids)` — an empty-space part with an empty tick list starts cutting whatever it overlaps when moved (Inspector fields via `updateNode`, gizmo drags via `onEnd`); once it cuts something the ticks are the owner's. **D with several parts or a group:** overall dimensions (`selectionBox` in `Viewport.tsx`: every vertex of each part's real geometry, world axes). Tests in `app/store.test.ts` (in place; 12 around a cone tilted 90°: one plane, equal radius, 0/30/…/330°, same pose relative to it; cut auto-tick and keeping ticks). Browser: `docs/screenshots/verification/37-circle-around-cone.png` (12 blades round a cone via the Repeat panel; overall 207 × 6 × 207 mm = 2 × (70 + 30 cos 20° + 15 sin 20°)).

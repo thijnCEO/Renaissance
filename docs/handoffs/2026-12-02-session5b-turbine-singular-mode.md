@@ -15,6 +15,7 @@ rotor the coupled air has a near-singular mode, so the new pipeline is switched 
 - Near-singular μ mode on the turbine skin (flat blades run away to −4934 rpm with the pipeline on); guard + root cause.
 - Then switch on `simplify` + budget 1200 in `src/sim/airFaces.ts` `PANEL_OPTIONS`, re-measure turbine vs BEM.
 - Bearing rattle loses speed ~80× too fast (after the air).
+- Plan step 1c ducts/nozzles incl. the owner's jet-engine case (rotor inside a casing + nozzle, one structure): needs one flow solve across bodies + a wake that slows/speeds by itself.
 - Plan step 1b structures in Play (bend/snap; bolts, glue × area, braces) — owner asked twice.
 - Deploy: owner connects Hostinger Git deploy to branch `deploy`; redeploy with `scripts/deploy.sh` after changes.
 - Scratch harnesses (blade grid vs split, rotor torque vs rpm, flick) were in the old session's scratchpad: rebuild

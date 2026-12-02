@@ -17,6 +17,9 @@ Fix nothing big here — log findings so builder sessions (5b etc.) can fix them
 - Contacts: stacks, ramps at μ thresholds, pins in bores of 5 sizes, fast impacts (tunnelling), heavy on thin walls.
 - Air: drop tests (#59), wings past stall, holes, Mars/altitude, tilted sheets (should flutter — known: don't yet).
 - Structure: 10 kg ball on Ø6 mm rod (readout fails, Play doesn't bend — step 1b), bolts/glue once built.
+- Ducts/nozzles (owner #71–#72): open rotor vs the same rotor in a duct vs a jet-engine-like build (rotor inside a
+  casing that narrows to a nozzle): thrust and power vs actuator-disc theory and published ducted-fan data. Expected
+  today: no gain (bodies don't share one flow; prescribed wake) — measure and record, plan step 1c.
 - App: big models (1000+ parts), long Play runs, save/reopen in the browser shelf, the live Hostinger site.
 
 ## Open

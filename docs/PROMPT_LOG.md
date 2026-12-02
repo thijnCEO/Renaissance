@@ -571,3 +571,14 @@ Attached brief (verbatim):
 > and for bending and snapping take into considereation the screws, maybe any support beams, whatever. effectiveness of glue, etc.
 
 **Interpretation:** the structures step must get strength from what holds things together: bolts/screws (size, count, or real screw parts through holes), braces/support beams (load shared by stiffness through the structure), glue (adhesive strength × real bonded area), fused material. **Outcome:** written into spec step 1b (frame solve per rigid group, joint capacities, acceptance tests).
+
+### 71
+> connected it on hostinger, check if it works
+>
+> now a handoff prompt (if its live) for further stress tests etc.
+>
+> now i also want to see your test projects in temp site ofcourse.
+>
+> also with this sytem, would you be able to have more thrust by having an encased turbine with nozzle?
+
+**Interpretation:** (1) check the live site — owner chose to skip the check (the address isn't visible from GitHub); (2) a handoff prompt for a session that stress-tests the sim; (3) put the test models in the site's Examples; (4) can a ducted (shrouded) turbine with a nozzle get more out of the wind here? **Outcome:** Examples gain "Test:" scenes — NACA 2412 wing at 4° (32.4 N lift, as measured), NACA 0012 at 16° past stall, flat sheet with three Ø80 holes, 10 kg ball on a Ø6 mm rod (readout: 4944 MPa, safety factor 0.056, "fails — bends permanently"; Play doesn't bend yet — step 1b). Duct answer: not yet — separate bodies don't share one flow solve, and the wake is prescribed (no slowing/widening), which is exactly what a duct changes; needed: one coupled solve for all bodies + a wake that responds to its own induced speed (or a momentum/actuator-disc balance). Recorded as a plan item.

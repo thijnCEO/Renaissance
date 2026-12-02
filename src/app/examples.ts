@@ -166,6 +166,43 @@ export function turbineExample(o: TurbineOptions = {}): Project {
   return p;
 }
 
+/**
+ * The wing the air tests measure (src/kernel/aero.test.ts): 300 mm chord × 900 mm span, in a 20 m/s wind at
+ * `aoa`. Read World → Lift & drag. Outline NACA code, or null for a flat 6 mm sheet; `holes` drills Ø80 mm holes.
+ */
+export function wingTestExample(code: string | null, aoa: number, holes = 0): Project {
+  const p = emptyProject();
+  p.name = `Test wing ${code ? `NACA ${code}` : 'flat 6 mm sheet'} at ${aoa}°${holes ? `, ${holes} holes` : ''}`;
+  const shape = code
+    ? { kind: 'profile' as const, length: 900, outline: { from: 'naca' as const, code, chord: 300 } }
+    : { kind: 'box' as const, width: 300, height: 6, depth: 900, fillet: 0 };
+  part(p, { id: 'w', name: code ? `Wing NACA ${code}` : 'Flat sheet', shape, materialId: 'xps' });
+  for (let i = 0; i < holes; i++) part(p, { id: `h${i}`, name: `Hole Ø80 ${i + 1}`, shape: { kind: 'cylinder', radius: 40, length: 80 }, position: [code ? 120 : 0, 0, -300 + (600 * i) / Math.max(1, holes - 1)], cutFrom: ['w'] });
+  p.environment.airspeed = 20; p.environment.angleOfAttack = aoa;
+  return p;
+}
+
+/**
+ * Owner's thought experiment: a 10 kg steel ball on a 1 m aluminium rod of 3 mm radius, held out sideways
+ * from a fixed post. In real life the rod bends down and snaps (bending stress ≈ 4.6 GPa vs 276 MPa yield).
+ * The structure readout (Mass / World) already says so; Play does not bend or break parts yet (plan step 1b).
+ */
+export function ballOnRodExample(): Project {
+  const p = emptyProject();
+  p.name = 'Test: 10 kg ball on a Ø6 mm × 1 m aluminium rod';
+  const Y = 1200, r = 67;   // a 67 mm steel ball weighs ≈ 10 kg
+  part(p, { id: 'post', name: 'Post', shape: { kind: 'box', width: 60, height: Y + 60, depth: 60, fillet: 0 }, position: [0, (Y + 60) / 2, 0], anchored: true, materialId: 'ss-304' });
+  part(p, { id: 'rod', name: 'Rod Ø6 mm × 1 m', shape: { kind: 'cylinder', radius: 3, length: 1000 }, position: [530, Y, 0], rotation: [0, 0, 90] });
+  part(p, { id: 'ball', name: 'Steel ball ≈ 10 kg', shape: { kind: 'sphere', radius: r }, position: [1030 + r - 10, Y, 0], materialId: 'ss-304' });
+  (p.joints ??= []).push(
+    { id: 'j0', a: 'post', b: 'rod', kind: 'fused', point: [30, Y - (Y + 60) / 2, 0] },
+    { id: 'j1', a: 'rod', b: 'ball', kind: 'fused', point: [0, -500, 0] },
+  );
+  part(p, { id: 'floor', name: 'Floor', shape: { kind: 'box', width: 2600, height: 20, depth: 800, fillet: 0 }, position: [700, -10, 0], anchored: true, materialId: 'birch-ply' });
+  p.environment.airspeed = 0;
+  return p;
+}
+
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'pin-hinge', label: 'Pin hinge, built from parts', build: () => pinHingeExample() },
   { id: 'pin-hinge-no-stoppers', label: 'Pin hinge, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false }) },
@@ -173,5 +210,9 @@ export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'drop-tilted', label: 'Sheet tilted 30° and ball let go from 5 m', build: () => dropExample({ tiltDeg: 30 }) },
   { id: 'turbine', label: 'Turbine from parts, 8 m/s wind', build: () => turbineExample() },
   { id: 'turbine-flat', label: 'Turbine with flat blades (0°), 8 m/s wind', build: () => turbineExample({ pitchDeg: 0 }) },
+  { id: 'test-wing-2412', label: 'Test: NACA 2412 wing at 4°, 20 m/s (World → Lift & drag)', build: () => wingTestExample('2412', 4) },
+  { id: 'test-wing-0012-stall', label: 'Test: NACA 0012 wing at 16° — past stall', build: () => wingTestExample('0012', 16) },
+  { id: 'test-flat-holes', label: 'Test: flat sheet at 4° with three Ø80 mm holes', build: () => wingTestExample(null, 4, 3) },
+  { id: 'test-ball-rod', label: 'Test: 10 kg ball on a Ø6 mm aluminium rod', build: () => ballOnRodExample() },
   { id: 'pin-knuckles-no-leaf', label: 'Loose pin in knuckles, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false, topLeaf: false }) },
 ];

@@ -261,3 +261,8 @@
 > yeah and all my prompts and points and theories etc
 
 **Outcome:** every prompt is in this file verbatim (#1–#38); the owner's ideas, thought experiments and theories are collected in HANDOFF §0.5 "Owner's ideas & theories" so none get lost.
+
+### 39
+> also give it instructions of what the /handoff skill is please so it can use it and is the part about the ai assistant?
+
+**Interpretation:** add to the handoff prompt (a) what the `/handoff` skill is and when/how to use it, with the logging routine before any session ends; (b) a full section on the AI assistant (architecture, providers, key handling, status, failures, gaps). **Outcome:** both added to `docs/HANDOFF_PROMPT.md` (+ pointer in HANDOFF §0.4); top AI gap identified: the assistant can't create connections yet.

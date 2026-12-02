@@ -25,6 +25,9 @@
 
 **Done this session (details in CHANGELOG):** foundation; kernel + Why?/Learn; design system; providers; gizmo/attitude/dimensions; shapes; keymap; connections & structure check; copy/paste/patterns; smart guides; lift & drag; Play mode core (Rapier, `src/sim/`: rigid clusters from rigid joints, exact mass/inertia, primitive + hull colliders, hollow parts as wall segments, ground, materials → friction/bounce, Play bar, Space / ⇧Space).
 
+## 0.4 AI assistant & handoff routine
+See `docs/HANDOFF_PROMPT.md` sections "The AI assistant" (status: never live-tested; can't create connections yet — top gap) and "Handoffs and the /handoff skill" (logging routine before any session ends; use the `handoff` skill when context is full or the owner says "hand off").
+
 ## 0.5 Owner's ideas & theories (collected from all prompts — each must keep working in the system)
 
 - **Battery in a hollow tube**: how far from centre, how it shifts the CoM, then bolted to another structure; later: heat from the battery reaching the tube "from two ways", hover to see temperature, will it burn.

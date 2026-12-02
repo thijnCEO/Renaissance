@@ -301,3 +301,22 @@
 **Interpretation:** this session is the **planner**: confirm the baseline, understand the state, turn HANDOFF §0 steps 1–7 into a concrete, risk-checked plan with paths to every piece of context, then hand the build work to a fresh session (via the `/handoff` skill if available — it is **not** in this session's skill list, so: do the logging routine and give a paste-ready prompt). Answer "do you understand / anything else you need" honestly with the open decisions.
 
 **Outcome:** baseline verified (66/66, build OK, dev server boots). Ran a physics spike of the owner's hinge built from plain parts only (knuckle tubes fused to leaves, loose pin, stopper heads) — it swings, rests on the stop, stays on the pin, and slides out without stoppers when the axis slopes 45°, all with no hinge code. Found the real risk: contact accuracy below ~1–2 mm (pin in a 0.5 mm-clearance bore sinks ≈2.3 mm; Rapier's default tolerances are metre-scale). Wrote `docs/plan.md` (step 1a contact accuracy first, then steps 1–7 with files/lines, acceptance tests, knock-on effects), saved spike code in `docs/spikes/`, updated HANDOFF §0, HANDOFF_PROMPT, CHANGELOG. Noted: `main` had 3 commits (handoff prompt, #39–#40) not on the session branch — fast-forwarded; `/handoff` skill unavailable; native app + live AI can't be tested from this Linux cloud container.
+
+### 42 — Answers to the planner's questions; start building
+> Merge it but make sure to have notes so agents I switch between during handoff know who did what
+>
+> Yes
+>
+> Whatever makes sense make sure Keunings te updated
+>
+> Only in play pause
+>
+> Sure
+>
+> That's fine I'll put it in later
+>
+> Let's go baby lock in
+
+**Interpretation (one line per question, in order):** (1) merge the session branch into `main`, and keep a ledger of which session/agent did what (`docs/SESSIONS.md`, plus the `Claude-Session:` commit trailer); (2) yes — legacy hinge/slider joints are ignored by Play with a warning; (3) "whatever makes sense, make sure keybinds are updated" (read "Keunings te" as an autocorrect of "keybinds are") — pick the sensible ⌥ behaviour and update `src/app/keymap.ts` + the `?` cheatsheet; (4) the physics hand works only in Play / pause, edit mode stays free placement; (5) ≈1 mm contact accuracy is acceptable; (6) the owner will add the AI key later; (7) start building now.
+
+**Outcome:** decisions recorded in HANDOFF §0 and `docs/plan.md`; `docs/SESSIONS.md` created; branch merged into `main`; building starts at step 1a.

@@ -2,6 +2,7 @@
 
 > Written by the planning session (session 2, 2026-12-02). It expands HANDOFF §0 "Exactly where it stopped" steps 1–7 into concrete work: files, approach, acceptance tests, browser checks, risks and knock-on effects.
 > **Rules for every step:** follow `docs/simulation-principle.md` (build a world, not features; physics decides, never a label). `npm test` green before each commit. Check it in the browser (`npm run dev`, Playwright screenshot) before calling it done. Then log the owner's prompts verbatim in `docs/PROMPT_LOG.md`, update HANDOFF §0 + `CHANGELOG.md`, commit, push.
+> **Owner decisions (prompt #42):** legacy hinge joints ignored with a warning ✔ · key choices up to us but keymap + cheatsheet must be updated ✔ · physics hand only in Play/pause (edit = free placement) ✔ · ≈1 mm contact accuracy acceptable ✔ · merge to `main`, ledger in `docs/SESSIONS.md` ✔ · AI key later.
 > **Baseline when this was written:** 66/66 tests, build OK, typecheck clean (on commit `ebf84e8` + planning docs).
 
 ---

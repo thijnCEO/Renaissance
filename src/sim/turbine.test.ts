@@ -4,6 +4,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { buildSimScene } from './simScene';
 import { Simulation, initPhysics } from './runtime';
 import { turbineExample } from '../app/examples';
+import { panelPressures, type PanelMesh, type PanelSolution } from '../core/panel';
+import { physical } from '../core/flow';
 
 beforeAll(async () => { await initPhysics(); });
 const proc = (globalThis as { process?: { env: Record<string, string | undefined> } }).process;
@@ -77,5 +79,58 @@ describe('turbine from parts (#45): it spins only because air pushes on pitched 
     r.sim.advance(5);
     expect(r.sim.bodyState(r.rotor).omega[0]).toBeLessThan(w * 0.9);    // measured 355 → 300 rpm in 5 s (air drag + bearing friction)
     r.sim.dispose();
+  });
+});
+
+// Session 5b: the rotor's coupled air was unphysical (doublets 10⁶–10⁸ × size; flat blades ran away to
+// −4934 rpm). Three causes, each measured and fixed; these pin them down on the real rotor.
+describe('turbine rotor: the coupled air is physical (session 5b)', () => {
+  const rotor = (pitchDeg: number) => {
+    const scene = buildSimScene(turbineExample({ pitchDeg, wind: 8 }));
+    const b = scene.bodies.find((x) => x.id === scene.bodyOfPart.get('hub'))!;
+    // the flow's insides (private): its panels, wind/spin bins and solves
+    const f = b.makeFlow!() as unknown as { mesh: PanelMesh; bin: (d: number[], s: number[]) => unknown; solution: (b: unknown) => PanelSolution | null };
+    return { f, m: f.mesh, names: b.parts };
+  };
+  /** torque about the shaft (N·m) from the attached-flow pressure on all panels, wind 8 m/s, at rpm */
+  const torque = (r: ReturnType<typeof rotor>, rpm: number) => {
+    const w = (rpm * 2 * Math.PI) / 60;
+    const sol = r.f.solution(r.f.bin([1, 0, 0], [w / 8, 0, 0]))!;
+    expect(sol).not.toBeNull();
+    expect(physical(sol, r.m)).toBe(true);
+    const p = panelPressures(r.m, sol, 1.225, [8, 0, 0], [w, 0, 0]);
+    let M = 0;
+    for (let i = 0; i < r.m.count; i++) M += -p[i] * r.m.a[i] * (r.m.c[3 * i + 1] * r.m.n[3 * i + 2] - r.m.c[3 * i + 2] * r.m.n[3 * i + 1]);
+    return M;
+  };
+
+  it('every panel belongs to the part it lies on, and a flat blade stays flat', { timeout: 60000 }, () => {
+    const r = rotor(0);
+    // blades are 40 × 200 × 2 mm boxes: each of their panels faces along one of the blade's own axes
+    // (simplifying used to bridge the 2 mm sheet: half the panels tilted up to 42°, 230 counted as shaft)
+    const counts = new Map<number, number>();
+    for (let i = 0; i < r.m.count; i++) counts.set(r.m.part[i], (counts.get(r.m.part[i]) ?? 0) + 1);
+    const blades = r.names.map((id, k) => [id, k] as const).filter(([id]) => id.startsWith('blade')).map(([, k]) => k);
+    const shaft = r.names.indexOf('shaft');
+    for (const k of blades) expect(counts.get(k)).toBeGreaterThan(150);
+    expect(counts.get(shaft) ?? 0).toBeLessThan(150);
+    for (let i = 0; i < r.m.count; i++) if (blades.includes(r.m.part[i]) && Math.abs(r.m.c[3 * i + 1]) > 0.03) {
+      // pitch 0: blade faces are along the shaft (x), along the blade, or across it — never in between
+      const nx = Math.abs(r.m.n[3 * i]);
+      expect(nx > 0.9998 || nx < 0.02).toBe(true);
+    }
+  });
+
+  it('flat blades in the wind at rest feel no torque; the doublets stay near 1 × size (were 10⁷)', { timeout: 60000 }, () => {
+    expect(Math.abs(torque(rotor(0), 0))).toBeLessThan(0.005);       // measured 0.001 N·m (was 22 000)
+  });
+
+  it('30° blades: torque from the attached air falls with speed and crosses zero near blade-element theory', { timeout: 60000 }, () => {
+    const r = rotor(30);
+    const t500 = torque(r, 500), t900 = torque(r, 900), t1100 = torque(r, 1100);
+    // measured 0.083 / −0.010 / … N·m (three blades); blade-element theory: zero ≈ 920 rpm
+    expect(t500).toBeGreaterThan(0.05); expect(t500).toBeLessThan(0.12);
+    expect(Math.abs(t900)).toBeLessThan(0.03);
+    expect(t1100).toBeLessThan(0);
   });
 });

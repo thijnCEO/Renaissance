@@ -34,6 +34,11 @@ const SPIN_MIN = 0.02, SPIN_STEP = 1.1;
  *  of the coupled flow; they still feel the per-face push. Thin panels along a sheet's 2 mm edge reach
  *  ~175° and are fine (exact normals); dropping them left holes in the surface (session 5). */
 const NEEDLE_COS = Math.cos((179 * Math.PI) / 180);
+/** Largest believable doublet strength: |μ| per unit travel speed ≤ MU_BOUND × size, per unit spin
+ *  ≤ MU_BOUND × size². Physical flows stay near 1 (a sphere: ½ × radius; the turbine rotor: ≤ 1.0);
+ *  the near-singular mode of session 5 reached 10⁷. A solve above this is rejected: that wind/spin bin
+ *  keeps the per-face push only, so a bad solve can never pump energy into a body. */
+export const MU_BOUND = 50;
 
 export interface FlowReport extends AirLoad {
   /** how attached the air is on each part (1 = fully, 0 = broken away) */
@@ -43,7 +48,9 @@ export interface FlowReport extends AirLoad {
 export class BodyFlow {
   private mesh: PanelMesh | null = null;
   private verts: Float64Array | null = null;
-  private cache = new Map<string, PanelSolution>();
+  private cache = new Map<string, PanelSolution | null>();
+  /** solves rejected as unphysical (MU_BOUND) */
+  rejected = 0;
   private layouts = new Map<string, { dir: Vec3; spin: Spin; layout: ReturnType<typeof trailingEdges> }>();
   /** why the coupled flow is off for this body (null = on) */
   coupledOff: string | null = null;
@@ -107,12 +114,13 @@ export class BodyFlow {
     }
     return { key, ...l };
   }
-  private solution(b: ReturnType<BodyFlow['bin']>): PanelSolution {
+  private solution(b: ReturnType<BodyFlow['bin']>): PanelSolution | null {
     let s = this.cache.get(b.key);
-    if (!s) {
+    if (s === undefined) {
       const t0 = performance.now();
       s = solvePanels(this.mesh!, this.verts!, b.dir, undefined, b.layout, b.spin);
       this.solveMs += performance.now() - t0; this.solves++;
+      if (!physical(s, this.mesh!)) { s = null; this.rejected++; }
       if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value!);
       this.cache.set(b.key, s);
     }
@@ -179,6 +187,10 @@ export class BodyFlow {
     const out: FlowReport = { ...base, attached };
     if (!bin || !m || !panelAtt) return out;
     const sol = this.solution(bin);
+    if (!sol) {
+      // unphysical solve: per-face push at full strength (as if broken away)
+      return { ...airLoad(this.faces, air, wind, vel, omega, origin, { perPart: opts.perPart }), attached: new Float64Array(nParts) };
+    }
     // attached flow: potential-flow pressure on every panel (Q∞ at r = Q + r × ω)
     const p = panelPressures(m, sol, air.rho, Q, omega);
     let Fx = 0, Fy = 0, Fz = 0, Mx = 0, My = 0, Mz = 0;
@@ -196,6 +208,16 @@ export class BodyFlow {
     out.M = [out.M[0] + Mx, out.M[1] + My, out.M[2] + Mz];
     return out;
   }
+}
+
+/** Doublet strengths within MU_BOUND (see there), and finite. */
+export function physical(s: PanelSolution, m: PanelMesh): boolean {
+  const N = m.count;
+  for (let k = 0; k < 6; k++) {
+    const lim = MU_BOUND * (k < 3 ? m.size : m.size * m.size);
+    for (let i = 0; i < N; i++) { const x = s.mu[k * N + i]; if (!(Math.abs(x) <= lim)) return false; }
+  }
+  return true;
 }
 
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };

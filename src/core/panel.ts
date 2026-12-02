@@ -188,6 +188,10 @@ export const TRAILING_WITHIN_DEG = 75;
 export const THIN_BASE_FRACTION = 0.15;
 /** …and only if that back face is a strip at least this many times longer than it is wide. */
 export const THIN_BASE_ELONGATION = 3;
+/** …and narrower than the faces leading to it are deep (a 2 mm tail behind a 40 mm chord), times this.
+ *  Without it a blade facing the wind flat (its 40 mm back face, 2 mm sides) passed as a "thin tail"
+ *  on a 518 mm rotor, and its back face was left enclosed by wakes (session 5b). */
+export const THIN_BASE_DEPTH = 1;
 
 /**
  * Sharp edges the air leaves from, coming from direction `dir` (unit, the way the air moves).
@@ -197,7 +201,7 @@ export const THIN_BASE_ELONGATION = 3;
  * of the air (and the lift) would leak through the gap. A wide back face (a sheet falling face-on) keeps
  * one wake per edge: the air breaks away all around it.
  */
-export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin: Spin = NO_SPIN): { wakes: WakeEdge[]; ties: [number, number, number][] } {
+export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin: Spin = NO_SPIN): { wakes: WakeEdge[]; ties: [number, number, number][]; dead: DeadAir[] } {
   const ties: [number, number, number][] = [];
   const raw = rawTrailingEdges(m, dir, verts, spin);
   const n = m.n, dotN = (a: number, b: number) => n[3 * a] * n[3 * b] + n[3 * a + 1] * n[3 * b + 1] + n[3 * a + 2] * n[3 * b + 2];
@@ -219,6 +223,13 @@ export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin
     for (const i of set) patchOf.set(i, set);
     return set;
   };
+  // how deep the smooth face leading to an edge is, across the edge (in its own plane): a blade's chord
+  const depth = (side: number, ux: number, uy: number, uz: number) => {
+    const dx = n[3 * side + 1] * uz - n[3 * side + 2] * uy, dy = n[3 * side + 2] * ux - n[3 * side] * uz, dz = n[3 * side] * uy - n[3 * side + 1] * ux;
+    let lo = Infinity, hi = -Infinity;
+    for (const t of patch(side)) for (let k = 0; k < 9; k += 3) { const x = m.v[9 * t + k] * dx + m.v[9 * t + k + 1] * dy + m.v[9 * t + k + 2] * dz; lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    return hi - lo;
+  };
   const used = new Set<number>(), out: WakeEdge[] = [];
   raw.forEach((w, idx) => {
     if (used.has(idx)) return;
@@ -239,7 +250,7 @@ export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin
     const ex = w.v1[0] - w.v0[0], ey = w.v1[1] - w.v0[1], ez = w.v1[2] - w.v0[2], el = Math.hypot(ex, ey, ez) || 1;
     let lo = Infinity, hi = -Infinity;
     for (const t of P) for (let k = 0; k < 9; k += 3) { const x = (m.v[9 * t + k] * ex + m.v[9 * t + k + 1] * ey + m.v[9 * t + k + 2] * ez) / el; lo = Math.min(lo, x); hi = Math.max(hi, x); }
-    if (best >= 0 && bestD < THIN_BASE_FRACTION * m.size && hi - lo > THIN_BASE_ELONGATION * bestD) {
+    if (best >= 0 && bestD < THIN_BASE_FRACTION * m.size && hi - lo > THIN_BASE_ELONGATION * bestD && bestD < THIN_BASE_DEPTH * depth(side, ex / el, ey / el, ez / el)) {
       const o = raw[best];
       const other = P.has(o.up) ? o.down : o.up;
       used.add(idx); used.add(best);
@@ -255,7 +266,47 @@ export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin
     used.add(idx);
     out.push(w);
   });
-  return { wakes: out, ties };
+  return { wakes: out, ties, dead: deadAirBases(m, out, facing, patch) };
+}
+
+/** A blunt back face in dead air: its panels take the mean strength (and pressure) of the rim panels. */
+export interface DeadAir { base: number[]; rim: number[] }
+/** A back face is dead air when air leaves (sheds) along at least this fraction of its rim. */
+export const DEAD_AIR_RIM = 0.75;
+
+/**
+ * Blunt back faces (the flat end of a rod, a block's rear face) with air leaving all round their rim.
+ * The wakes from the rim form a tube that closes the back face into a bag: raising every panel inside by
+ * the same strength changes nothing outside it, so the solve has no way to pick a value (measured on the
+ * turbine rotor: μ ≈ 10⁷ × size on the shaft's end, and the error leaked into the blades — flat blades
+ * ran away to −4934 rpm). Physically the air there has torn away and sits still behind the face (dead air,
+ * Hoerner ch. 3 "base drag"): it carries the pressure the air had where it left the rim, and no flow of its
+ * own. So the face's strength is tied to the mean of the rim panels it touches, and its pressure likewise.
+ */
+function deadAirBases(m: PanelMesh, wakes: WakeEdge[], facing: (a: number) => number, patch: (start: number) => Set<number>): DeadAir[] {
+  const key = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+  const shed = new Set<string>();
+  for (const w of wakes) if (!w.thin) shed.add(key(w.up, w.down));
+  const done = new Set<Set<number>>(), out: DeadAir[] = [];
+  for (const w of wakes) {
+    if (w.thin) continue;
+    const P = patch(facing(w.up) > facing(w.down) ? w.up : w.down);
+    if (done.has(P)) continue;
+    done.add(P);
+    // rim of the patch: edges to panels outside it, by length; which of them shed
+    let all = 0, shedLen = 0;
+    const rim = new Set<number>();
+    for (const i of P) for (let k = 0; k < 3; k++) {
+      const j = m.nbr[3 * i + k];
+      if (j < 0 || P.has(j)) continue;
+      const o = 9 * i, a = 3 * k, b = 3 * ((k + 1) % 3);
+      const len = Math.hypot(m.v[o + b] - m.v[o + a], m.v[o + b + 1] - m.v[o + a + 1], m.v[o + b + 2] - m.v[o + a + 2]);
+      all += len;
+      if (shed.has(key(i, j))) { shedLen += len; rim.add(j); }
+    }
+    if (all > 0 && shedLen >= DEAD_AIR_RIM * all && rim.size) out.push({ base: [...P], rim: [...rim] });
+  }
+  return out;
 }
 
 function rawTrailingEdges(m: PanelMesh, dir0: Vec3, verts: Float64Array, spin: Spin): WakeEdge[] {
@@ -333,15 +384,22 @@ export interface PanelSolution {
   mu: Float64Array;
   /** dead-air back faces of thin blunt tails: [back face, panel above, panel below] */
   ties?: [number, number, number][];
+  /** blunt back faces in dead air */
+  dead?: DeadAir[];
   wakes: WakeEdge[];
   dir: Vec3;
 }
 
-/**
- * Solve the six basis flows for one wake layout (air arriving along `dir`, body frame).
- * Cost: N² influence terms + N³/3 for the factorisation — done once per layout, not per step.
- */
-export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLength?: number, layout?: ReturnType<typeof trailingEdges>, spin: Spin = NO_SPIN): PanelSolution {
+/** A wake triangle farther than this many times its own size from a panel counts as a point there. */
+export const FAR_FIELD = 4;
+
+/** The body's own panels acting on each other (doublets: A; sources: the right-hand sides of the six basis
+ *  flows). The same for every wind direction and spin — only the wakes differ — so it is worked out once per
+ *  body (half the cost of a solve on the turbine rotor). */
+const bodyCache = new WeakMap<PanelMesh, { A: Float64Array; rhs: Float64Array[] }>();
+function bodyInfluence(m: PanelMesh): { A: Float64Array; rhs: Float64Array[] } {
+  let c = bodyCache.get(m);
+  if (c) return c;
   const N = m.count;
   const A = new Float64Array(N * N);
   const rhs = Array.from({ length: 6 }, () => new Float64Array(N));
@@ -361,11 +419,24 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
       for (let k = 0; k < 6; k++) rhs[k][i] -= B * sig[k][j];
     }
   }
+  c = { A, rhs };
+  bodyCache.set(m, c);
+  return c;
+}
+
+/**
+ * Solve the six basis flows for one wake layout (air arriving along `dir`, body frame).
+ * Cost: N² influence terms + N³/3 for the factorisation — done once per layout, not per step.
+ */
+export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLength?: number, layout?: ReturnType<typeof trailingEdges>, spin: Spin = NO_SPIN): PanelSolution {
+  const N = m.count;
+  const body = bodyInfluence(m);
+  const A = body.A.slice();
+  const rhs = body.rhs.map((r) => r.slice());
   // wakes: a doublet sheet from each trailing edge, straight downstream, strength μ_up − μ_down
-  const { wakes, ties } = layout ?? trailingEdges(m, dir, verts, spin);
+  const { wakes, ties, dead = [] } = layout ?? trailingEdges(m, dir, verts, spin);
   const L = wakeLength ?? 30 * m.size;
   const traces = new Map<string, Vec3[]>();
-  const quad = new Float64Array(9);
   for (const w of wakes) {
     // the sheet follows the air from each end of the edge (a spiral behind a spinning part); order the edge
     // like the upstream-side panel winds it, so the sheet's normal continues that panel's
@@ -377,9 +448,25 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
     const t0 = [...l0.slice(0, k), far(l0[k - 1])], t1 = [...l1.slice(0, k), far(l1[k - 1])];
     const tris: Vec3[][] = [];
     for (let j = 0; j + 1 < t0.length; j++) tris.push([t1[j], t0[j], t0[j + 1]], [t1[j], t0[j + 1], t1[j + 1]]);
+    // per wake triangle: corners, centre, area × normal, and its size² (for the far-field shortcut)
+    const nt = tris.length, wt = new Float64Array(9 * nt), wc = new Float64Array(7 * nt);
+    tris.forEach((t, q) => {
+      wt.set(t[0], 9 * q); wt.set(t[1], 9 * q + 3); wt.set(t[2], 9 * q + 6);
+      const ux = t[1][0] - t[0][0], uy = t[1][1] - t[0][1], uz = t[1][2] - t[0][2], vx = t[2][0] - t[0][0], vy = t[2][1] - t[0][1], vz = t[2][2] - t[0][2];
+      const o = 7 * q;
+      wc[o] = (t[0][0] + t[1][0] + t[2][0]) / 3; wc[o + 1] = (t[0][1] + t[1][1] + t[2][1]) / 3; wc[o + 2] = (t[0][2] + t[1][2] + t[2][2]) / 3;
+      wc[o + 3] = (uy * vz - uz * vy) / 2; wc[o + 4] = (uz * vx - ux * vz) / 2; wc[o + 5] = (ux * vy - uy * vx) / 2;
+      wc[o + 6] = FAR_FIELD ** 2 * Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2);
+    });
     for (let i = 0; i < N; i++) {
       let om = 0;
-      for (const t of tris) { quad.set(t[0], 0); quad.set(t[1], 3); quad.set(t[2], 6); om += solidAngle(m.c[3 * i], m.c[3 * i + 1], m.c[3 * i + 2], quad, 0); }
+      const px = m.c[3 * i], py = m.c[3 * i + 1], pz = m.c[3 * i + 2];
+      for (let q = 0; q < nt; q++) {
+        const o = 7 * q, dx = wc[o] - px, dy = wc[o + 1] - py, dz = wc[o + 2] - pz, d2 = dx * dx + dy * dy + dz * dz;
+        // far away a triangle looks like a point: solid angle = area · cos / r² (error ~ (size/r)²)
+        if (d2 > wc[o + 6]) om += (dx * wc[o + 3] + dy * wc[o + 4] + dz * wc[o + 5]) / (d2 * Math.sqrt(d2));
+        else om += solidAngle(px, py, pz, wt, 9 * q);
+      }
       A[i * N + w.up] += om / FOUR_PI;
       A[i * N + w.down] -= om / FOUR_PI;
     }
@@ -390,10 +477,17 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
     A[b * N + b] = 1; A[b * N + u] -= 0.5; A[b * N + l] -= 0.5;
     for (let k = 0; k < 6; k++) rhs[k][b] = 0;
   }
+  // dead air behind a blunt back face: each of its panels takes the mean strength of the rim panels
+  for (const { base, rim } of dead) for (const b of base) {
+    A.fill(0, b * N, (b + 1) * N);
+    A[b * N + b] = 1;
+    for (const r of rim) A[b * N + r] -= 1 / rim.length;
+    for (let k = 0; k < 6; k++) rhs[k][b] = 0;
+  }
   const piv = luFactor(A, N);
   const mu = new Float64Array(6 * N);
   for (let k = 0; k < 6; k++) { luSolve(A, N, piv, rhs[k]); mu.set(rhs[k], k * N); }
-  return { mu, wakes, dir, ties };
+  return { mu, wakes, dir, ties, dead };
 }
 
 /**
@@ -445,6 +539,13 @@ export function panelPressures(m: PanelMesh, s: PanelSolution, rho: number, Q: V
   // they leave at equal pressure (Kutta), and the dead air takes that pressure. (From the flow along the
   // narrow strip itself it got spurious suction on irregular triangles: a blade's torque changed sign.)
   if (s.ties) for (const [b, u, l] of s.ties) out[b] = 0.5 * (out[u] + out[l]);
+  // dead air behind a blunt back face carries the mean pressure of the rim where the air left
+  if (s.dead) for (const { base, rim } of s.dead) {
+    let p = 0;
+    for (const r of rim) p += out[r];
+    p /= rim.length;
+    for (const b of base) out[b] = p;
+  }
   return out;
 }
 

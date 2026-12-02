@@ -1,11 +1,22 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: session 4, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (132 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
+> Last updated: session 5b, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (140 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
 
 ## 0. Work in progress right now — READ FIRST
 
 **Who did what:** `docs/SESSIONS.md` (session ledger — add your row when you start). `main` = latest; session 2 worked on `claude/inspiring-sagan-e9zyf6` and merged into `main` after each step.
+
+**⚠ START HERE — session 5b (in progress, on `main`).** Turbine rotor's near-singular panel mode: **fixed, new pipeline ON** (`PANEL_OPTIONS` = budget 1200 + `simplify: PANEL_SIMPLIFY`).
+- **Found (harness in the session scratchpad, rebuilt from `turbine.test.ts` "coupled air is physical"):** three separate causes.
+  1. **Blunt back faces closed by wakes** — the shaft's flat downstream end (x = +65.9 mm): every rim edge shed a (non-thin) wake, so the wake tube + end disc formed a closed doublet bag; a constant on the disc is invisible outside → μ ≈ 1.4·10⁷ × size there. Fix: `core/panel.ts` `deadAirBases` — a smooth back patch whose rim sheds ≥ `DEAD_AIR_RIM` 75 % (by length) is dead air: each panel's μ = mean μ of the rim panels across the shedding edges (`PanelSolution.dead`), its pressure = mean rim pressure (Hoerner base drag). After: max |μ| ≈ 2 × size.
+  2. **A flat-facing blade passed as a "thin tail"** (40 mm back face < `THIN_BASE_FRACTION` × 518 mm rotor), so only one panel per edge was tied and the rest of the back face was again bagged (Blade 3: 22 000 N·m at rest). Fix: `THIN_BASE_DEPTH` — tail width must also be < the depth (chord) of the smooth face leading to the edge.
+  3. **Simplify warped thin blades and mislabelled panels.** `decimate` only checked swallowed corners against the new triangles (one-sided), so triangles bridged the 2 mm sheet (half the blade panels tilted, up to 42°). Fix: two-sided — each new triangle's centre and edge midpoints must lie within tol of the original triangles around its corners' swallowed corners (only where those original triangles aren't all within `SMOOTH_DEG` 15° — on smooth curves the corner check suffices; keeps the ball at 1.2 s instead of 5 s; old 0.7 s). And `facesOf`: a skin face whose inside-probe misses every part (simplify moved it ≤ 0.25 mm) now goes to the **nearest** part (`nearestPart`), not part 0 — 230 blade panels had been counted as the shaft.
+- **Guard:** `core/flow.ts` `MU_BOUND` 50: a solve with |μ| > 50 × size (travel) or 50 × size² (spin) is rejected (`rejected` counter); that bin uses the per-face push at full strength.
+- **Speed:** body–body influence cached per mesh (`bodyInfluence`, WeakMap); wake triangles farther than `FAR_FIELD` 4 × their size are point doublets (same torques to 4 digits as exact). Rotor solve 2.5–2.8 s → 0.9 s (1186 panels; the rest is the LU and near wake).
+- **Measured after (rotor, attached-flow pressure on all panels, 8 m/s):** pitch 0 at rest 0.001 N·m (was 22 000); 30°: 0.050 / 0.083 / −0.010 N·m at 300 / 500 / 900 rpm (zero ≈ 870 rpm; blade-element ≈ 920), the three blades equal within 5 %. Play (`REPORT=1 … -t report`): 30° 303 rpm at 6 s (solves 0 — stays stalled until fast, step 2), −30° mirrors, **0° stays 0 rpm**, 90° stays 0 (8 solves, 11 s CPU over 6 s). Browser (dev server, Play): 0° 0 rpm; 30° 146 rpm at 1.5 s.
+- **Flicked starts collapse to ~118 rpm in ~1 s — that is the bearing, not the air:** with air switched off a 1000 rpm flick falls to 113 rpm in 1 s (with air 136), wobbling ~9 rad/s off-axis. **Next physics item: the shaft rattling in the 0.5 mm bushing** (friction pairs, contact stiffness, restitution; compare dry-friction torque estimate).
+- **Then:** plan step 1b structures (bend/snap; bolts, glue × area, braces), step 2 separation model (turbine starts into attached flow by itself).
 
 **⚠ START HERE — session 5 (in progress, on `main`).** Plan: `docs/specs/session5-air-and-heat.md` §Plan.
 - **Baseline measured:** turbine (30°, 8 m/s) 303 rpm at 6 s, `solves 0` — the coupled flow was **off** for the rotor: its union skin has 2030 panels (> 1600 cap), 1886 of them on 72-sided round parts (shaft 540, stoppers 432+432, hub 482), blades 48 each.

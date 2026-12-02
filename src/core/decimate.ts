@@ -54,7 +54,17 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
   //    around it (a one-sided Hausdorff distance: how far the old surface is from the new one)
   const orig = Float64Array.from(pos);
   const absorbed: number[][] = Array.from({ length: nV }, (_, i) => [i]);
-  const fan = new Float64Array(9 * 64);
+  // …and the other way round: every new triangle must stay within `tol` of the original surface. With
+  // only the corner check, a triangle could bridge a 2 mm sheet from one face to the other (tilted up
+  // to 42°) while every swallowed corner still lay near some triangle (session 5b: flat turbine blades).
+  // Only needed where the original surface folds (a sharp edge under the merge): on a smooth patch the
+  // corner check already holds the new triangles to it.
+  const origVT: number[][] = Array.from({ length: nV }, () => []);
+  for (let t = 0; t < nT0; t++) if (alive[t]) for (let k = 0; k < 3; k++) origVT[T[3 * t + k]].push(t);
+  const origN = new Float64Array(3 * nT0), nb = [0, 0, 0, 0];
+  for (let t = 0; t < nT0; t++) if (alive[t]) { normal(t, nb); origN[3 * t] = nb[0]; origN[3 * t + 1] = nb[1]; origN[3 * t + 2] = nb[2]; }
+  const cosSmooth = Math.cos((SMOOTH_DEG * Math.PI) / 180);
+  const fan = new Float64Array(9 * 64), fanIds = new Int32Array(3 * 64);
   /** the triangles around u and v after merging them at p (the two across the edge disappear) */
   const fanOf = (u: number, v: number, x: number, y: number, z: number) => {
     let n = 0;
@@ -64,6 +74,7 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
       if (n >= 64) return -1;
       for (let k = 0; k < 3; k++) {
         const w = T[3 * t + k], o = 9 * n + 3 * k;
+        fanIds[3 * n + k] = w === v ? u : w;
         if (w === u || w === v) { fan[o] = x; fan[o + 1] = y; fan[o + 2] = z; } else { fan[o] = pos[3 * w]; fan[o + 1] = pos[3 * w + 1]; fan[o + 2] = pos[3 * w + 2]; }
       }
       n++;
@@ -77,7 +88,8 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
     if (!pinned[v]) cands.push([pos[3 * u], pos[3 * u + 1], pos[3 * u + 2]]);
     if (!pinned[u]) cands.push([pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]]);
     if (!pinned[u] && !pinned[v]) cands.push([(pos[3 * u] + pos[3 * v]) / 2, (pos[3 * u + 1] + pos[3 * v + 1]) / 2, (pos[3 * u + 2] + pos[3 * v + 2]) / 2]);
-    let best: [number, number, number, number] | null = null;
+    // the cheap check first (swallowed corners against the new triangles), for each place
+    const ranked: [number, number, number, number][] = [];
     for (const [x, y, z] of cands) {
       const nf = fanOf(u, v, x, y, z);
       if (nf <= 0) continue;
@@ -88,9 +100,46 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
         if (d > worst) worst = d;
         if (worst > tol) break;
       }
-      if (!best || worst < best[3]) best = [x, y, z, worst];
+      if (worst <= tol) ranked.push([x, y, z, worst]);
     }
-    return best;
+    ranked.sort((a, b) => a[3] - b[3]);
+    // then the best place that also keeps every new triangle on the original surface: its centre and edge
+    // midpoints against
+    // the original triangles around the corners its own corners have swallowed (a centre farther than
+    // `tol` from all of those counts as off the surface — conservative: at worst a merge is skipped)
+    const near: number[] = [];
+    if (!ranked.length) return null;
+    // is the original surface under the fan smooth (every triangle within SMOOTH_DEG of the first)?
+    let first = -1, smooth = true;
+    for (const s of [u, v]) for (const t of vtris[s]) for (let k = 0; k < 3 && smooth; k++) for (const i of absorbed[T[3 * t + k]]) {
+      for (const o of origVT[i]) {
+        if (first < 0) { first = o; continue; }
+        if (origN[3 * o] * origN[3 * first] + origN[3 * o + 1] * origN[3 * first + 1] + origN[3 * o + 2] * origN[3 * first + 2] < cosSmooth) { smooth = false; break; }
+      }
+      if (!smooth) break;
+    }
+    if (smooth) return ranked[0];
+    for (const r of ranked) {
+      const nf = fanOf(u, v, r[0], r[1], r[2]);
+      let worst = r[3];
+      for (let f = 0; f < nf && worst <= tol; f++) {
+        const o = 9 * f;
+        near.length = 0;
+        for (let k = 0; k < 3; k++) { const w = fanIds[3 * f + k]; for (const s of w === u ? [u, v] : [w]) for (const i of absorbed[s]) for (const t of origVT[i]) near.push(t); }
+        for (const [a, b, c] of SAMPLES) {
+          const px = a * fan[o] + b * fan[o + 3] + c * fan[o + 6], py = a * fan[o + 1] + b * fan[o + 4] + c * fan[o + 7], pz = a * fan[o + 2] + b * fan[o + 5] + c * fan[o + 8];
+          // (only whether this raises `worst` matters, and below a quarter of `tol` only roughly: it
+          // orders the collapses — stop as soon as it can't matter)
+          const enough = Math.max(worst, tol / 4);
+          let d = Infinity;
+          for (const t of near) { d = Math.min(d, pointTriangle(px, py, pz, tris, 9 * t)); if (d <= enough) break; }
+          if (d > worst) worst = d;
+          if (worst > tol) break;
+        }
+      }
+      if (worst <= tol) return [r[0], r[1], r[2], worst];
+    }
+    return null;
   };
   // ── heap of candidate collapses (lazy: stale entries are skipped)
   const stamp = new Int32Array(nV);
@@ -164,6 +213,11 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
   }
   return out;
 }
+
+/** Original triangles all within this angle of one another count as a smooth patch (no surface check). */
+const SMOOTH_DEG = 15;
+/** Points of a triangle checked against the original surface (barycentric): centre, edge midpoints. */
+const SAMPLES = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]];
 
 /** Distance from point P to triangle t[o..o+9] (Ericson, Real-Time Collision Detection §5.1.5). */
 function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: number): number {

@@ -2,6 +2,14 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-02 (session 5b)
+- **Turbine rotor: the coupled air is fixed and switched on.** Flat blades facing the wind now stay still in Play (they used to run away to almost 5000 rpm backwards); 30° blades get the turning force blade theory predicts and it fades out near 900 rpm, as theory says. Three causes, each measured:
+  - The flat end of the shaft (and any blunt back face with air leaving all round its rim) is now treated as *dead air* — air that has torn away and sits still behind it, at the pressure it had where it left. Before, the wakes leaving its rim closed it into a bag the solver couldn't pin down.
+  - A blade facing the wind flat no longer passes as a "thin trailing edge": a tail counts as thin only when it is narrower than the faces leading to it (a 2 mm tail behind a 40 mm blade), not compared with the whole machine.
+  - Simplifying the air's panels no longer lets a triangle cut across a 2 mm blade (half the blade's panels were tilted, up to 42°), and every panel is given to the part it actually lies on (230 blade panels had been counted as the shaft).
+- A safety check: if the air solve ever produces an impossible answer, that case falls back to the simple per-face push instead of pushing the model around.
+- The coupled air solves ~3× faster (0.9 s instead of 2.5 s on the turbine): the body's own panel interactions are worked out once, and distant wake pieces are treated as points (same answer to 4 digits).
+
 ## [Unreleased] — 2026-12-02 (session 5)
 - Air panels can be simplified without changing the shape by more than 0.25 mm (`core/decimate.ts`): the turbine rotor goes from 2030 to 666 panels, enough for the coupled flow. Built and tested; switched on together with helical wakes (with straight wakes, flat blades got fake lift).
 - Helical wakes: air leaving a spinning part's edge follows the air that edge meets (wind + its own motion) and winds into a spiral. Verified: a plate on a spinning arm lifts exactly like in straight air (the old straight wake got the sign wrong). Watertight panel splitting (no T-junctions), edge-graded panel sizes. Not yet used by the turbine (its mesh still gives the wrong torque; being fixed).

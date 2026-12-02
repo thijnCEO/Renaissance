@@ -594,3 +594,6 @@ Attached brief (verbatim):
 > and full handoff prompt incl what was already on the plan
 
 **Interpretation:** why Play is slow, and one complete handoff with everything planned. **Measured:** physics + air alone per simulated second — drop 6 ms, turbine 23 ms, 10 kg rod ~0 ms, pin hinge 1811 ms (slower than real time). In a headless browser here (no graphics card) ~90 % of the time is the browser's own drawing. Answer: mostly the app's design (tiny time step + many solver passes for tight contacts, everything on one thread, air solves blocking the page), plus drawing; the browser costs some (WebAssembly ~1.5× slower than native, one thread); a PC without a decent graphics card makes the drawing part worse. **Outcome:** "Play speed" added as an item; full handoff `docs/handoffs/2026-12-02-full-plan.md`.
+
+### — (session 5b start, no new owner words)
+Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-turbine-singular-mode.md`): fix the turbine rotor's near-singular panel mode so spiral wakes can be switched on, then plan step 1b (structures: bend/snap with bolts, glue, braces — owner #69/#70). **Outcome (step 1):** three causes found and fixed, the new panel pipeline is on (see HANDOFF §0). Flat blades stay still (were −4934 rpm); 30° blades match blade theory.

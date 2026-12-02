@@ -1,0 +1,60 @@
+# Handoff prompt (paste this into the new Claude Code session)
+
+You are continuing **Renaissance**, my macOS app for engineering modelling and real-world simulation. It started as aerospace (aircraft, drones, rockets) but it's a **general engineering tool**: I want to build anything — a hinge, a glider, a car, a drone, a serrated knife, a battery mount — and have it behave like it would in real life. I have **no physics background**; I want to learn while using it. AI is built into every feature.
+
+Repo: https://github.com/thijnCEO/Renaissance (branch `main`). Stack: Tauri 2 (thin Rust shell only) + React + three.js / react-three-fiber + a TypeScript physics kernel + Rapier (WASM) for dynamics + zustand. TypeScript everywhere; Rust only for the native shell — "no 500 different languages".
+
+## First steps
+1. Clone, `npm install`, `npm test` (66 should pass), `npm run build`, `npm run dev` (http://localhost:1420), `npm run tauri dev` for the native app.
+2. Read in this order: `HANDOFF.md` (§0 exact state, §0.5 my ideas), `docs/simulation-principle.md`, `docs/PROMPT_LOG.md` (all 38 of my prompts verbatim + interpretation), `CHANGELOG.md`, `docs/design-system.md`, `docs/screenshots/README.md` (open the screenshots), `reports/Simulation stack for Renaissance.md`, `research_notes/` (structures & joints, thermal, aerodynamics, libraries, Isaac Sim/Gazebo, design).
+
+## The core philosophy (most important — my own words, summarised)
+- **Build a system that simulates the real world, not features that are good at one thing.** Don't build "a hinge feature" or "an airplane simulator". The system only knows bodies, connections, materials, surfaces, air, gravity, heat and time. Hinges, gliders, cars emerge from that.
+- **If it wouldn't work in real life, it must not work in the simulation. If it would, it must.** Because of physics, shapes and connections — never because "it's a hinge in the program".
+- **No preset mechanisms.** There are many ways to build a hinge (pin + knuckles, living hinge, ball joint, pivot bolt…). Give me the capabilities to build them (holes, cuts, loose parts held by contact, clearance, stoppers, physics), not a hinge type.
+- **Think steps ahead and reason about consequences**: what happens when I do X, and what follows from that.
+- **Visualisations are lenses on one simulated state**: wind (air over surfaces, drag), heat (hot spots), stress (forces at connections), motion. **Hover anything** → a Renaissance-style readout of what's there: material, temperature, stress, airflow, will it burn — with a "Why?".
+- **Controlled environment / progressive kernel**: every law can be switched off; laws interact and connect the dots on their own; planets, lab, altitude, wind, gravity are all settable.
+- **Walk before you run. Think critically. Verify things actually work** (in the browser, with tests) before saying so.
+
+## My examples and thought experiments (each must work in the system, by physics)
+1. **Hinge**: an upright hinge whose top leaf starts 10° to the left. Gravity on → it swings down → it **collides** with a part and stops; it doesn't pass through. But it's only a real hinge if it's built like one: a pin through **holes** in knuckles (not through solid panels), **clearance** between leaves, the pin able to spin around, and **stoppers** on the pin — otherwise tilting the axis lets the pin slide out. The previous attempt (abstract "hinge" label, pin through solid leaves, no clearance) was wrong; screenshots 8–9 show the leaf dragged straight off it.
+2. **Dragging a connected part**: it should move the way its real connection allows (a hinge leaf swings side to side and stays attached), with a key to detach on purpose.
+3. **Glider with ailerons / control surfaces**: build it, connect it, then play: wind speed, gravity, flight — and the control surfaces actually work because air pushes on every surface.
+4. **Wind tunnel**: a visualisation of air going across the surfaces, the drag — because the system can, not because it's a special tool.
+5. **Car / aircraft at 100 km/h** with atmospheric wind at an altitude, gravity, materials: where are the hot parts, friction, what's warming up; hover → how hot, what material, will it burn.
+6. **Battery inside a hollow tube** with a motor: how far from centre, how it moves the centre of mass, then bolted to another structure; heat coming "from two ways" (battery inside, air outside). How is the battery **mounted** (a mount sized to the battery, for 3D printing)? How do I know it's connected, not floating?
+7. **10 kg sphere on a 1 m aluminium rod (3 mm radius)** attached to a wing: in real life it bends or snaps (done: σ ≈ 4.6 GPa vs 276 MPa yield → safety factor 0.06, bends permanently).
+8. **Weakest point**: my hunch was "a hollow wing is weakest at its widest area". Truth: max moment / section (the root of a cantilever) plus large unsupported thin panels buckle — show it with a stress view, teach it plainly.
+9. **Max g, forces at speed on hinges/connection points**, a key to highlight connection points and see what each can take (done v1: J / T views).
+10. **Grouping is not attaching**: a sphere in a group 300 mm from a wing is not connected (done: floating detection). **Struts** to attach things (done: bridge with strut).
+11. **One piece**: a smaller tube printed inside a hollow tube end-to-end is one thing, not glued or bolted (done: "fused" connection).
+12. **Add a point / cut line / circle on a surface and drag it out** into a new structure (pull-out tool); **loop cuts** 5 cm left and right of the middle of a tube → drag that section out into a hump or a "tri" shape with curved edges, with control over the curve; **remove material** too (grooves).
+13. **Serrated knife**: copy/paste the groove action repeatedly (done: smart duplicate ⌘D + row/circle patterns; grooves still need cuts).
+14. **Make your own wings**: hollow wings with a thicker top skin, etc.
+15. **Angles, vertices, meshes, nice curves**; extend a shape in a direction with axis + key (done: push/pull, `S X 40 ⏎`).
+16. **Perfect middle**: suggestion lines, light snapping, Canva-like modifier keys while dragging (done v1: smart guides, ⌘ free / ⌥ fine / ⇧ coarse, Align panel "centre inside").
+17. **Exploded view** relative and in all directions (done).
+18. **"What if it flies 100 m higher over 1 km?"** — what-ifs, animated (partial: World tab).
+19. **Two models interacting**; **draw a path of travel** with properties to simulate along it.
+20. **Drone**: X-quad base, 4 motors, body curving up rocket-style to a rounded dome tip, next to the glider — the AI assistant should be able to build it, give good advice, and align things based on its analysis.
+21. **Gravity at 1000 km** looked "too strong" — it's correct (~7.3 m/s²); astronauts float because they're falling. Teach that (done: orbit concept card).
+
+## Design rules
+"Ink & Instrument" (`docs/design-system.md`): Leonardo da Vinci notebooks × sleek AI/defense UI; minimal, artisan, fluid; warm graphite (Atelier) and parchment (Codex) themes; one sanguine accent; verdigris for live data; Cormorant Garamond / Inter / Geist Mono. Gizmos, axes, pitch/roll instruments must look great. **No "vibecoded tells"**: no pills/badges, dashed help boxes, curved accent bars on rounded cards ("eyebrows"), uppercase tracked labels, gradients, focus rings on mouse clicks.
+
+## What exists (see CHANGELOG for details)
+Exact mass/CoM/inertia for all shapes (box with fillets, cylinder/tube/N-sided columns, cone/pyramid, sphere, torus, capsule, NACA wing, hollow variants); 44 materials with mechanical, thermal and phase data; the **kernel** (`src/kernel/`: laws with automatic provenance → "Why?" on every value, law switches, Earth/Mars/Moon/Orbit/Lab presets, ISA + upper atmosphere, orbit); Learn tab; connections (fused/glued/bolted/press) + structure check (joint loads, bending stress, safety factor, max g, weakest link, load-case presets); lift & drag estimates; copy/paste, smart duplicate, patterns; smart guides, Align; armillary gizmo, push/pull, attitude instrument, dimensions; keymap + `?` cheatsheet; multi-provider AI (Anthropic, OpenRouter, OpenAI, OpenAI-compatible/local); **Play mode core** (`src/sim/`: Rapier rigid bodies from rigid connections, exact mass, primitive + hull colliders, hollow parts as wall segments, ground, material friction/bounce; Space to play).
+
+## Exactly where it stopped — do these in order (details in HANDOFF §0)
+1. **Physical mechanism tests** `src/sim/mechanisms.test.ts`: knuckles (hollow tubes fused to each leaf), 0.5 mm clearance, loose pin with fused stopper heads; the tilted top leaf swings and stays on the pin. Then remove the stoppers, slope the axis 45° → the pin slides out and the leaf falls off. Replace the two abstract-hinge tests in `src/sim/sim.test.ts`.
+2. **Remove preset hinge/slider** from the UI and the hinge example (connections = fused / glued / bolted / press only).
+3. **Remove remaining eyebrows** (curved inset bars on toasts, callouts, messages, chips; mouse focus rings).
+4. **Collision report**: don't list deliberately joined parts as collisions.
+5. **Rigid-cluster editing**: dragging moves everything rigidly attached; ⌥ while dragging detaches.
+6. **Grab and drag in Play** with a spring "hand" — physics decides how things move.
+7. **Verify Play in the browser**, then: holes & cuts (manifold-3d), clearance measurement, pull-out tool, loop cuts, layer 2 air (wind, per-surface aerodynamics, wind-tunnel lens), layer 3 heat (sources, heat flow, heat lens, hover loupe), flight paths, live AI test with my key (ask before spending).
+
+## How to work with me
+- After **every** step: append my new prompts **verbatim** with your interpretation to `docs/PROMPT_LOG.md`; update `HANDOFF.md` §0 (exact state, decisions, next steps) and `CHANGELOG.md`; commit and push. My usage can cut off at any time — we must be able to continue exactly where we left off.
+- Explain things in plain language. Give me honest status: what works, what's verified, what isn't.

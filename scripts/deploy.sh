@@ -10,6 +10,7 @@ tmp=$(mktemp -d)
 trap 'cd "$root"; git worktree remove --force "$tmp/build" 2>/dev/null || true; git worktree remove --force "$tmp/site" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 git worktree add -q --detach "$tmp/build" HEAD
 ln -s "$root/node_modules" "$tmp/build/node_modules"
+bash scripts/check-hooks.sh "$tmp/build"
 (cd "$tmp/build" && npm run build >/dev/null)
 git fetch -q origin deploy
 git worktree add -q "$tmp/site" origin/deploy --detach

@@ -26,6 +26,7 @@ export function AttitudeIndicator() {
   const project = useStore((s) => s.project);
   const selection = useStore((s) => s.selection);
   const bodyOf = useStore((s) => s.bodyOf);
+  const small = useLayout((s) => s.attitudeSmall);
   const sel = selection.length === 1 ? project.nodes[selection[0]] : undefined;
   // a selected part shows its own angles; a selected group, the attitude of its body
   const id = sel ? (sel.type === 'part' ? sel.id : bodyOf(sel.id)) : (project.children[ROOT] ?? [])[0];
@@ -34,7 +35,6 @@ export function AttitudeIndicator() {
   if (!node || !att) return null;
   const { pitch, roll, heading } = att;
 
-  const small = useLayout((s) => s.attitudeSmall);
   const fold = <button className="icon-button fold" title={small ? 'Show the instrument' : 'Only the numbers (A hides it)'} onClick={() => useLayout.setState({ attitudeSmall: !small })}><Icon name={small ? 'plus' : 'minimise'} size={11} /></button>;
   const rungs: number[] = [];
   for (let p = -90; p <= 90; p += 2.5) if (p !== 0 && Math.abs(p - pitch) <= 32) rungs.push(p);

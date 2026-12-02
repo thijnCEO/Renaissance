@@ -10,6 +10,7 @@ import { usePlay, togglePlay, stepOnce, reset } from './sim/controller';
 import { reset as resetSim } from './sim/controller';
 import { EXAMPLES } from './app/examples';
 import { shelfList, openFromShelf, type ShelfEntry } from './app/shelf';
+import { Guard } from './ui/Guard';
 import { useLayout, togglePanel, LEFT, RIGHT } from './app/layout';
 import { Overlays } from './ui/Overlays';
 import { WhyPanel } from './ui/Why';
@@ -43,7 +44,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Toolbar />
+      <Guard name="toolbar"><Toolbar /></Guard>
       <div className="workspace" style={{ gridTemplateColumns: `${layout.left ? `${layout.leftWidth}px` : '0px'} minmax(0, 1fr) ${layout.right ? `${layout.rightWidth}px` : '0px'}` }}>
         <aside className="sidebar left" hidden={!layout.left} aria-label="Model">
           {layout.left && (
@@ -55,22 +56,22 @@ export default function App() {
                   <button className="icon-button" title="Hide the part list (L)" onClick={() => togglePanel('left')}><Icon name="panelLeft" size={14} /></button>
                 </span>
               </div>
-              <Outliner />
+              <Guard name="part list"><Outliner /></Guard>
               <Splitter side="left" />
             </>
           )}
         </aside>
         <main className="stage">
-          <Viewport />
+          <Guard name="3D view"><Viewport /></Guard>
           {!layout.left && <button className="edge-tab left" title="Show the part list (L)" onClick={() => togglePanel('left')}><Icon name="panelLeft" size={15} /></button>}
           {!layout.right && <button className="edge-tab right" title="Show the details (P)" onClick={() => togglePanel('right')}><Icon name="panelRight" size={15} /></button>}
-          <ViewOverlay />
-          <AttitudeSlot />
-          <StructureLegend />
-          <PlayBar />
-          <AssistantPanel />
-          <Overlays />
-          <WhyPanel />
+          <Guard name="view buttons"><ViewOverlay /></Guard>
+          <Guard name="attitude instrument"><AttitudeSlot /></Guard>
+          <Guard name="legend"><StructureLegend /></Guard>
+          <Guard name="Play bar"><PlayBar /></Guard>
+          <Guard name="assistant"><AssistantPanel /></Guard>
+          <Guard name="menus"><Overlays /></Guard>
+          <Guard name="Why? panel"><WhyPanel /></Guard>
         </main>
         <aside className="sidebar right" hidden={!layout.right} aria-label="Details">
           {layout.right && <>
@@ -86,15 +87,17 @@ export default function App() {
           <button className="icon-button" title="Hide this panel (P)" onClick={() => togglePanel('right')}><Icon name="panelRight" size={14} /></button>
           </div>
           <div className="sidebar-scroll">
+            <Guard name="details" key={rightTab}>
             {rightTab === 'inspector' && <Inspector />}
             {rightTab === 'mass' && <MassPanel />}
             {rightTab === 'environment' && <EnvironmentPanel />}
             {rightTab === 'learn' && <LearnPanel />}
+            </Guard>
           </div>
           </>}
         </aside>
       </div>
-      <StatusBar />
+      <Guard name="status bar"><StatusBar /></Guard>
     </div>
   );
 }

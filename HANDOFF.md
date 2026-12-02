@@ -70,7 +70,7 @@ See `docs/HANDOFF_PROMPT.md` sections "The AI assistant" (status: never live-tes
 - **Max g, forces at speed on connection points**, keybind to highlight connection points (done v1: J/T).
 - **Grouping ≠ attaching**; a part in a group 300 mm away is not connected (done: floating detection).
 - **Struts** to attach things (done: bridge with strut).
-- **Mounts for 3D printing**: e.g. a battery mount inside the tube sized to the battery — how to know it's connected, not floating.
+- **Mounts for 3D printing**: e.g. a battery mount inside the tube sized to the battery — how to know it's connected, not floating. *Buildable since session 3 (#60):* mount cylinder inside the tube + a box set to Empty space (cut) as the battery pocket, fused/glued to the tube; J shows floating parts; STL exports the pocket. Still missing: "fit inside" sizing/snap, clearance readout, print-layer strength derate, heat.
 - **Hinges, screws** — for non-experts, general not case-specific; **a pin needs a hole, clearance, and stoppers** or it slides out when tilted; a pin through solid panels can't turn — the sim must reflect that (no preset hinges; many hinge types exist).
 - **Drag a connected part** → it should move the way the real connection allows (hinge swings side to side, stays attached), with a key to detach.
 - **Fused / one piece**: a smaller tube printed inside a hollow tube end-to-end is one thing, not glued or bolted.

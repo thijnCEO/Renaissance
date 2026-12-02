@@ -454,3 +454,8 @@
 > Add to handoff if you understand
 
 **Interpretation:** a first, crude acceptance test for layer 2 air that tests one thing only: air pushes on surfaces, nothing knows what a panel or a ball is. Physics: drag ≈ ½·ρ·v²·C_d·A, so a panel falling face-down (large area for its mass) reaches a low top speed v_t = √(2mg / (ρ·C_d·A)) and lands later; the ball keeps accelerating longer. Consequences that must also emerge, all tied together: with the air law switched off (vacuum) both land at the same time (Galileo, the control); dropped edge-down the panel falls nearly as fast as the ball; tilted, air pushes it sideways too so it drifts/flutters/tumbles (falling leaf); a heavier panel of the same shape falls faster; thinner air (altitude, Mars preset) makes everything fall faster.
+
+### 60
+> Assuming battery mount can just be made now with the new system
+
+**Answer given:** yes — from plain parts: hollow tube; battery box (Li-ion material or datasheet mass); a mount cylinder sized to the tube's inside (minus clearance); a box slightly larger than the battery set to **Empty space (cut)** inside the mount = the pocket (STL export includes it); fuse/glue the mount to the tube; battery held by contact or glued/bolted. CoM, floating detection (J), Play contact all follow. Missing: sizing is typed by hand (no "fit inside" snap), no clearance readout yet (planned), no 3D-print layer derate, no heat until layer 3.

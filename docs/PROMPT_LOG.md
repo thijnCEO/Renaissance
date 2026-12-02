@@ -626,3 +626,13 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation (#78–79):** order: controls (copy in place, circle around a part, cut auto-tick) → warping, both this session → then air.
 
+### 80
+> also i just selected these 2 and pressed D. how do i see total dimensions of all selected elements?
+
+**Interpretation:** D toggles dimension lines, which only drew for one part. Wanted: the overall size of a multi-selection or group. **Outcome:** D now shows the overall box (world X/Y/Z) around everything selected, from every corner of each part's real geometry.
+
+### 81
+> and the warping thing also has free form (shift or something held) and snapping. so if i have a square pane i could take top right corner drag it to middle and set curve settings and other radia to 0 for basically a triangle, right?
+
+**Interpretation:** warping = pick a point (snaps to corners/edges/centre), drag along the surface normal by default, Shift = free direction, grid snap; radius 0 moves only that point (straight edges stay straight → a pane's corner dragged to the middle gives a triangle); curve shapes for the falloff; "through the part" so a thin pane's front and back move together. Must change the real shape (mass, collisions, cuts, air).
+

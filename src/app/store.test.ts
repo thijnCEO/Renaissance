@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useStore } from './store';
-import { emptyProject } from '../core/model';
+import { emptyProject, worldTransform } from '../core/model';
+import { m3, v3, type Vec3 } from '../core/math';
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 const st = () => useStore.getState();
 
@@ -48,5 +50,50 @@ describe('duplicate, paste, patterns', () => {
     const t = st().addPart('box');
     st().pattern([t], 5, { kind: 'linear', step: [0, 0, 8] });
     expect(st().selection.map((id) => st().project.nodes[id].position[2])).toEqual([0, 8, 16, 24, 32]);
+  });
+  it('a copy lands in place; moving it 30 mm in Z repeats exactly that — no drift in X (owner #76)', () => {
+    const a = st().addPart('box', { position: [5, 0, 7] });
+    st().duplicate([a]);
+    const b = st().selection[0];
+    expect(st().project.nodes[b].position).toEqual([5, 0, 7]);
+    st().updateNode(b, { position: [5, 0, 37] });
+    st().duplicate([b]);
+    expect(st().project.nodes[st().selection[0]].position).toEqual([5, 0, 67]);
+  });
+
+  it('12 copies around a tilted cone: same distance from its axis, 30° apart, same pose relative to it (owner #75)', () => {
+    const cone = st().addPart('cone', { position: [200, 50, -30], rotation: [0, 0, 90] });   // round axis now along world −X
+    const blade = st().addPart('box', { position: [180, 50 + 60, -30], rotation: [10, 0, 0] });
+    st().pattern([blade], 12, { kind: 'circular', axis: 1, totalDeg: 360, about: cone });
+    const hub = worldTransform(st().project.nodes, cone);
+    const axis = m3.mulVec(hub.R, [0, 1, 0]);
+    const ids = st().selection;
+    expect(ids).toHaveLength(12);
+    const radial = ids.map((id) => {
+      const t = worldTransform(st().project.nodes, id).t, d = v3.sub(t, hub.t);
+      const along = v3.dot(d, axis);
+      return { along, r: v3.sub(d, v3.scale(axis, along)) };
+    });
+    for (const x of radial) {
+      expect(x.along).toBeCloseTo(radial[0].along, 2);                          // all in one plane across the axis
+      expect(Math.hypot(...x.r)).toBeCloseTo(Math.hypot(...radial[0].r), 2);  // same distance from the axis
+    }
+    const angles = radial.map((x) => Math.atan2(v3.dot(cross(radial[0].r, x.r), axis), v3.dot(radial[0].r, x.r)) * 180 / Math.PI).map((a) => Math.round((a + 360) % 360)).sort((p, q) => p - q);
+    expect(angles).toEqual([0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]);
+    // each copy is turned with its position: its pose seen from the cone's frame only rotates about the axis
+    const local = (id: string) => m3.mul(m3.transpose(hub.R), worldTransform(st().project.nodes, id).R);
+    const L0 = local(ids[0]), L1 = local(ids[1]);
+    expect(v3.dot(m3.mulVec(L0, [1, 0, 0]), [0, 1, 0])).toBeCloseTo(v3.dot(m3.mulVec(L1, [1, 0, 0]), [0, 1, 0]), 6);
+  });
+
+  it('a cut moved into a part starts cutting it; the ticks are yours after that (owner #75)', () => {
+    const plate = st().addPart('box', { position: [0, 0, 0] });
+    const hole = st().addPart('cylinder', { position: [500, 0, 0] });
+    st().updateNode(hole, { cutFrom: [] });                       // switched to empty space, away from everything
+    expect((st().project.nodes[hole] as { cutFrom?: string[] }).cutFrom).toEqual([]);
+    st().updateNode(hole, { position: [0, 0, 0] });               // moved into the plate
+    expect((st().project.nodes[hole] as { cutFrom?: string[] }).cutFrom).toEqual([plate]);
+    st().updateNode(hole, { position: [500, 0, 0] });             // moved away again: still the owner's tick
+    expect((st().project.nodes[hole] as { cutFrom?: string[] }).cutFrom).toEqual([plate]);
   });
 });

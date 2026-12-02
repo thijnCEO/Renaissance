@@ -399,8 +399,33 @@ function SelectedDimensions() {
   const on = useStore((s) => s.view.dimensions);
   const node = selection.length === 1 ? project.nodes[selection[0]] : undefined;
   const offset = useExplodeOffset(node?.type === 'part' ? node.id : null);
+  // several parts, or a group: the overall size — the box around all of them, along the world axes
+  const overall = useMemo(() => {
+    if (!on || (node && node.type === 'part') || !selection.length) return null;
+    const box = selectionBox(project, selection);
+    if (box.isEmpty()) return null;
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const part = { id: '__overall', type: 'part', name: 'Overall', shape: { kind: 'box', width: size.x, height: size.y, depth: size.z, fillet: 0 } } as unknown as Part;
+    return { part, matrix: new THREE.Matrix4().makeTranslation(c.x, c.y, c.z) };
+  }, [on, node, selection, project]);
+  if (overall) return <Dimensions part={overall.part} matrix={overall.matrix} title={`Overall · ${selection.length > 1 ? `${selection.length} selected` : node?.name ?? ''}`} />;
   if (!on || !node || node.type !== 'part') return null;
   return <Dimensions part={node} matrix={worldMatrix(project, node.id).premultiply(new THREE.Matrix4().makeTranslation(offset))} />;
+}
+
+/** The exact box (world axes, mm) around the selected parts and everything inside selected groups: every
+ *  corner of every part's real geometry (after cuts), so a turned part counts by its true outline, not by
+ *  its own box turned. */
+function selectionBox(project: Project, ids: string[]): THREE.Box3 {
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  const parts = new Set<string>();
+  const visit = (id: string) => { const n = project.nodes[id]; if (n?.type === 'part' && !n.cutFrom) parts.add(id); for (const c of project.children[id] ?? []) visit(c); };
+  ids.forEach(visit);
+  for (const id of parts) {
+    const g = partGeometry(project, project.nodes[id] as Part), m = worldMatrix(project, id), pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m));
+  }
+  return box;
 }
 
 /** The engineering CG symbol: quartered sphere, screen-constant 14 px, with a plumb line to the ground. */
@@ -562,7 +587,7 @@ function Gizmo() {
           })));
         }
       }}
-      onEnd={() => { start.current = null; }}
+      onEnd={() => { const moved = start.current?.items.map((it) => it.id) ?? []; start.current = null; useStore.getState().settleCuts(moved); }}
     />
   );
 }

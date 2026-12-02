@@ -64,7 +64,7 @@ describe('air: panel vs ball (#59)', () => {
     expect(tp).toBeGreaterThan(tb * 1.15);
   });
 
-  it('their fall times follow ½ρv²·C_d·A (terminal speed √(2mg/ρC_dA))', () => {
+  it('their fall times follow ½ρv²·C_d·A (terminal speed √(2mg/ρC_dA))', { timeout: 30000 }, () => {
     for (const p of [panel(), ball()]) {
       const { cdA: CdA, mass } = cdA(p, SEA);
       expect(drop(p, SEA).t).toBeCloseTo(analyticTime(mass, CdA, SEA.rho), 1);

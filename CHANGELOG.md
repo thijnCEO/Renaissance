@@ -10,6 +10,13 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 - A safety check: if the air solve ever produces an impossible answer, that case falls back to the simple per-face push instead of pushing the model around.
 - The coupled air solves ~3× faster (0.9 s instead of 2.5 s on the turbine): the body's own panel interactions are worked out once, and distant wake pieces are treated as points (same answer to 4 digits).
 
+## [Unreleased] — 2026-12-02 (session 6)
+- **⌘D copies land in place.** Move the copy, press ⌘D again, and it repeats exactly that move (before, a hidden 20 mm nudge made rows drift sideways).
+- **Copy around any part:** Repeat → Around a circle → Around: pick a part (e.g. a cone) — copies turn about that part's own axis, wherever it is and however it's tilted. Twelve blades round a hub in one click.
+- **Cuts tick themselves:** an empty-space shape that isn't cutting anything yet starts cutting the part you move it into. After that, the ticks are yours.
+- **Overall size:** with several parts (or a group) selected, D shows the size of everything together.
+- Found a regression for the air work: a NACA 2412 wing with three Ø80 mm holes now gets almost no lift (it should keep most of it). Marked as a known failing check.
+
 ## [Unreleased] — 2026-12-02 (session 5)
 - Air panels can be simplified without changing the shape by more than 0.25 mm (`core/decimate.ts`): the turbine rotor goes from 2030 to 666 panels, enough for the coupled flow. Built and tested; switched on together with helical wakes (with straight wakes, flat blades got fake lift).
 - Helical wakes: air leaving a spinning part's edge follows the air that edge meets (wind + its own motion) and winds into a spiral. Verified: a plate on a spinning arm lifts exactly like in straight air (the old straight wake got the sign wrong). Watertight panel splitting (no T-junctions), edge-graded panel sizes. Not yet used by the turbine (its mesh still gives the wrong torque; being fixed).

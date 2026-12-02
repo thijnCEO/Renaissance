@@ -159,7 +159,7 @@ export const BINDINGS: Binding[] = [
   { group: 'View', keys: ['B'], label: 'Exploded view on / off', match: (e) => plain(e) && !e.shiftKey && k(e) === 'b', run: () => st().setView({ explode: st().view.explode > 0 ? 0 : 0.8 }) },
   { group: 'View', keys: ['C'], label: 'Cut-away section view', match: (e) => plain(e) && !e.shiftKey && k(e) === 'c', run: () => st().setView({ section: !st().view.section }) },
   { group: 'View', keys: ['Z'], label: 'Wireframe', match: (e) => plain(e) && !e.shiftKey && k(e) === 'z', run: () => st().setView({ wireframe: !st().view.wireframe }) },
-  { group: 'View', keys: ['D'], label: 'Dimension lines', match: (e) => plain(e) && !e.shiftKey && k(e) === 'd', run: () => st().setView({ dimensions: !st().view.dimensions }) },
+  { group: 'View', keys: ['D'], label: 'Dimension lines — one part: its sizes; several or a group: the overall size', match: (e) => plain(e) && !e.shiftKey && k(e) === 'd', run: () => st().setView({ dimensions: !st().view.dimensions }) },
 
   // Analyse
   { group: 'Analyse', keys: ['O'], label: 'Centre of mass marker', match: (e) => plain(e) && !e.shiftKey && k(e) === 'o', run: () => st().setView({ showCOM: !st().view.showCOM }) },

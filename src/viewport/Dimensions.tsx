@@ -52,7 +52,7 @@ function dimsFor(part: Part): Dim[] {
   return out;
 }
 
-export function Dimensions({ part, matrix }: { part: Part; matrix: THREE.Matrix4 }) {
+export function Dimensions({ part, matrix, title }: { part: Part; matrix: THREE.Matrix4; title?: string }) {
   const dims = useMemo(() => dimsFor(part), [part]);
   const [w, h, d] = shapeExtents(part.shape);
   const tick = Math.max(2.5, 0.035 * Math.max(w, h, d));
@@ -60,6 +60,7 @@ export function Dimensions({ part, matrix }: { part: Part; matrix: THREE.Matrix4
 
   return (
     <group matrix={matrix} matrixAutoUpdate={false}>
+      {title && <Html position={[0, h / 2 + Math.max(6, 0.14 * Math.max(w, h, d)), d / 2]} center className="dim-label" zIndexRange={[20, 0]}>{title}</Html>}
       {dims.map((dm, i) => {
         const a = new THREE.Vector3(...dm.from), b = new THREE.Vector3(...dm.to);
         const dir = b.clone().sub(a).normalize();

@@ -9,10 +9,11 @@ import {
   type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
 } from '../core/model';
 import { findContact } from '../viewport/contacts';
+import { overlapsOf } from '../viewport/interference';
 import { nodeBounds } from '../viewport/explode';
 import { defaultShape, type ShapeKind } from '../core/shapes';
 import { PRESET_MATERIALS, type Material } from '../core/materials';
-import { m3, v3, rotationFromEulerDeg } from '../core/math';
+import { m3, v3, rotationFromEulerDeg, type Mat3 } from '../core/math';
 
 export type GizmoMode = 'translate' | 'rotate' | 'size' | 'none';
 export type RightTab = 'inspector' | 'mass' | 'environment' | 'learn';
@@ -94,12 +95,14 @@ interface State {
   addPart: (kind: ShapeKind, opts?: Partial<Part>) => string;
   addGroup: (name?: string) => string;
   updateNode: (id: string, patch: Partial<Part> | Partial<Group>) => void;
+  /** empty-space parts that cut nothing yet start cutting the parts they now overlap */
+  settleCuts: (ids: string[]) => void;
   deleteNodes: (ids: string[]) => void;
   duplicate: (ids: string[]) => void;
   copy: () => void;
   paste: () => void;
   /** repeat the selection: linear (step per copy) or circular (around the parent's axis) */
-  pattern: (ids: string[], count: number, mode: { kind: 'linear'; step: Vec3 } | { kind: 'circular'; axis: 0 | 1 | 2; totalDeg: number }) => void;
+  pattern: (ids: string[], count: number, mode: { kind: 'linear'; step: Vec3 } | { kind: 'circular'; axis: 0 | 1 | 2; totalDeg: number; about?: string }) => void;
   clipboard: Snapshot | null;
   lastDuplicate: { source: string[]; created: string[] } | null;
   reparent: (id: string, parentId: string | null) => void;
@@ -233,11 +236,26 @@ export const useStore = create<State>((set, get) => ({
     return id;
   },
 
-  updateNode: (id, patch) =>
+  settleCuts: (ids) => {
+    // a cut that isn't cutting anything yet starts cutting what it is moved into (owner #75: the tick
+    // list stayed empty until the cut overlapped a part, so the flow wasn't obvious). Once it cuts
+    // something, the ticks are the owner's: moving it never changes them.
+    for (const id of ids) {
+      const n = get().project.nodes[id];
+      if (n?.type !== 'part' || !n.cutFrom || n.cutFrom.length) continue;
+      const into = overlapsOf(get().project, id);
+      if (!into.length) continue;
+      get().commit((p) => { (p.nodes[id] as Part).cutFrom = into; });
+      get().setNotice(`Now cutting ${into.map((x) => get().project.nodes[x]?.name ?? x).join(', ')} — untick it under "Empty space" to stop.`);
+    }
+  },
+  updateNode: (id, patch) => {
     get().commit((p) => {
       const n = p.nodes[id];
       if (n) p.nodes[id] = { ...n, ...patch } as SceneNode;
-    }),
+    });
+    if ('position' in patch || 'rotation' in patch || 'shape' in patch || 'parentId' in patch) get().settleCuts([id]);
+  },
 
   deleteNodes: (ids) => {
     get().commit((p) => ids.forEach((id) => removeNode(p, id)));
@@ -250,9 +268,11 @@ export const useStore = create<State>((set, get) => ({
     const { project: p0, lastDuplicate } = get();
     const repeat = lastDuplicate && lastDuplicate.created.length === ids.length && lastDuplicate.created.every((id, i) => id === ids[i] && p0.nodes[id]);
     const deltas = ids.map((id, i) => {
-      if (!repeat) return { dp: [20, 0, 20] as Vec3, dr: [0, 0, 0] as Vec3 };
+      // the first copy lands exactly on the original (selected, ready to move): a nudge here used to
+      // leak into the step that ⌘D repeats (owner #76: moved 30 mm in Z, the row also drifted in X)
+      if (!repeat) return { dp: [0, 0, 0] as Vec3, dr: [0, 0, 0] as Vec3 };
       const src = p0.nodes[lastDuplicate!.source[i]], cur = p0.nodes[id];
-      if (!src || !cur) return { dp: [20, 0, 20] as Vec3, dr: [0, 0, 0] as Vec3 };
+      if (!src || !cur) return { dp: [0, 0, 0] as Vec3, dr: [0, 0, 0] as Vec3 };
       return { dp: v3.sub(cur.position, src.position), dr: v3.sub(cur.rotation, src.rotation) };
     });
     const created: string[] = [];
@@ -300,6 +320,20 @@ export const useStore = create<State>((set, get) => ({
           n.name = `${base.name} ${k + 1}`;
           if (mode.kind === 'linear') {
             n.position = v3.add(base.position, v3.scale(mode.step, k));
+          } else if (mode.about && p.nodes[mode.about] && mode.about !== id) {
+            // around another part: about the line through its centre along its own axis (a cone's round
+            // axis, wherever the cone sits and however it is tilted). Done in world space, then put back
+            // into the copy's parent frame.
+            const ang = ((mode.totalDeg / (mode.totalDeg >= 360 ? count : count - 1)) * k * Math.PI) / 180;
+            const hub = worldTransform(p.nodes, mode.about);
+            const e: Vec3 = [0, 0, 0]; e[mode.axis] = 1;
+            const R = axisAngle(m3.mulVec(hub.R, e), ang);
+            const me = worldTransform(p.nodes, id);
+            const t = v3.add(hub.t, m3.mulVec(R, v3.sub(me.t, hub.t))), Rw = m3.mul(R, me.R);
+            const par = base.parentId ? worldTransform(p.nodes, base.parentId) : { R: m3.identity(), t: [0, 0, 0] as Vec3 };
+            const Rt = m3.transpose(par.R);
+            n.position = m3.mulVec(Rt, v3.sub(t, par.t)).map((x) => Math.round(x * 1000) / 1000) as Vec3;
+            n.rotation = eulerFromMatrix(m3.mul(Rt, Rw)).map((x) => Math.round(x * 1000) / 1000) as Vec3;
           } else {
             // circular: rotate the position about the parent's axis through its origin, and turn the copy with it
             const ang = (mode.totalDeg / (mode.totalDeg >= 360 ? count : count - 1)) * k;
@@ -517,6 +551,12 @@ function removeNode(p: Project, id: string) {
   const parentKey = n.parentId ?? ROOT;
   p.children[parentKey] = (p.children[parentKey] ?? []).filter((c) => c !== id);
   delete p.nodes[id];
+}
+
+/** Rotation by `ang` radians about the unit axis `a` (Rodrigues). */
+function axisAngle(a: Vec3, ang: number): Mat3 {
+  const l = Math.hypot(...a) || 1, x = a[0] / l, y = a[1] / l, z = a[2] / l, c = Math.cos(ang), s = Math.sin(ang), C = 1 - c;
+  return [c + x * x * C, x * y * C - z * s, x * z * C + y * s, y * x * C + z * s, c + y * y * C, y * z * C - x * s, z * x * C - y * s, z * y * C + x * s, c + z * z * C];
 }
 
 /** XYZ Euler (degrees) from a rotation matrix — inverse of rotationFromEulerDeg. */

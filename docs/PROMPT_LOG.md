@@ -759,3 +759,7 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Outcome:** H / house button = home; "Back to the model" appears when the model is out of sight.
 
+### 104
+> get ready to give me a handoff session for the component plan
+
+**Outcome:** components step 1 finished and shipped; plan for the rest in `docs/specs/components.md`, handoff `docs/handoffs/2026-12-02-components.md`, new session started with it.

@@ -59,12 +59,13 @@ async function handle(m: ToWorker) {
       const t0 = performance.now(), before = sim.time;
       for (let left = m.dt; left > 1e-9 && performance.now() - t0 < BUDGET_MS; left -= SLICE) sim.advance(Math.min(left, SLICE));
       const p = poses(sim), h = sim.handPoint();
-      post({ t: 'poses', run, poses: p, time: sim.time, did: sim.time - before, ms: performance.now() - t0, hand: h && sim.hand ? { from: [h.x, h.y, h.z], force: sim.hand.force } : null }, [p.buffer]);
+      post({ t: 'poses', run, poses: p, time: sim.time, did: sim.time - before, ms: performance.now() - t0, hand: h && sim.hand ? { from: [h.x, h.y, h.z], force: sim.hand.force } : null, drives: sim.driveReadings() }, [p.buffer]);
       break;
     }
     case 'grab': sim?.grab(m.part, m.point); break;
     case 'pull': sim?.pull(m.target); break;
     case 'release': sim?.release(); break;
+    case 'drive': sim?.drive(m.id, m.set, m.on); break;
     case 'reset': sim?.dispose(); sim = null; break;
     case 'air': {
       await initCuts({ wasmUrl: manifoldWasm });

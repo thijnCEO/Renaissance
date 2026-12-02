@@ -89,7 +89,9 @@ export function overlapsOf(project: Project, id: string): string[] {
 export function splitJoined(project: Project, pairs: [string, string][]): { overlaps: [string, string][]; joined: [string, string][] } {
   const key = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
   const rigid = new Set((project.joints ?? []).filter((j) => isRigidJoint(j.kind)).map((j) => key(j.a, j.b)));
+  // the pieces of one bought component belong together
+  const comp = (id: string) => { for (let g = project.nodes[id]?.parentId; g; g = project.nodes[g]?.parentId ?? null) { const n = project.nodes[g]; if (n?.type === 'group' && n.component) return g; } return null; };
   const overlaps: [string, string][] = [], joined: [string, string][] = [];
-  for (const p of pairs) (rigid.has(key(p[0], p[1])) ? joined : overlaps).push(p);
+  for (const p of pairs) (rigid.has(key(p[0], p[1])) || (comp(p[0]) && comp(p[0]) === comp(p[1])) ? joined : overlaps).push(p);
   return { overlaps, joined };
 }

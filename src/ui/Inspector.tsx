@@ -4,6 +4,7 @@ import { useMass, useMaterials, useKernel, useSettledProject } from '../app/deri
 import { KStat } from './Why';
 import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
 import { ConnectMany, FitInside, KindChips, MaterialMany, SelectAlike, SizesMany } from './Many';
+import { ComponentSection } from './Components';
 import { SectionsSection } from './Sections';
 import { turnedLength, turnedRadius } from '../core/turned';
 import { PatternSection } from './Pattern';
@@ -551,6 +552,7 @@ function GroupInspector({ group }: { group: Group }) {
   return (
     <div className="inspector">
       <CommonHeader node={group} />
+      <ComponentSection group={group} />
       <Section title="Assembly">
         <Stat label="Mass" value={fmtMass(mp.mass)} />
         <Stat label="Centre of mass" value={mp.com.map((c) => fixed(c * 1000, 4)).join(', ') + ' mm'} />

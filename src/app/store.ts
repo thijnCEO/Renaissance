@@ -7,9 +7,10 @@ import type { Vec3 } from '../core/math';
 import * as THREE from 'three';
 import {
   emptyProject, newId, ROOT, isAncestor, worldTransform, worldToLocal, jointWorldPoint, migrateProject,
-  type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
+  type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind, type Device,
 } from '../core/model';
 import { DIMS, dimValue, heldEnd, moveOrigin, partsIn, resizePart, type Keep } from '../core/edit';
+import { componentById, insertComponent } from '../components/catalog';
 import { relativePose, removedByCut, removedByHole } from '../core/cuts';
 import { alongAxis, asSectioned, axisOf, lineY, sectionsLength, simplestShape, splitSections, type Sectioned } from '../core/sections';
 import { fitOf, moveWithRiders, rodRadius, rotationBetween } from '../core/fit';
@@ -106,6 +107,9 @@ interface State {
 
   addPart: (kind: ShapeKind, opts?: Partial<Part>) => string;
   addGroup: (name?: string) => string;
+  /** put a real component from the list in the model, beside what is there */
+  addComponent: (id: string) => string | null;
+  updateDevice: (id: string, patch: Partial<Device>) => void;
   updateNode: (id: string, patch: Partial<Part> | Partial<Group>) => void;
   /** empty-space parts that cut nothing yet start cutting the parts they now overlap */
   settleCuts: (ids: string[]) => void;
@@ -306,6 +310,28 @@ export const useStore = create<State>((set, get) => ({
     set({ selection: [id] });
     return id;
   },
+
+  addComponent: (cid) => {
+    const c = componentById(cid);
+    if (!c) return null;
+    const p0 = get().project, box = new THREE.Box3(), focus = get().focus;
+    for (const id of focus?.ids ?? p0.children[ROOT] ?? []) box.union(nodeBounds(p0, id));
+    const home = focus?.ids.map((x) => p0.nodes[x]).find((n) => n?.type === 'group')?.id ?? null;
+    let gid = '';
+    get().commit((p) => {
+      gid = insertComponent(p, c, home, [0, 0, 0]);
+      // beside the model, standing on the same ground, not inside something
+      const own = nodeBounds(p, gid);
+      if (!box.isEmpty()) {
+        const at: Vec3 = [box.max.x + 10 - own.min.x, box.min.y - own.min.y, (box.min.z + box.max.z) / 2], par = home ? worldTransform(p.nodes, home) : { R: m3.identity(), t: [0, 0, 0] as Vec3 };
+        p.nodes[gid].position = m3.mulVec(m3.transpose(par.R), v3.sub(at, par.t)).map((x) => Math.round(x * 100) / 100) as Vec3;
+      }
+    });
+    if (focus && !home) set({ focus: { ...focus, ids: [...focus.ids, gid] } });
+    set({ selection: [gid] });
+    return gid;
+  },
+  updateDevice: (id, patch) => get().commit((p) => { p.devices = (p.devices ?? []).map((d) => (d.id === id ? { ...d, ...patch } : d)); }),
 
   settleCuts: (ids) => {
     // a cut that isn't cutting anything yet starts cutting what it is moved into (owner #75: the tick
@@ -776,7 +802,7 @@ function initialTheme(): 'atelier' | 'codex' {
 
 // ─── Cloning (duplicate, paste, patterns) ─────────────────────────────────
 
-export interface Snapshot { roots: string[]; nodes: Record<string, SceneNode>; children: Record<string, string[]>; joints: Joint[] }
+export interface Snapshot { roots: string[]; nodes: Record<string, SceneNode>; children: Record<string, string[]>; joints: Joint[]; devices: Device[] }
 
 /** Is a node one of these, or inside one of them? */
 export function inFocus(p: Project, ids: string[], id: string): boolean {
@@ -803,7 +829,8 @@ export function snapshotOf(p: Project, roots: string[]): Snapshot {
   };
   roots.forEach(visit);
   const joints = (p.joints ?? []).filter((j) => nodes[j.a] && nodes[j.b]).map((j) => structuredClone(j));
-  return { roots, nodes, children, joints };
+  const devices = (p.devices ?? []).filter((d) => nodes[d.a] && nodes[d.b]).map((d) => structuredClone(d));
+  return { roots, nodes, children, joints, devices };
 }
 
 /** Insert copies of snapshot subtrees, each under its own parent; returns the new root ids in order.
@@ -826,6 +853,7 @@ export function cloneSubtrees(p: Project, snap: Snapshot, roots: { root: string;
   for (const j of snap.joints) {
     if (map.has(j.a) && map.has(j.b)) (p.joints ??= []).push({ ...structuredClone(j), id: newId(), a: map.get(j.a)!, b: map.get(j.b)! });
   }
+  for (const d of snap.devices) if (map.has(d.a) && map.has(d.b)) (p.devices ??= []).push({ ...structuredClone(d), id: newId(), a: map.get(d.a)!, b: map.get(d.b)! });
   // a copied hole cuts the copied parts, not the originals (one copied on its own still cuts what it did)
   for (const nid of map.values()) {
     const n = p.nodes[nid];
@@ -864,6 +892,7 @@ function removeNode(p: Project, id: string) {
   const parentKey = n.parentId ?? ROOT;
   p.children[parentKey] = (p.children[parentKey] ?? []).filter((c) => c !== id);
   delete p.nodes[id];
+  if (p.devices?.some((d) => d.a === id || d.b === id)) p.devices = p.devices.filter((d) => d.a !== id && d.b !== id);
   if (p.joints?.some((j) => j.a === id || j.b === id)) p.joints = p.joints.filter((j) => j.a !== id && j.b !== id);
 }
 

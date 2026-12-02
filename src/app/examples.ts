@@ -2,7 +2,9 @@
 // connections — nothing here is special-cased by the simulation.
 
 import * as THREE from 'three';
-import { emptyProject, ROOT, worldToLocal, type Part, type Project } from '../core/model';
+import { componentById, insertComponent } from '../components/catalog';
+import { findContact } from '../viewport/contacts';
+import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Project } from '../core/model';
 
 const part = (p: Project, x: Partial<Part> & Pick<Part, 'id' | 'name' | 'shape'>) => {
   p.nodes[x.id] = { type: 'part', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: null, ...x } as Part;
@@ -125,7 +127,7 @@ export interface TurbineOptions {
 
 /**
  * Owner's test #45: a small wind turbine made only of parts. Three flat aluminium blades fused to a hub
- * on a steel shaft that turns in a fixed tube (0.5 mm clearance) with two stoppers so it can't slide
+ * on a steel shaft that turns in a fixed tube (0.1 mm clearance, oiled: with 0.5 mm it circles in its bearing above 750 rpm) with two stoppers so it can't slide
  * out. Nothing tells it to spin: air pushes on the blades' faces, the shaft's contact with the tube
  * carries the rest. Axis along X, the wind blows along +X.
  */
@@ -141,8 +143,8 @@ export function turbineExample(o: TurbineOptions = {}): Project {
   const alongX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 90 * D); // a cylinder's Y axis → X
   let n = 0;
   const fuse = (a: string, b: string, at: THREE.Vector3) => (p.joints ??= []).push({ id: `j${n++}`, a, b, kind: 'fused', point: worldToLocal(p.nodes, a, [at.x, at.y, at.z]) });
-  part(p, { id: 'tube', name: 'Bearing tube', shape: { kind: 'cylinder', radius: 7, length: 30 }, shell: { hollow: true, wall: 2, openEnds: true }, ...pose(new THREE.Vector3(0, Y, 0), alongX), anchored: true, materialId: 'brass-c360' });
-  part(p, { id: 'shaft', name: 'Shaft Ø9, oiled (0.5 mm clearance)', surface: shaftSurface, shape: { kind: 'cylinder', radius: 4.5, length: 80 }, ...pose(new THREE.Vector3(-10, Y, 0), alongX), materialId: 'ss-304' });
+  part(p, { id: 'tube', name: 'Bearing tube', shape: { kind: 'cylinder', radius: 7, length: 30 }, shell: { hollow: true, wall: 2.4, openEnds: true }, ...pose(new THREE.Vector3(0, Y, 0), alongX), anchored: true, materialId: 'brass-c360' });
+  part(p, { id: 'shaft', name: 'Shaft Ø9, oiled (0.1 mm clearance)', surface: shaftSurface, shape: { kind: 'cylinder', radius: 4.5, length: 80 }, ...pose(new THREE.Vector3(-10, Y, 0), alongX), materialId: 'ss-304' });
   for (const [id, x] of [['stopFront', -16.5], ['stopBack', 16.5]] as const) {
     part(p, { id, name: `Stopper ${id === 'stopFront' ? 'front' : 'back'}`, shape: { kind: 'cylinder', radius: 9, length: 2 }, ...pose(new THREE.Vector3(x, Y, 0), alongX), materialId: 'ss-304' });
     fuse('shaft', id, new THREE.Vector3(x, Y, 0));
@@ -333,7 +335,36 @@ export function ballOnRodExample(): Project {
   return p;
 }
 
+/** A servo that swings an arm with a weight, beside a gearmotor with a wheel: real components doing what their data sheets say. */
+export function componentsExample(): Project {
+  const p = emptyProject();
+  p.name = 'Servo arm and motor';
+  const c = (id: string) => componentById(id)!;
+  // the servo lies on its side on a block, its shaft level, the arm out to the side
+  const servo = insertComponent(p, c('mg996r'), null, [0, 100, 0]);
+  p.nodes[servo].rotation = [90, 0, 0];
+  part(p, { id: 'block', name: 'Block', shape: { kind: 'box', width: 60, height: 80, depth: 40, fillet: 0 }, position: [10.2, 50.15, -10], anchored: true, materialId: 'birch-ply' });
+  const kid = (g: string, re: RegExp) => p.children[g].find((id) => re.test(p.nodes[id].name))!;
+  const fix = (a: string, b: string, kind: 'fused' | 'bolted' | 'press' = 'fused') => { const t = findContact(p, a, b); if (t) (p.joints ??= []).push({ id: `c-${a}-${b}`, a, b, kind, point: worldToLocal(p.nodes, a, [t.point.x, t.point.y, t.point.z]) }); };
+  fix('block', kid(servo, /^Case/), 'bolted');
+  const horn = worldTransform(p.nodes, kid(servo, /^Horn/)).t;
+  part(p, { id: 'arm', name: 'Arm', shape: { kind: 'box', width: 110, height: 10, depth: 3, fillet: 0 }, position: [horn[0] + 45, horn[1], horn[2] + 2.65] });
+  part(p, { id: 'load', name: 'Load 200 g', shape: { kind: 'cylinder', radius: 14, length: 41.5 }, position: [horn[0] + 90, horn[1], horn[2] + 2.65], rotation: [90, 0, 0], materialId: 'ss-304', massOverride: 0.2 });
+  fix(kid(servo, /^Horn/), 'arm', 'bolted'); fix('arm', 'load');
+  // a gearmotor clamped in a stand, with a wheel on its shaft
+  const motor = insertComponent(p, c('pololu-25d-47'), null, [-70, 60, 120]);
+  part(p, { id: 'stand', name: 'Motor stand', shape: { kind: 'box', width: 30, height: 47.6, depth: 40, fillet: 0 }, position: [-96, 23.8, 120], anchored: true, materialId: 'birch-ply' });
+  part(p, { id: 'wheel', name: 'Wheel Ø 80', shape: { kind: 'cylinder', radius: 40, length: 10 }, position: [-62, 60, 120], rotation: [0, 0, 90], materialId: 'pla' });
+  fix('stand', kid(motor, /^Motor/), 'bolted'); fix(kid(motor, /^Shaft/), 'wheel', 'press');
+  part(p, { id: 'floor', name: 'Floor', shape: { kind: 'box', width: 500, height: 10, depth: 400, fillet: 0 }, position: [0, -5, 60], anchored: true, materialId: 'birch-ply' });
+  const d = (g: string) => p.devices!.find((x) => p.children[g].includes(x.a))!;
+  d(servo).set = 40; d(motor).set = 0.5;
+  p.environment.airspeed = 0;
+  return p;
+}
+
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
+  { id: 'components', label: 'Servo arm and motor (real components)', build: () => componentsExample() },
   { id: 'pin-hinge', label: 'Pin hinge, built from parts', build: () => pinHingeExample() },
   { id: 'pin-hinge-no-stoppers', label: 'Pin hinge, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false }) },
   { id: 'drop', label: 'Sheet and ball let go from 5 m', build: () => dropExample() },

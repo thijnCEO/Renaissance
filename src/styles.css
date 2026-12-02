@@ -645,3 +645,18 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .vec3-inputs.two { grid-template-columns: 1fr 1fr; }
 .lost { pointer-events: auto; position: absolute; left: 50%; top: 42vh; transform: translateX(-50%); display: inline-flex; gap: 8px; align-items: center; padding: 10px 16px; border: 1px solid var(--hairline-bold); border-radius: var(--r-l); background: var(--surface-2); color: var(--text-1); box-shadow: var(--shadow-2); z-index: 12; }
 .lost kbd { font: 500 11px var(--font-mono); color: var(--text-3); background: none; border: 0; }
+
+/* ── Components ─────────────────────────────────────── */
+.components { position: absolute; left: 12px; top: 12px; bottom: 12px; width: 330px; max-width: calc(100% - 24px); z-index: 24; display: flex; flex-direction: column; background: var(--surface-1); border: 1px solid var(--hairline-strong); border-radius: var(--r-xl); box-shadow: var(--shadow-2); }
+.components header { display: flex; align-items: center; padding: 10px 10px 4px 16px; } .components h2 { flex: 1; margin: 0; font: 500 22px/28px var(--font-display); font-style: italic; }
+.components .search { margin: 2px 14px 8px; padding: 6px 10px; background: var(--surface-0); border: 1px solid var(--hairline-strong); border-radius: var(--r-m); outline: none; }
+.components .search:focus { border-color: var(--sanguine-text); }
+.components-scroll { overflow-y: auto; padding: 0 8px 10px; } .components h3 { margin: 10px 8px 4px; font: 600 11.5px/14px var(--font-ui); color: var(--text-2); }
+.component { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; text-align: left; background: none; border: 0; border-radius: var(--r-m); color: var(--text-2); font-size: 12px; line-height: 16px; }
+.component:hover { background: var(--hover); } .component strong { color: var(--text-1); font-weight: 600; font-size: 13px; } .component small { font: 450 11px/15px var(--font-mono); color: var(--text-3); }
+.sources a { color: var(--sanguine-text); }
+.drives { position: absolute; right: 16px; top: 64px; width: 270px; max-height: calc(100% - 240px); overflow-y: auto; z-index: 13; padding: 8px 12px 10px; background: color-mix(in srgb, var(--surface-2) 88%, transparent); backdrop-filter: var(--blur-panel); -webkit-backdrop-filter: var(--blur-panel); border-radius: var(--r-xl); box-shadow: var(--shadow-2), 0 0 0 1px color-mix(in srgb, var(--instrument) 45%, transparent); }
+.drives header { font: 600 11.5px/18px var(--font-ui); color: var(--text-2); } .drive { padding: 7px 0 3px; border-top: .5px solid var(--hairline); }
+.drive-head { display: flex; gap: 8px; font-size: 12px; color: var(--text-1); } .drive-head span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .drive-head .link { flex: none; font-size: 11.5px; }
+.drive-set { display: flex; align-items: center; gap: 8px; } .drive-set input { flex: 1; accent-color: var(--sanguine); } .drive-set strong { font: 500 12px var(--font-mono); min-width: 46px; text-align: right; }
+.drive-now { font: 450 11px/15px var(--font-mono); color: var(--text-3); } .drive-now.stalled { color: var(--danger); }

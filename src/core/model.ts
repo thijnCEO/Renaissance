@@ -57,6 +57,33 @@ export interface Hole {
 export interface Group extends NodeBase {
   type: 'group';
   collapsed: boolean;
+  /** set when this group is a real component from the list (src/components): its id there */
+  component?: string;
+}
+
+/**
+ * What the inside of a bought component does between two of its parts, where drawing every ball and winding would add
+ * nothing: a ball bearing (b turns in a about the axis, with the bearing's own friction), a motor (a source of torque
+ * with its real torque–speed line) or a servo (that motor plus its position control). Data: src/components/specs.ts.
+ * Nothing else is built in: what they manage to move, and how fast, follows from mass, contact and air.
+ */
+export interface Device {
+  id: string;
+  kind: 'bearing' | 'motor' | 'servo';
+  /** which real thing: key in src/components/specs.ts */
+  spec: string;
+  /** the part that holds (housing, outer ring) and the part that turns (shaft, inner ring) */
+  a: string;
+  b: string;
+  /** a point on the axis and its direction, in part a's frame (mm, unit vector) */
+  point: Vec3;
+  axis: Vec3;
+  /** motor: share of the supply voltage, −1 … 1; servo: the angle asked for, degrees */
+  set: number;
+  /** supply voltage, V (default: the one the data are for) */
+  volts?: number;
+  /** switched on when Play starts */
+  on: boolean;
 }
 
 export type SceneNode = Part | Group;
@@ -110,6 +137,8 @@ export interface Project {
   nodes: Record<string, SceneNode>;
   /** connections between parts (optional in older files) */
   joints?: Joint[];
+  /** what bought components do inside (bearings, motors, servos) */
+  devices?: Device[];
   /** Ordered child ids per parent ('root' for top level). */
   children: Record<string, string[]>;
   customMaterials: Material[];

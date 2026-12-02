@@ -8,7 +8,7 @@
 // Mass, centre of mass and inertia come from the exact physics core.
 
 import * as THREE from 'three';
-import type { Project, Part } from '../core/model';
+import { localToWorld, worldTransform, type Device, type Project, type Part } from '../core/model';
 import type { Material } from '../core/materials';
 import type { SurfaceCondition } from '../core/friction';
 import { rigidRoots } from '../core/structure';
@@ -83,7 +83,14 @@ export interface SimJoint {
   collide: boolean;
 }
 
-export interface SimScene { bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number; warnings: string[] }
+/** A bearing, motor or servo between two bodies (components/specs.ts): where its axis is, world, m. */
+export interface SimDevice {
+  id: string; name: string; device: Device;
+  bodyA: string; bodyB: string;
+  point: Vec3; axis: Vec3;
+}
+
+export interface SimScene { devices: SimDevice[]; /** component a part belongs to: its own pieces don't collide with each other */ componentOf: Map<string, string>; bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number; warnings: string[] }
 
 // Collider shrink: keeps exactly-touching parts from starting in deep contact. Kept tiny: at a few
 // tenths of a mm it would eat the clearance of a pin in a hole (session 2 contact-accuracy work).
@@ -416,6 +423,16 @@ export function buildSimScene(project: Project): SimScene {
   }
 
   const warnings: string[] = [];
+  const devices: SimDevice[] = [], componentOf = new Map<string, string>();
+  for (const p of parts) for (let g = p.parentId; g; g = project.nodes[g]?.parentId ?? null) { const n = project.nodes[g]; if (n?.type === 'group' && n.component) { componentOf.set(p.id, g); break; } }
+  for (const d of project.devices ?? []) {
+    const A = bodyOfPart.get(d.a), B = bodyOfPart.get(d.b);
+    if (!A || !B) continue;
+    const comp = componentOf.get(d.a), name = (comp && project.nodes[comp]?.name) || project.nodes[d.a]?.name || '?';
+    if (A === B) { warnings.push(`${name} can't turn: its turning part is joined to what it should turn in.`); continue; }
+    const w = worldTransform(project.nodes, d.a);
+    devices.push({ id: d.id, name, device: d, bodyA: A, bodyB: B, point: localToWorld(project.nodes, d.a, d.point).map((x) => x / 1000) as Vec3, axis: m3.mulVec(w.R, d.axis) });
+  }
   if (broken.size) {
     const names = (project.joints ?? []).filter((j) => broken.has(j.id)).map((j) => `${project.nodes[j.a]?.name} ↔ ${project.nodes[j.b]?.name}`);
     warnings.push(`${names.length === 1 ? 'A connection doesn’t hold' : `${names.length} connections don’t hold`}, because the parts don’t touch: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}.`);
@@ -425,5 +442,5 @@ export function buildSimScene(project: Project): SimScene {
     const names = legacy.map((j) => `${project.nodes[j.a]?.name ?? j.a} ↔ ${project.nodes[j.b]?.name ?? j.b}`).join(', ');
     warnings.push(`This file has ${legacy.length} old "${legacy[0].kind}" connection${legacy.length > 1 ? 's' : ''} (${names}). Play ignores ${legacy.length > 1 ? 'them' : 'it'} — build the mechanism from parts instead: a pin through hollow knuckles, with clearance and stoppers.`);
   }
-  return { bodies, joints: [], bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0, warnings };
+  return { devices, componentOf, bodies, joints: [], bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0, warnings };
 }

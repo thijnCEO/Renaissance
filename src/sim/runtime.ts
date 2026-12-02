@@ -11,7 +11,8 @@
 
 import initJolt from 'jolt-physics/wasm';
 import * as THREE from 'three';
-import type { SimScene, SimBody, SimCollider } from './simScene';
+import type { SimScene, SimBody, SimCollider, SimDevice } from './simScene';
+import { BEARINGS, ROTARY, SERVO_EASE, motorAmps, motorTorque } from '../components/specs';
 import { pairFriction } from '../core/friction';
 import type { Vec3 } from '../core/math';
 import type { AirProps, AirLoad } from '../core/air';
@@ -63,8 +64,12 @@ export interface SimOptions {
   air?: (AirProps & { /** wind, m/s, world */ wind: Vec3 }) | null;
 }
 
-/** Highest spin a body may have, rad/s (≈ 5000 rpm). */
-export const MAX_SPIN_RAD_S = 524;
+/** Highest spin a body may have, rad/s (≈ 40 000 rpm: small motors and model propellers). */
+export const MAX_SPIN_RAD_S = 4200;
+
+/** Farthest a body may turn in one step, rad. A gyroscope (steel wheel held at one end) at 800 rad/s, against the textbook:
+ *  0.42 rad per step: it loses a third of its speed and wanders off; 0.1 rad: its round walk is right to 1 % (session 7). */
+export const MAX_TURN = 0.11;
 
 /** Air forces are worked out every AIR_EVERY physics steps (1/240 s) and held in between. Why: air
  *  changes how a body moves over tens of milliseconds at the quickest (a light sheet settling to its
@@ -73,6 +78,10 @@ export const MAX_SPIN_RAD_S = 524;
 export const AIR_EVERY = 8;
 
 type BodyID = InstanceType<JoltModule['BodyID']>;
+
+interface Drive { d: SimDevice; hinge: InstanceType<JoltModule['HingeConstraint']>; set: number; on: boolean; volts?: number; /** rad turned since the start */ turned: number; last: number; torque: number; speed: number; /** s standing still at full power */ stalled: number }
+/** rpm and degrees of the shaft relative to its housing; torque it gives (N·m), current (A); a bearing's load (N) */
+export interface DriveReading { id: string; rpm: number; angle: number; torque: number; load: number; amps: number; stalled: boolean }
 
 export class Simulation {
   private jolt: InstanceType<JoltModule['JoltInterface']>;
@@ -87,6 +96,7 @@ export class Simulation {
   private tr: InstanceType<JoltModule['RVec3']>;
   /** every collider in the world, by the index stored as its sub-shape user data (0 = the floor) */
   private colliderOf: (SimCollider | null)[] = [null];
+  private ownPair = new Map<number, boolean>();
   private muCache = new Map<number, { static: number; kinetic: number }>();
   private listener: InstanceType<JoltModule['ContactListenerJS']>;
   /** latest air load on each moving body (body frame, moments about its centre of mass) */
@@ -149,6 +159,7 @@ export class Simulation {
     }
     this.warnings.push(...scene.warnings);
     for (const b of scene.bodies) this.bodies.set(b.id, this.addBody(b));
+    for (const d of scene.devices) this.addDevice(d);
   }
 
   private addBody(b: SimBody): BodyID {
@@ -192,10 +203,13 @@ export class Simulation {
     cs.mAllowSleeping = false;
     cs.mMaxLinearVelocity = 500 * K;
     // Jolt's default cap is 15π rad/s (450 rpm): it silently clipped every faster spin (a turbine, a fan,
-    // a drill). MAX_SPIN_RAD_S is above anything a real part of this size survives (a 100 mm steel disc
-    // bursts near 50 000 rpm); the step (1/1920 s) still resolves it: 0.27 rad per step at the cap.
+    // a drill). MAX_SPIN_RAD_S: above what small motors and model propellers do; a step of 1/1920 s is then up to a third
+    // of a turn, fine for round things in a bearing, too coarse for teeth or blades touching something that fast.
     cs.mMaxAngularVelocity = MAX_SPIN_RAD_S;
     cs.mLinearDamping = 0; cs.mAngularDamping = 0;
+    // a spinning body resists being tipped and tumbles about its middle axis: the −ω × (I ω) term, which the engine leaves
+    // out unless asked (found in session 7: no gyro could ever have worked)
+    cs.mApplyGyroscopicForce = true;
     const body = this.bi.CreateBody(cs);
     if (dyn) {
       // exact mass and inertia (principal moments + axes) from the physics core
@@ -205,6 +219,68 @@ export class Simulation {
     }
     this.bi.AddBody(body.GetID(), dyn ? Jm.EActivation_Activate : Jm.EActivation_DontActivate);
     return body.GetID();
+  }
+
+  // ─── Bearings, motors, servos (components/specs.ts) ─────────────────────
+  // Inside a bought component: an axis that b can only turn about, as its balls or bushings hold it, with that component's
+  // own friction, and for a motor a torque that follows its real torque–speed line. The engine solves "turn toward this
+  // speed with at most this torque"; speed and torque are set from the line every step, so light loads run at the no-load
+  // speed, heavy ones slow it, too heavy ones stall it, and everything pushes back on the housing.
+  readonly drives = new Map<string, Drive>();
+  private addDevice(d: SimDevice) {
+    const Jm = J!, h = new Jm.HingeConstraintSettings(), P = d.point, A = new THREE.Vector3(...d.axis).normalize(), N = new THREE.Vector3(Math.abs(A.x) < 0.9 ? 1 : 0, Math.abs(A.x) < 0.9 ? 0 : 1, 0).cross(A).normalize();
+    h.mSpace = Jm.EConstraintSpace_WorldSpace;
+    h.mPoint1 = h.mPoint2 = new Jm.RVec3(P[0] * K, P[1] * K, P[2] * K);
+    h.mHingeAxis1 = h.mHingeAxis2 = new Jm.Vec3(A.x, A.y, A.z);
+    h.mNormalAxis1 = h.mNormalAxis2 = new Jm.Vec3(N.x, N.y, N.z);
+    h.mNumVelocityStepsOverride = VELOCITY_STEPS; h.mNumPositionStepsOverride = POSITION_STEPS;
+    const c = Jm.castObject(h.Create(this.body(d.bodyA), this.body(d.bodyB)), Jm.HingeConstraint);
+    this.jolt.GetPhysicsSystem().AddConstraint(c);
+    this.drives.set(d.id, { d, hinge: c, set: d.device.on ? d.device.set : d.device.kind === 'servo' ? d.device.set : 0, on: d.device.on, volts: d.device.volts, turned: 0, last: 0, torque: 0, speed: 0, stalled: 0 });
+  }
+  /** Change what a motor or servo is told (see Device.set), or switch it on or off. */
+  drive(id: string, set: number, on: boolean) { const x = this.drives.get(id); if (x) { x.set = set; x.on = on; } }
+  private applyDrives(dt = this.step) {
+    for (const x of this.drives.values()) {
+      // impulses read back below are those of the previous step, which may have been a smaller one
+      const c = x.hinge, was = this.lastDt || dt;
+      // angle that keeps counting past half a turn, and speed of b about the axis relative to a
+      const a = c.GetCurrentAngle(), da = Math.atan2(Math.sin(a - x.last), Math.cos(a - x.last));
+      x.turned += da; x.last = a;
+      const wa = this.bi.GetAngularVelocity(this.bodies.get(x.d.bodyA)!), ax = this.axisNow(x), A = [wa.GetX(), wa.GetY(), wa.GetZ()], wb = this.bi.GetAngularVelocity(this.bodies.get(x.d.bodyB)!);
+      const w = (wb.GetX() - A[0]) * ax.x + (wb.GetY() - A[1]) * ax.y + (wb.GetZ() - A[2]) * ax.z;
+      x.speed = w;
+      const m = c.GetMotorSettings();
+      if (x.d.device.kind === 'bearing') {
+        const s = BEARINGS[x.d.device.spec];
+        if (!s) continue;
+        // friction of the balls under the load the bearing carried in the last step, plus grease and seals
+        const l = c.GetTotalLambdaPosition(), load = Math.hypot(l.GetX(), l.GetY(), l.GetZ()) / was / K;
+        c.SetMaxFrictionTorque((s.idle + 0.5 * s.mu * load * s.bore) * K * K);
+        x.torque = load;
+        continue;
+      }
+      const s = ROTARY[x.d.device.spec];
+      if (!s) continue;
+      x.torque = c.GetTotalLambdaMotor() / was / (K * K);
+      if (!x.on) { c.SetMotorState(J!.EMotorState_Off); c.SetMaxFrictionTorque(s.drag * K * K); x.torque = 0; continue; }
+      let level = x.set;
+      if (x.d.device.kind === 'servo') { const r = ((s.range ?? 90) * Math.PI) / 180, goal = Math.max(-r, Math.min(r, (x.set * Math.PI) / 180)); level = Math.max(-1, Math.min(1, (goal - x.turned) / SERVO_EASE)); }
+      const volts = x.volts ?? s.volts, T = Math.abs(motorTorque(s, w, level, volts));
+      m.mMinTorqueLimit = -T * K * K; m.mMaxTorqueLimit = T * K * K;
+      c.SetMotorState(J!.EMotorState_Velocity);
+      c.SetTargetAngularVelocity((level * s.free * volts) / s.volts);
+      c.SetMaxFrictionTorque(0);
+      x.stalled = Math.abs(level) > 0.9 && Math.abs(w) < 0.03 * s.free ? x.stalled + dt : 0;
+    }
+  }
+  private axisNow(x: Drive): THREE.Vector3 {
+    const r = this.bi.GetRotation(this.bodies.get(x.d.bodyA)!);
+    return this.av.set(...x.d.axis).normalize().applyQuaternion(this.aq.set(r.GetX(), r.GetY(), r.GetZ(), r.GetW()));
+  }
+  /** What every motor, servo and bearing is doing right now. */
+  driveReadings(): DriveReading[] {
+    return [...this.drives.values()].map((x) => { const s = ROTARY[x.d.device.spec]; return { id: x.d.id, rpm: (x.speed * 60) / (2 * Math.PI), angle: (x.turned * 180) / Math.PI, torque: x.d.device.kind === 'bearing' ? 0 : x.torque, load: x.d.device.kind === 'bearing' ? x.torque : 0, amps: s && x.on ? motorAmps(s, x.torque) : 0, stalled: x.stalled > 0.15 }; });
   }
 
   private body(bid: string) { return this.jolt.GetPhysicsSystem().GetBodyLockInterfaceNoLock().TryGetBody(this.bodies.get(bid)!); }
@@ -324,11 +400,33 @@ export class Simulation {
     while (this.acc >= this.step) {
       if (this.air) { if (this.stepCount % AIR_EVERY === 0) this.updateAir(); this.applyAir(); }
       this.stepCount++;
+      if (this.drives.size) this.applyDrives();
       this.applyHand();
-      this.jolt.Step(this.step, 1);
+      if (this.stepCount % 16 === 1) this.finer = this.finerSteps();
+      if (this.finer === 1) this.jolt.Step(this.step, 1);
+      else {
+        // the same push in every small step: the engine clears forces after each one
+        const dt = this.step / this.finer;
+        for (let k = 0; k < this.finer; k++) {
+          if (k) { if (this.air) this.applyAir(); if (this.drives.size) this.applyDrives(dt); this.applyHand(); }
+          this.jolt.Step(dt, 1);
+          this.lastDt = dt;
+        }
+      }
+      if (this.finer === 1) this.lastDt = this.step;
       this.acc -= this.step;
       this.time += this.step;
     }
+  }
+  /** Small steps inside one step while something spins fast, so it turns at most MAX_TURN per step. */
+  private finer = 1;
+  private lastDt = 0;
+  private finerSteps(): number {
+    let w = 0;
+    for (const b of this.scene.bodies) if (!b.anchored) { const a = this.bi.GetAngularVelocity(this.bodies.get(b.id)!); w = Math.max(w, Math.hypot(a.GetX(), a.GetY(), a.GetZ())); }
+    let n = 1;
+    while (n < 8 && (w * this.step) / n > MAX_TURN) n *= 2;
+    return n;
   }
 
   /** Called by the engine for each touching pair of surfaces, every step: set their friction. */
@@ -338,6 +436,12 @@ export class Simulation {
     const m = Jm.wrapPointer(mp, Jm.ContactManifold), s = Jm.wrapPointer(sp, Jm.ContactSettings);
     const i1 = b1.GetShape().GetSubShapeUserData(m.mSubShapeID1), i2 = b2.GetShape().GetSubShapeUserData(m.mSubShapeID2);
     const key = i1 < i2 ? i1 * 65536 + i2 : i2 * 65536 + i1;
+    // the pieces of one bought component are held by its inside (addDevice), not by rubbing on each other
+    if (this.scene.componentOf.size) {
+      let own = this.ownPair.get(key);
+      if (own === undefined) { const p1 = this.colliderOf[i1]?.partId, p2 = this.colliderOf[i2]?.partId, g = p1 && this.scene.componentOf.get(p1); own = !!g && !!p2 && g === this.scene.componentOf.get(p2); this.ownPair.set(key, own); }
+      if (own) { s.mIsSensor = true; return; }
+    }
     let mu = this.muCache.get(key);
     if (!mu) {
       const c1 = this.colliderOf[i1] ?? null, c2 = this.colliderOf[i2] ?? null;

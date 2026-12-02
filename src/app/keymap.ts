@@ -12,6 +12,7 @@ import { eulerFromMatrix } from './store';
 import type { ShapeKind } from '../core/shapes';
 import { handlesFor } from '../viewport/ResizeHandles';
 import { useLayout, togglePanel, toggleAllPanels } from './layout';
+import { useComponentList } from '../ui/Components';
 import { togglePlay, reset as resetSim } from '../sim/controller';
 
 export interface Binding {
@@ -112,6 +113,7 @@ export const BINDINGS: Binding[] = [
   { group: 'View', keys: ['⇧', 'Space'], label: 'Reset the simulation', match: (e) => e.key === ' ' && e.shiftKey, run: () => resetSim() },
   // Create
   { group: 'Create', keys: ['N'], label: 'New part menu', match: (e) => plain(e) && !e.shiftKey && k(e) === 'n', run: () => st().setOverlay('add') },
+  { group: 'Create', keys: ['⇧', 'N'], label: 'Component list: real bearings, servos, motors…', match: (e) => e.shiftKey && plain(e) && k(e) === 'n', run: () => useComponentList.setState((s) => ({ open: !s.open })) },
   { group: 'Create', keys: ['⌘', 'G'], label: 'Group selection', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'g', run: () => st().groupSelection() },
   { group: 'Create', keys: ['⇧', '⌘', 'G'], label: 'Ungroup (keep the parts)', match: (e) => cmd(e) && e.shiftKey && k(e) === 'g', run: () => st().ungroup(st().selection) },
   { group: 'Create', keys: ['⌘', 'J'], label: 'Join the selected parts to the last one (one piece), where they touch', match: (e) => cmd(e) && k(e) === 'j', run: () => {
@@ -148,7 +150,7 @@ export const BINDINGS: Binding[] = [
 
   // Select & edit
   { group: 'Select & edit', keys: ['⌘', 'A'], label: 'Select all', match: (e) => cmd(e) && k(e) === 'a', run: () => st().select(Object.keys(st().project.nodes)) },
-  { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { if (st().splitPick || st().warpPick) { useStore.setState({ splitPick: null, warpPick: null }); return; } st().setOverlay(null); if (!st().selection.length && st().focus) st().setFocus(null); st().select([]); } },
+  { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { if (useComponentList.getState().open) { useComponentList.setState({ open: false }); return; } if (st().splitPick || st().warpPick) { useStore.setState({ splitPick: null, warpPick: null }); return; } st().setOverlay(null); if (!st().selection.length && st().focus) st().setFocus(null); st().select([]); } },
   { group: 'Select & edit', keys: ['⌫'], label: 'Delete', match: (e) => !cmd(e) && (e.key === 'Backspace' || e.key === 'Delete'), run: () => st().selection.length && st().deleteNodes(st().selection) },
   { group: 'Select & edit', keys: ['⇧', 'H'], label: 'Hide selected', match: (e) => plain(e) && e.shiftKey && k(e) === 'h', run: () => st().selection.forEach((id) => st().updateNode(id, { visible: false })) },
   { group: 'Select & edit', keys: ['⌥', 'H'], label: 'Show everything', match: (e) => e.altKey && !cmd(e) && (k(e) === 'h' || e.code === 'KeyH'), run: () => st().commit((p) => Object.values(p.nodes).forEach((n) => { n.visible = true; })) },

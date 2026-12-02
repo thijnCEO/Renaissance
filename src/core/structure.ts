@@ -48,6 +48,8 @@ export function loadPath(p: Project, massOf: (id: string) => number): LoadPath {
   const bodies = bodyIndex(p);
   // only connections that touch carry load: glue or a bolt holds nothing across a gap (owner #90)
   const joints = jointsOf(p).filter((j) => p.nodes[j.a] && p.nodes[j.b] && (!isRigidJoint(j.kind) || jointTouches(p, j)));
+  // a bearing, motor or servo holds its turning part too: the load goes through it
+  for (const d of p.devices ?? []) if (p.nodes[d.a] && p.nodes[d.b]) joints.push({ id: d.id, a: d.a, b: d.b, kind: 'press', point: d.point });
   const adj = new Map<string, { other: string; joint: Joint }[]>();
   for (const j of joints) {
     (adj.get(j.a) ?? adj.set(j.a, []).get(j.a)!).push({ other: j.b, joint: j });
@@ -224,10 +226,14 @@ export function rigidRoots(p: Project, holds: (j: Joint) => boolean = () => true
   for (const j of p.joints ?? []) if (p.nodes[j.a] && p.nodes[j.b] && isRigidJoint(j.kind) && holds(j)) parent.set(find(j.a), find(j.b));
   return find;
 }
+/** For editing: a component's turning part comes along when you move it, and what is fixed to it too. */
+function editRoots(p: Project): (id: string) => string {
+  return rigidRoots({ ...p, joints: [...(p.joints ?? []), ...(p.devices ?? []).map((d): Joint => ({ id: d.id, a: d.a, b: d.b, kind: 'press', point: d.point }))] });
+}
 
 /** Every part rigidly connected (directly or through others) to any of the given parts, including them. */
 export function rigidClusterOf(p: Project, partIds: string[]): string[] {
-  const find = rigidRoots(p);
+  const find = editRoots(p);
   const roots = new Set(partIds.map(find));
   return Object.values(p.nodes).filter((n) => n.type === 'part' && roots.has(find(n.id))).map((n) => n.id);
 }

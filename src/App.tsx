@@ -11,6 +11,7 @@ import { reset as resetSim } from './sim/controller';
 import { EXAMPLES } from './app/examples';
 import { shelfList, openFromShelf, type ShelfEntry } from './app/shelf';
 import { Guard } from './ui/Guard';
+import { ComponentList, DriveControls, useComponentList } from './ui/Components';
 import { useLayout, togglePanel, LEFT, RIGHT } from './app/layout';
 import { Overlays } from './ui/Overlays';
 import { WhyPanel } from './ui/Why';
@@ -69,6 +70,8 @@ export default function App() {
           <Guard name="attitude instrument"><AttitudeSlot /></Guard>
           <Guard name="legend"><StructureLegend /></Guard>
           <Guard name="Play bar"><PlayBar /></Guard>
+          <Guard name="controls"><DriveControls /></Guard>
+          <Guard name="component list"><ComponentList /></Guard>
           <Guard name="assistant"><AssistantPanel /></Guard>
           <Guard name="menus"><Overlays /></Guard>
           <Guard name="Why? panel"><WhyPanel /></Guard>
@@ -129,6 +132,7 @@ function FoldAll() {
 
 function Toolbar() {
   const { undo, redo, addPart, addGroup, setView, setAssistantOpen } = useStore.getState();
+  const listOpen = useComponentList((s) => s.open);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const view = useStore((s) => s.view);
@@ -170,6 +174,9 @@ function Toolbar() {
         ))}
         <button className="tool labeled" title="Add group (sub-assembly)" onClick={() => addGroup()}>
           <Icon name="folder" /><span>Group</span>
+        </button>
+        <button className={`tool labeled ${listOpen ? 'on' : ''}`} title="Components: real bearings, servos, motors… (⇧N)" onClick={() => useComponentList.setState({ open: !listOpen })}>
+          <Icon name="components" /><span>Components</span>
         </button>
       </div>
       <div className="title" data-tauri-drag-region>{name}{dirty && <span className="dirty" title="Unsaved changes" />}</div>

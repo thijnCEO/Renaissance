@@ -24,6 +24,7 @@ export class Simulation {
   readonly bodies = new Map<string, RAPIER.RigidBody>();
   readonly joints = new Map<string, RAPIER.ImpulseJoint>();
   time = 0;
+  readonly warnings: string[] = [];
   private acc = 0;
 
   constructor(readonly scene: SimScene, opts: SimOptions) {
@@ -50,10 +51,29 @@ export class Simulation {
     }
     const body = this.world.createRigidBody(desc);
     for (const c of b.colliders) {
-      const cd = RAPIER.ColliderDesc.convexHull(c.points);
-      if (!cd) continue;
-      cd.setDensity(0).setFriction(c.friction).setRestitution(c.restitution);
-      this.world.createCollider(cd, body);
+      const make = (): RAPIER.ColliderDesc | null => {
+        const s = c.shape;
+        switch (s.kind) {
+          case 'hull': return RAPIER.ColliderDesc.convexHull(s.points);
+          case 'roundCuboid': return s.radius > 1e-4 ? RAPIER.ColliderDesc.roundCuboid(s.half[0], s.half[1], s.half[2], s.radius) : RAPIER.ColliderDesc.cuboid(s.half[0], s.half[1], s.half[2]);
+          case 'ball': return RAPIER.ColliderDesc.ball(s.radius);
+          case 'cylinder': return RAPIER.ColliderDesc.cylinder(s.halfHeight, s.radius);
+          case 'capsule': return RAPIER.ColliderDesc.capsule(s.halfHeight, s.radius);
+        }
+      };
+      const finish = (cd: RAPIER.ColliderDesc) => cd
+        .setTranslation(c.position[0], c.position[1], c.position[2])
+        .setRotation({ x: c.rotation[0], y: c.rotation[1], z: c.rotation[2], w: c.rotation[3] })
+        .setDensity(0).setFriction(c.friction).setRestitution(c.restitution);
+      try {
+        const cd = make();
+        if (!cd) throw new Error('no shape');
+        this.world.createCollider(finish(cd), body);
+      } catch {
+        // a hull the engine can't build: fall back to the part's bounding box (never crash Play)
+        this.world.createCollider(finish(RAPIER.ColliderDesc.cuboid(...c.fallbackHalf)), body);
+        this.warnings.push(`Simplified collision shape for ${c.partId}`);
+      }
     }
     return body;
   }

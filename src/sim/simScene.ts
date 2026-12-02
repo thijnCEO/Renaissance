@@ -14,7 +14,24 @@ import { materialLookup } from '../app/store';
 import { getGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
 
-export interface SimCollider { partId: string; points: Float32Array; friction: number; restitution: number }
+export type ColliderShape =
+  | { kind: 'hull'; points: Float32Array }
+  | { kind: 'roundCuboid'; half: Vec3; radius: number }
+  | { kind: 'ball'; radius: number }
+  | { kind: 'cylinder'; halfHeight: number; radius: number }
+  | { kind: 'capsule'; halfHeight: number; radius: number };
+
+export interface SimCollider {
+  partId: string;
+  shape: ColliderShape;
+  /** pose in the body frame (m, quaternion); identity for hulls whose points are already in the body frame */
+  position: Vec3;
+  rotation: [number, number, number, number];
+  /** fallback box half-extents (m) in case a hull can't be built */
+  fallbackHalf: Vec3;
+  friction: number;
+  restitution: number;
+}
 
 export interface SimBody {
   id: string;
@@ -131,7 +148,40 @@ function partHulls(part: Part): number[][][] {
     }
     return hulls;
   }
-  return [uniquePoints(getGeometry(s, { hollow: false, wall: 0, openEnds: false }))];
+  if (s.kind === 'cone' || s.kind === 'cylinder') {
+    const n = sidesOf(s.sides) || 24;
+    const rB = s.kind === 'cone' ? s.radiusBottom : s.radius, rT = s.kind === 'cone' ? s.radiusTop : s.radius;
+    const pts: number[][] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n;
+      pts.push([Math.sin(a) * rB, -s.length / 2, Math.cos(a) * rB]);
+      if (rT > 0.01) pts.push([Math.sin(a) * rT, s.length / 2, Math.cos(a) * rT]);
+    }
+    if (rT <= 0.01) pts.push([0, s.length / 2, 0]);
+    return [pts];
+  }
+  const all = uniquePoints(getGeometry(s, { hollow: false, wall: 0, openEnds: false }));
+  // keep hulls small: an even subset is plenty for a convex outline
+  const step = Math.max(1, Math.floor(all.length / 160));
+  return [all.filter((_, i) => i % step === 0)];
+}
+
+/** Exact engine primitives for solid round/box shapes (fast, robust, exactly round). */
+function primitiveCollider(part: Part): ColliderShape | null {
+  if (part.shell.hollow) return null;
+  const s = part.shape;
+  const k = SHRINK_MM;
+  const m = (v: number) => Math.max(v, 0.05) / 1000;
+  switch (s.kind) {
+    case 'box': {
+      const r = Math.min(s.fillet, s.width / 2, s.height / 2, s.depth / 2);
+      return { kind: 'roundCuboid', half: [m(s.width / 2 - r - k), m(s.height / 2 - r - k), m(s.depth / 2 - r - k)], radius: r / 1000 };
+    }
+    case 'sphere': return { kind: 'ball', radius: m(s.radius - k) };
+    case 'cylinder': return sidesOf(s.sides) ? null : { kind: 'cylinder', halfHeight: m(s.length / 2 - k), radius: m(s.radius - k) };
+    case 'capsule': return { kind: 'capsule', halfHeight: m(Math.max(0, s.length / 2 - s.radius)), radius: m(s.radius - k) };
+    default: return null;
+  }
 }
 
 function shrink(points: number[][]): number[][] {
@@ -181,14 +231,23 @@ export function buildSimScene(project: Project): SimScene {
       const mat = lookup(part.materialId);
       const local = toBody.clone().multiply(worldMatrix(project, id));
       partLocal.set(id, local);
-      for (const hull of partHulls(part)) {
-        const pts = shrink(hull).map((p) => new THREE.Vector3(...p).applyMatrix4(local));
-        colliders.push({
-          partId: id,
-          points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])),
-          friction: mat?.friction ?? 0.5,
-          restitution: mat?.restitution ?? 0.3,
-        });
+      const friction = mat?.friction ?? 0.5, restitution = mat?.restitution ?? 0.3;
+      const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scl = new THREE.Vector3();
+      local.decompose(pos, rot, scl);
+      const pose = { position: [pos.x / 1000, pos.y / 1000, pos.z / 1000] as Vec3, rotation: [rot.x, rot.y, rot.z, rot.w] as [number, number, number, number] };
+      const ext = getGeometry(part.shape, part.shell).boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5 / 1000);
+      const fallbackHalf: Vec3 = [ext.x, ext.y, ext.z];
+      const prim = primitiveCollider(part);
+      if (prim) {
+        colliders.push({ partId: id, shape: prim, ...pose, fallbackHalf, friction, restitution });
+      } else {
+        for (const hull of partHulls(part)) {
+          const pts = shrink(hull).map((p) => new THREE.Vector3(...p).applyMatrix4(local));
+          colliders.push({
+            partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) },
+            position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution,
+          });
+        }
       }
       const box = getGeometry(part.shape, part.shell).boundingBox!.clone().applyMatrix4(worldMatrix(project, id));
       groundY = Math.min(groundY, box.min.y);

@@ -5,7 +5,8 @@
 
 ## 0. Work in progress right now (update before/after every step)
 
-- **Current step:** fixing Play mode in the browser ("expected instance of p" from Rapier when pressing Play; Node tests pass). Excluding Rapier from Vite pre-bundling did not fix it. Next: reproduce in Node with the exact scene.
+- **Fixed:** Play crashed ("expected instance of p") because rounded boxes produced ~1000-point hull clouds that Rapier's WASM hull builder rejected. Now: exact primitive colliders (round-cuboid, ball, cylinder, capsule), small hulls for frustums/facets/wings/hollow walls, bounding-box fallback + `sim.warnings` (never crash). Regression test `src/sim/colliders.test.ts`. Vite also excludes Rapier from pre-bundling. 66 tests.
+- **Current step:** remove preset hinge/slider from UI + hinge example; remove remaining eyebrows; don't report joined overlaps as collisions. Then rigid-cluster editing (⌥ to detach) and grab-and-drag in Play.
 - **Decisions this round (owner prompts #32–34 in docs/PROMPT_LOG.md):**
   - **No preset mechanisms.** Remove "hinge"/"slider" connection types and the hinge example from the UI. Connections = how material is joined only (fused / glued / bolted / press-fit). Mechanisms must be *built* from shapes and emerge from contact (pin in a hole, clearance, stoppers, living hinges…). The engine's revolute/prismatic code in `src/sim` stays but is not exposed.
   - Remove all curved accent bars on rounded cards (toasts, callouts, messages, chips) and mouse focus rings — "eyebrows".
@@ -34,7 +35,8 @@ Workflow the owner described: upload sketches/photos → AI builds a 3D model fr
 - Keep a handoff note + changelog current after every change.
 
 ### THE guiding principle (owner, verbatim intent)
-**Build a system that simulates the real world, not features that are good at one thing.** A hinge, a glider with ailerons, a car, a knife must *emerge* from general bodies + connections + materials + surfaces + air + gravity + heat + time. Visualisations (wind tunnel streamlines, heat map, stress) are **lenses** on one simulated state; hovering anything shows its local state (temperature, material, stress, airflow) in the Renaissance style. Full write-up and layered plan: **`docs/simulation-principle.md`** — read it before building any simulation feature.
+**Build a system that simulates the real world, not features that are good at one thing.** A hinge, a glider with ailerons, a car, a knife must *emerge* from general bodies + connections + materials + surfaces + air + gravity + heat + time. Visualisations (wind tunnel streamlines, heat map, stress) are **lenses** on one simulated state; hovering anything shows its local state (temperature, material, stress, airflow) in the Renaissance style. **Hard rule (owner, prompt #35):** if it wouldn't work in real life it must not work in the simulation; if it would, it must — because of physics, shapes and connections, never because of a feature label (no preset hinges/mechanisms).
+Full write-up and layered plan: **`docs/simulation-principle.md`** — read it before building any simulation feature.
 
 ## 2. Run it
 

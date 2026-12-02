@@ -233,3 +233,15 @@
 > dont have 'preset' hinges. build the system that allowes me to build a hinge
 
 **Interpretation & decision:** remove "hinge" and "slider" as connection types from the UI and remove the hinge example. Connections describe only how material is joined (fused / glued / bolted / press-fit). Any mechanism (pin hinge, living hinge, ball joint, pivot bolt…) must be *built* from shapes and emerge from contact physics. Build general capabilities instead: holes & cuts (boolean subtract), loose parts held by contact, clearance measurement, Play mode. Engine-level joint code stays dormant (not exposed) — documented in HANDOFF.
+
+### 35 — Physics decides, not labels
+> because what you have now shouldnt even work. thats what i meant. what i described 'should' work in real life so it SHOULD work in our simulation. not because 'oh its a hinge in the program so it does that' no, because the physics, shapes, and connections allow it to do that.
+
+**Interpretation (now a hard rule in HANDOFF):** if something wouldn't work in real life it must not work in the simulation, and if it would, it must — because of physics, shapes and connections, never because of a feature label.
+
+### 36 — Dragging ignores connections (screenshots 8–9: top leaf dragged straight up off the "hinge")
+> proves my point. in real life wouldnt have worked.
+>
+> also why can i just move shit like this? if this was really a hinge with connector shouldnt it just go side to side, still connected? of course with keybind or something so it stays attached. find the logical thing to do please
+
+**Interpretation & decision:** (1) editing respects real connections — dragging a part moves its whole rigidly-joined cluster (fused/glued/bolted/press); hold ⌥ while dragging to deliberately detach (breaks those joints, with feedback); (2) posing respects physics — in Play/paused, grab-and-drag any part with a spring "hand"; motion is decided by contacts/gravity, so mechanisms move the way their shapes allow (a leaf on a pin swings, a loose pin slides out). No hinge-specific code.

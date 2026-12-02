@@ -363,3 +363,8 @@
 > Am I crazy or is this not a new session?
 
 **Answer given:** correct, it is the same session (session 2). The #46 brief was pasted into this session, and I read it as "continue here", so steps 1 and 3–6 were all done in session 2. A new session only starts when the owner opens one in the Claude app, or asks me to start one for them.
+
+### 48
+> Yes and pick up where you have to with my notes and test idea. And the holes and cuts.
+
+**Interpretation:** yes, start the new session from here. It should pick up exactly where session 2 stopped, with all the owner's notes (prompt log, HANDOFF §0.5 ideas), the turbine test idea (#45) and next task holes & cuts. **Outcome:** session 3 created as a cloud session on `thijnCEO/Renaissance` (main), with the brief below; session 2 stops building.

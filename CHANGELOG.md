@@ -4,6 +4,12 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-01 (session 1)
 
+### Added — copy, paste, smart duplicate, patterns
+- `⌘C` / `⌘V` (paste in place) with subtree cloning that also copies the joints inside the copied parts.
+- **Smart duplicate**: `⌘D`, move/turn the copy, `⌘D` again repeats the same offset (serrated edges, rows of ribs).
+- **Repeat** inspector section (single, group or multi-selection): *in a row* (step X/Y/Z) or *around a circle* (axis, spread angle — drone arms, bolt circles).
+- Tests for all of the above (56 total).
+
 ### Added — connections & structure check (general engineering, not just aircraft)
 - **Joints** (`Project.joints`): bonded / bolted (with M2–M6 fastener count) / hinge / press-fit, stored in part `a`'s local frame so they move with the part. **Support** flag per part (default: heaviest part of each body).
 - **Load path** (`src/core/structure.ts`): tree from each body's support through the joints; parts not linked to their support are **floating** ("grouping ≠ attaching").

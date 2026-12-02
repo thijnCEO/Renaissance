@@ -96,7 +96,9 @@ export const BINDINGS: Binding[] = [
   { group: 'Create', keys: ['⌘', 'G'], label: 'Group selection', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'g', run: () => st().groupSelection() },
   { group: 'Create', keys: ['⇧', '⌘', 'G'], label: 'Ungroup (keep the parts)', match: (e) => cmd(e) && e.shiftKey && k(e) === 'g', run: () => st().ungroup(st().selection) },
   { group: 'Create', keys: ['⌘', 'J'], label: 'Connect two selected parts (glue)', match: (e) => cmd(e) && k(e) === 'j', run: () => { const s = st().selection.filter((id) => st().project.nodes[id]?.type === 'part'); if (s.length === 2) st().connect(s[0], s[1], 'bonded'); } },
-  { group: 'Create', keys: ['⌘', 'D'], label: 'Duplicate', match: (e) => cmd(e) && k(e) === 'd', run: () => st().duplicate(st().selection) },
+  { group: 'Create', keys: ['⌘', 'C'], label: 'Copy', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'c', run: () => st().copy() },
+  { group: 'Create', keys: ['⌘', 'V'], label: 'Paste (in place)', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'v', run: () => st().paste() },
+  { group: 'Create', keys: ['⌘', 'D'], label: 'Duplicate — again repeats your last offset', match: (e) => cmd(e) && k(e) === 'd', run: () => st().duplicate(st().selection) },
   { group: 'Create', keys: ['⌘', 'K'], label: 'AI assistant', match: (e) => cmd(e) && k(e) === 'k', run: () => st().setAssistantOpen(!st().assistantOpen) },
 
   // Transform

@@ -1,7 +1,7 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: 2026-12-01, session 1 (continued, local only — no GitHub remote yet). State: **green** (typecheck clean, 52/52 tests, build OK).
+> Last updated: 2026-12-01, session 1 (continued, local only — no GitHub remote yet). State: **green** (typecheck clean, 56/56 tests, build OK).
 
 ## 1. What Renaissance is (owner's vision)
 
@@ -91,7 +91,7 @@ Original design notes (kept for reference):
 - Declutter while dragging (hide dimensions/instruments).
 
 ### C. Modelling power
-- **Copy/paste** (⌘C/⌘V) and **repeat last duplicate offset** (⇧⌘D) + array tool (count, spacing, circular) — e.g. serrated knife grooves.
+- ✅ Copy/paste, smart duplicate (⌘D repeats last offset), Repeat (row / circle) — done. Next: "cut" patterns once boolean subtract exists (serrations as grooves).
 - **Remove material**: "cut" parts (role `cut`) subtracting from intersecting parts via `manifold-3d` (exact booleans + volumes; research recommends it). Physics: subtract intersection mass props.
 - **Overlap region**: show where two parts intersect (hatched rose mesh from Manifold intersection) + overlap volume; joints mark intentional overlaps (e.g. spar through wing) so they stop being flagged.
 - **Hollow wing with different skin thickness** top/bottom (skinProps per edge thickness) and "make your own wing" controls (taper, sweep, twist, dihedral, ribs/spar placement).

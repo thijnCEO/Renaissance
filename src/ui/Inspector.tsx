@@ -3,6 +3,7 @@ import { useStore } from '../app/store';
 import { useMass, useMaterials, useKernel } from '../app/derived';
 import { KStat } from './Why';
 import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
+import { PatternSection } from './Pattern';
 import { nodeMassProps } from '../core/massProperties';
 import { MATERIAL_CATEGORIES, specificStiffness, specificStrength, type Material } from '../core/materials';
 import type { Part, Group, SceneNode } from '../core/model';
@@ -50,6 +51,7 @@ function MultiSelection({ ids }: { ids: string[] }) {
         </div>
       </Section>
       <MultiTools ids={ids} />
+      <PatternSection ids={ids} />
     </div>
   );
 }
@@ -217,6 +219,7 @@ function PartInspector({ part }: { part: Part }) {
       <TransformSection node={part} />
       <ConnectionsSection part={part} />
       <StrengthSection part={part} />
+      <PatternSection ids={[part.id]} />
 
       {mp && (
         <Section title="Calculated · click a value for “why?”">
@@ -299,6 +302,7 @@ function GroupInspector({ group }: { group: Group }) {
         <Stat label="Contents" value={`${(project.children[group.id] ?? []).length} items`} />
       </Section>
       <TransformSection node={group} />
+      <PatternSection ids={[group.id]} />
       <p className="hint small">Drag parts onto this group in the outliner to attach them.</p>
     </div>
   );

@@ -12,7 +12,7 @@ import { findContact } from '../viewport/contacts';
 import { nodeBounds } from '../viewport/explode';
 import { defaultShape, type ShapeKind } from '../core/shapes';
 import { PRESET_MATERIALS, type Material } from '../core/materials';
-import { m3, v3 } from '../core/math';
+import { m3, v3, rotationFromEulerDeg } from '../core/math';
 
 export type GizmoMode = 'translate' | 'rotate' | 'size' | 'none';
 export type RightTab = 'inspector' | 'mass' | 'environment' | 'learn';
@@ -93,6 +93,12 @@ interface State {
   updateNode: (id: string, patch: Partial<Part> | Partial<Group>) => void;
   deleteNodes: (ids: string[]) => void;
   duplicate: (ids: string[]) => void;
+  copy: () => void;
+  paste: () => void;
+  /** repeat the selection: linear (step per copy) or circular (around the parent's axis) */
+  pattern: (ids: string[], count: number, mode: { kind: 'linear'; step: Vec3 } | { kind: 'circular'; axis: 0 | 1 | 2; totalDeg: number }) => void;
+  clipboard: Snapshot | null;
+  lastDuplicate: { source: string[]; created: string[] } | null;
   reparent: (id: string, parentId: string | null) => void;
   groupSelection: () => void;
   ungroup: (ids: string[]) => void;
@@ -132,6 +138,8 @@ export const useStore = create<State>((set, get) => ({
   quick: null,
   camera: null,
   overlay: null,
+  clipboard: null,
+  lastDuplicate: null,
   why: null,
   concept: null,
 
@@ -232,23 +240,74 @@ export const useStore = create<State>((set, get) => ({
   },
 
   duplicate: (ids) => {
+    // Smart duplicate: if you duplicated, moved/turned the copy, and duplicate again,
+    // the same offset is repeated (serrated edges, rows of ribs, bolt circles).
+    const { project: p0, lastDuplicate } = get();
+    const repeat = lastDuplicate && lastDuplicate.created.length === ids.length && lastDuplicate.created.every((id, i) => id === ids[i] && p0.nodes[id]);
+    const deltas = ids.map((id, i) => {
+      if (!repeat) return { dp: [20, 0, 20] as Vec3, dr: [0, 0, 0] as Vec3 };
+      const src = p0.nodes[lastDuplicate!.source[i]], cur = p0.nodes[id];
+      if (!src || !cur) return { dp: [20, 0, 20] as Vec3, dr: [0, 0, 0] as Vec3 };
+      return { dp: v3.sub(cur.position, src.position), dr: v3.sub(cur.rotation, src.rotation) };
+    });
     const created: string[] = [];
     get().commit((p) => {
-      const copy = (id: string, parentId: string | null, offset: boolean) => {
-        const src = p.nodes[id];
-        const nid = newId();
-        const pos = offset ? (v3.add(src.position, [20, 0, 20]) as Vec3) : src.position;
-        p.nodes[nid] = { ...structuredClone(src), id: nid, parentId, position: pos, name: offset ? `${src.name} copy` : src.name };
-        (p.children[parentId ?? ROOT] ??= []).push(nid);
-        if (src.type === 'group') {
-          p.children[nid] = [];
-          for (const c of p.children[id] ?? []) copy(c, nid, false);
-        }
-        return nid;
-      };
-      for (const id of ids) if (p.nodes[id]) created.push(copy(id, p.nodes[id].parentId, true));
+      ids.forEach((id, i) => {
+        if (!p.nodes[id]) return;
+        const nid = cloneSubtree(p, snapshotOf(p, [id]), id, p.nodes[id].parentId);
+        const n = p.nodes[nid];
+        n.position = v3.add(n.position, deltas[i].dp);
+        n.rotation = v3.add(n.rotation, deltas[i].dr);
+        if (!repeat) n.name = `${n.name} copy`;
+        created.push(nid);
+      });
+    });
+    set({ selection: created, lastDuplicate: { source: ids, created } });
+  },
+  copy: () => {
+    const { project, selection } = get();
+    const tops = topLevelOf(project, selection);
+    if (tops.length) set({ clipboard: snapshotOf(project, tops) });
+  },
+  paste: () => {
+    const clip = get().clipboard;
+    if (!clip) return;
+    const created: string[] = [];
+    get().commit((p) => {
+      for (const root of clip.roots) {
+        const parent = clip.nodes[root].parentId && p.nodes[clip.nodes[root].parentId!] ? clip.nodes[root].parentId : null;
+        created.push(cloneSubtree(p, clip, root, parent));
+      }
     });
     set({ selection: created });
+  },
+  pattern: (ids, count, mode) => {
+    const tops = topLevelOf(get().project, ids);
+    if (!tops.length || count < 2) return;
+    const created: string[] = [];
+    get().commit((p) => {
+      for (const id of tops) {
+        const snap = snapshotOf(p, [id]);
+        const base = p.nodes[id];
+        for (let k = 1; k < count; k++) {
+          const nid = cloneSubtree(p, snap, id, base.parentId);
+          const n = p.nodes[nid];
+          n.name = `${base.name} ${k + 1}`;
+          if (mode.kind === 'linear') {
+            n.position = v3.add(base.position, v3.scale(mode.step, k));
+          } else {
+            // circular: rotate the position about the parent's axis through its origin, and turn the copy with it
+            const ang = (mode.totalDeg / (mode.totalDeg >= 360 ? count : count - 1)) * k;
+            const e: Vec3 = [0, 0, 0]; e[mode.axis] = ang;
+            const R = rotationFromEulerDeg(e);
+            n.position = m3.mulVec(R, base.position).map((x) => Math.round(x * 1000) / 1000) as Vec3;
+            n.rotation = eulerFromMatrix(m3.mul(R, rotationFromEulerDeg(base.rotation))).map((x) => Math.round(x * 1000) / 1000) as Vec3;
+          }
+          created.push(nid);
+        }
+      }
+    });
+    set({ selection: [...tops, ...created] });
   },
 
   reparent: (id, parentId) =>
@@ -390,6 +449,54 @@ export const useStore = create<State>((set, get) => ({
 function initialTheme(): 'atelier' | 'codex' {
   try { const t = localStorage.getItem('renaissance.theme'); if (t === 'atelier' || t === 'codex') return t; } catch { /* storage unavailable */ }
   return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: light)').matches ? 'codex' : 'atelier';
+}
+
+// ─── Cloning (duplicate, paste, patterns) ─────────────────────────────────
+
+export interface Snapshot { roots: string[]; nodes: Record<string, SceneNode>; children: Record<string, string[]>; joints: Joint[] }
+
+/** Only the top-most of the selected nodes (children ride along with their group). */
+export function topLevelOf(p: Project, ids: string[]): string[] {
+  return ids.filter((id) => {
+    let n = p.nodes[id];
+    if (!n) return false;
+    while (n.parentId) { if (ids.includes(n.parentId)) return false; n = p.nodes[n.parentId]; }
+    return true;
+  });
+}
+
+/** Deep copy of some subtrees plus the joints entirely inside them. */
+export function snapshotOf(p: Project, roots: string[]): Snapshot {
+  const nodes: Record<string, SceneNode> = {}, children: Record<string, string[]> = {};
+  const visit = (id: string) => {
+    nodes[id] = structuredClone(p.nodes[id]);
+    if (p.children[id]) { children[id] = [...p.children[id]]; p.children[id].forEach(visit); }
+  };
+  roots.forEach(visit);
+  const joints = (p.joints ?? []).filter((j) => nodes[j.a] && nodes[j.b]).map((j) => structuredClone(j));
+  return { roots, nodes, children, joints };
+}
+
+/** Insert a copy of one snapshot subtree under `parentId`; returns the new root id. */
+export function cloneSubtree(p: Project, snap: Snapshot, root: string, parentId: string | null): string {
+  const map = new Map<string, string>();
+  const make = (id: string, parent: string | null): string => {
+    const nid = newId();
+    map.set(id, nid);
+    const src = snap.nodes[id];
+    p.nodes[nid] = { ...structuredClone(src), id: nid, parentId: parent, ...(src.type === 'part' ? { support: false } : {}) } as SceneNode;
+    (p.children[parent ?? ROOT] ??= []).push(nid);
+    if (src.type === 'group') {
+      p.children[nid] = [];
+      for (const c of snap.children[id] ?? []) make(c, nid);
+    }
+    return nid;
+  };
+  const nid = make(root, parentId);
+  for (const j of snap.joints) {
+    if (map.has(j.a) && map.has(j.b)) (p.joints ??= []).push({ ...structuredClone(j), id: newId(), a: map.get(j.a)!, b: map.get(j.b)! });
+  }
+  return nid;
 }
 
 function pruneSelection() {

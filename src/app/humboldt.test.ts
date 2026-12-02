@@ -2,13 +2,12 @@
 // wings that a servo swings out from under the main wing, a cargo rail under the balance point with bolted,
 // swappable bottle brackets. Every number here comes from the parts' shapes and materials.
 import { describe, it, expect, beforeAll } from 'vitest';
-import * as THREE from 'three';
 import { humboldtExample } from './examples';
 import { buildKernel } from '../kernel/world';
 import { splitJoined, checkInterference } from '../viewport/interference';
 import { profileSection } from '../core/shapes';
 import { buildSimScene } from '../sim/simScene';
-import { Simulation, initPhysics } from '../sim/runtime';
+import { initPhysics } from '../sim/runtime';
 import type { Part } from '../core/model';
 const proc = (globalThis as { process?: { env: Record<string, string | undefined> } }).process;
 const REPORT = !!proc?.env.REPORT;
@@ -45,29 +44,11 @@ describe('The Humboldt (#105, #106)', () => {
     expect(shift).toBeLessThan(40);
   });
 
-  // KNOWN FAILING (#115): with axis [0,0,−side] the servo moves wing 2's centre 231 mm but it ends 370 mm from the
-  // "out" pose (60° forward round the base hinge); with [0,0,+side] it stops after 74 mm. Trace the swing path
-  // (what it touches, which way +set turns) before changing the geometry.
-  it.fails('in Play the servo swings wing 2 forward round its base hinge to where the "out" build has it (#115, known failing)', { timeout: 120000 }, () => {
-    // where the left panel sits relative to the main wing's body, in that body's own frame (mm)
-    const rel = (sim: Simulation, scene: ReturnType<typeof buildSimScene>) => {
-      const w = scene.bodyOfPart.get('wing')!, o = scene.bodyOfPart.get('outerL')!;
-      const d = new THREE.Vector3(...sim.bodyState(o).pos).sub(new THREE.Vector3(...sim.bodyState(w).pos));
-      return d.applyQuaternion(sim.bodyRotation(w).clone().invert()).multiplyScalar(1000);
-    };
-    const outScene = buildSimScene(humboldtExample({ wings: 'out', cargo: false }));
-    const outSim = new Simulation(outScene, { gravity: 0, ground: false });
-    const want = rel(outSim, outScene); outSim.dispose();
-    const scene = buildSimScene(humboldtExample({ wings: 'folded', cargo: false }));
-    const sim = new Simulation(scene, { gravity: 0, ground: false });
-    expect(scene.bodyOfPart.get('outerL')).not.toBe(scene.bodyOfPart.get('wing'));
-    const start = rel(sim, scene);
-    sim.advance(3);
-    const end = rel(sim, scene);
-    if (REPORT) console.log(`wing 2 (left) centre moved ${start.distanceTo(end).toFixed(0)} mm; ${end.distanceTo(want).toFixed(1)} mm from where the "out" build has it`);
-    expect(start.distanceTo(end)).toBeGreaterThan(150);
-    expect(end.distanceTo(want)).toBeLessThan(15);
-    sim.dispose();
+  it('wing 2 is locked (owner): one rigid body with the main wing, it doesn\'t move in Play', { timeout: 60000 }, () => {
+    const scene = buildSimScene(humboldtExample({ cargo: false }));
+    expect(scene.bodyOfPart.get('outerL')).toBe(scene.bodyOfPart.get('wing'));
+    expect(scene.bodyOfPart.get('outerR')).toBe(scene.bodyOfPart.get('wing'));
+    expect(scene.devices.length).toBe(0);
   });
 
   // KNOWN FAILING (session 6): the app gives this airframe ~3 % of lifting-line lift. Attachment at a swept

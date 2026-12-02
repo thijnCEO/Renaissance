@@ -438,14 +438,14 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
   // tucked under it and hinged at its BASE (its inner front corner, near the fuselage, where the sketch has the
   // servo). It swings forward round that hinge, out from under the main wing (the sketch's "direction" arc).
   // A swing under 90° lets a servo turn it directly: MG996R (catalogue: 60° each way, 9.4 kg·cm).
-  const S0 = 170, S1 = 590, IN2 = 15, PT = 6, SK = 0.5, SWING = 60;
+  const S0 = 170, S1 = 590, IN2 = 15, PT = 6, SK = 0.5, SWING = 60;   // SWING: the angle it is locked at when out
   const ring: [number, number][] = [];
   for (let k = 0; k <= 10; k++) { const sq = S0 + ((S1 - S0) * k) / 10; ring.push([chordAt(sq)[0] + IN2, sq]); }
   for (let k = 10; k >= 0; k--) { const sq = S0 + ((S1 - S0) * k) / 10; ring.push([chordAt(sq)[1] - IN2, sq]); }
   const hinge = { x: ring[0][0] + 10, s: S0 + 10 };            // the inner front corner, 10 mm in
   const out = wings === 'out';
   const th = (SWING * Math.PI) / 180;
-  const py = Y - HW - 0.5 - PT / 2;
+  const py = Y - HW - PT / 2;   // locked (owner): its top skin bonded flat against the main wing's underside
   for (const side of [1, -1]) {
     const k = side > 0 ? 'L' : 'R';
     // plan points relative to the hinge; "out" = turned forward by SWING (+s turns toward −x)
@@ -457,8 +457,15 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
     part(p, { id: `outer${k}Edge`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: edge wall`, materialId: 'lw-pla', shape: { kind: 'profile', length: PT, outline: plan2 }, shell: { hollow: true, wall: 1, openEnds: true }, position: pos, rotation: [90, 0, 0] });
     fuse(`outer${k}Edge`, `outer${k}`, [pos[0], py - PT / 2 + SK / 2, pos[2]]);
     fuse(`outer${k}Edge`, `outer${k}Top`, [pos[0], py + PT / 2 - SK / 2, pos[2]]);
+    // LOCKED for now (owner, Humboldt session): bonded to the main wing at the hinge, no servo — it doesn't move. (The servo
+    // swing is open: in Play it didn't reach its end position; see PROMPT_LOG, Humboldt session.)
     const housing = build === 'plastic' ? 'wingBot' : 'wing';
-    (p.devices ??= []).push({ id: `servo${k}`, kind: 'servo', spec: 'mg996r', a: housing, b: `outer${k}`, point: worldToLocal(p.nodes, housing, [hinge.x, Y - HW, -hinge.s * side]), axis: [0, 0, -side], set: out ? 0 : SWING, on: true });
+    fuse(housing, `outer${k}Top`, [hinge.x, Y - HW, -hinge.s * side]);
+    if (build === 'plastic') fuse('wing', `outer${k}Top`, [hinge.x, Y - HW, -hinge.s * side]);
+    // its edge wall touches the main wing's underside too: bonded at its inner front corner
+    const [cdx, cds] = pts[0], corner: [number, number, number] = [hinge.x + cdx, Y - HW, -(hinge.s + cds) * side];
+    fuse(housing, `outer${k}Edge`, corner);
+    if (build === 'plastic') fuse('wing', `outer${k}Edge`, corner);
   }
   // ── cargo mount (owner #106): a carbon rail under the fuselage, right under the balance point so a load
   // doesn't tip the nose; brackets bolt on (M3 × 2 each) — unbolt one and bolt on another size to swap it.
@@ -564,7 +571,6 @@ export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'drop-tilted', label: 'Sheet tilted 30° and ball let go from 5 m', build: () => dropExample({ tiltDeg: 30 }) },
   { id: 'turbine', label: 'Turbine from parts, 8 m/s wind', build: () => turbineExample() },
   { id: 'humboldt', label: 'The Humboldt — diamond-wing drone, wings out, 2 beers (World → Lift & drag)', build: () => humboldtExample() },
-  { id: 'humboldt-folded', label: 'The Humboldt — wings folded (Play: the servos swing them out)', build: () => humboldtExample({ wings: 'folded' }) },
   { id: 'jet-engine', label: 'Jet engine layout from parts (spins in 15 m/s wind; no fuel or thrust yet)', build: () => jetEngineExample() },
   { id: 'turbine-30', label: 'Turbine, 30 blades round a cone, 8 m/s wind', build: () => bladedRotorExample() },
   { id: 'turbine-flat', label: 'Turbine with flat blades (0°), 8 m/s wind', build: () => turbineExample({ pitchDeg: 0 }) },

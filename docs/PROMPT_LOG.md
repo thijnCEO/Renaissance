@@ -852,3 +852,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Answer (no code):** lift from below on wing 2 (vertical hinge axis) doesn't turn the hinge — it bends it: carried by the pin/bearings (two, spaced apart), a support near the panel's outer end and a latch, not by servo torque. Hobby servos are not self-locking (spur gears; they hold only while powered); self-locking = worm gear or lead-screw linear actuators. Hydraulics: force = pressure × piston area (10 mm bore: 20 bar → 157 N, 210 bar → 1650 N); cylinder wall limit p ≈ strength × wall / radius; aircraft run 207–345 bar; hobby (RC excavator) systems are small but pump + tank + valves weigh hundreds of grams — too heavy for this drone.
 
+### 118 (Humboldt session)
+> yeah and for now just lock it
+
+**Outcome:** wing 2 locked in its open position (60° forward round its base hinge): top skin and edge wall bonded flat to the main wing's underside, no servo; one rigid airframe (test: same body, no devices). The "wings folded" example removed for now. The servo swing stays an open item (PROMPT_LOG above).
+

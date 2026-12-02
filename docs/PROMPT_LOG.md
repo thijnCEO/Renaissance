@@ -433,3 +433,8 @@
 **Interpretation:** the stopgap I had just written (`thinSection`: "a profile counts as a lifting surface if its outline is ≤ 30 % thick") is still a preset — a rule that defines what a wing is. In reality air pushes on **every** surface; a steel cube "lifts" too, the force is just tiny next to its weight. The fix is the physics, not a better rule: per-surface air forces (layer 2) on every face of every part, and lift/drag/balance read off that. Record this as the top priority in HANDOFF, wrap up session 3 cleanly, and hand over a paste-ready prompt.
 
 **Outcome:** session 3 ends here. Committed: the Wing shape is gone, replaced by a general **profile** (any outline × length; NACA is one outline generator; points for any section; old files convert; concave outlines get convex Play pieces). Flagged in HANDOFF as the first next step: delete `thinSection` and the label-like estimates that use it, and build layer 2 air on every surface.
+
+### 57 — Holes and slopes in the air
+> Also before I forget. Holes etc should react to air flow of course. If I cut holes in a wing surface area decreases. Slopes speed air up (how lift works, turbines) do research and remember my rule
+
+**Interpretation:** the air layer must work on the *real* geometry — after cuts. A hole in a wing removes surface for air to push on (and lets air through), so lift and drag change by themselves. Air speeding up over sloped and curved surfaces (lower pressure on top of a wing, the flow around turbine blades) must come out of the flow model, not a rule. The next session researches which air model can do this (and how fast it runs in the browser) before building, and keeps the rule: physics and shapes decide, never a label.

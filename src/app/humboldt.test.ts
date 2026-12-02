@@ -45,9 +45,10 @@ describe('The Humboldt (#105, #106)', () => {
     expect(shift).toBeLessThan(40);
   });
 
-  // KNOWN FAILING (#114): in Play both wing 2s turn 29° in 0.5 s, then stop at 71° (motor not stalled, with or
-  // without the stop parts) — something holds them; not found yet (handoff).
-  it.fails('in Play the gearmotor swings wing 2 round its tip hinge to where the "out" build has it (#114, known failing)', { timeout: 120000 }, () => {
+  // KNOWN FAILING (#115): with axis [0,0,−side] the servo moves wing 2's centre 231 mm but it ends 370 mm from the
+  // "out" pose (60° forward round the base hinge); with [0,0,+side] it stops after 74 mm. Trace the swing path
+  // (what it touches, which way +set turns) before changing the geometry.
+  it.fails('in Play the servo swings wing 2 forward round its base hinge to where the "out" build has it (#115, known failing)', { timeout: 120000 }, () => {
     // where the left panel sits relative to the main wing's body, in that body's own frame (mm)
     const rel = (sim: Simulation, scene: ReturnType<typeof buildSimScene>) => {
       const w = scene.bodyOfPart.get('wing')!, o = scene.bodyOfPart.get('outerL')!;
@@ -64,7 +65,7 @@ describe('The Humboldt (#105, #106)', () => {
     sim.advance(3);
     const end = rel(sim, scene);
     if (REPORT) console.log(`wing 2 (left) centre moved ${start.distanceTo(end).toFixed(0)} mm; ${end.distanceTo(want).toFixed(1)} mm from where the "out" build has it`);
-    expect(start.distanceTo(end)).toBeGreaterThan(300);
+    expect(start.distanceTo(end)).toBeGreaterThan(150);
     expect(end.distanceTo(want)).toBeLessThan(15);
     sim.dispose();
   });

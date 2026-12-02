@@ -20,7 +20,7 @@ browser. The owner is now building real models (~40 parts) and hit speed + tool 
   attachment compares the air with `w.te` in full, so a swept trailing edge's sweep reads as stall — fix: use only the
   air's component square to the edge (tried: wing alone then CL 0.057/0.138 at 4°/8°, theory 0.227 at 4°); (2) with
   that, the fused airframe (wing through the turned fuselage) gives −171 N lift, negative drag. `it.fails` in
-  `app/humboldt.test.ts`. Not committed (air code is the other session's). Model now has wing 2 on gearmotors at the tip hinge + beer cargo; open: Play swing stops at 71° (cause unknown), stop/hook not placed (tip too narrow), see PROMPT_LOG (Humboldt session).
+  `app/humboldt.test.ts`. Not committed (air code is the other session's). Model: wing 2 on MG996R servos at its BASE (root) hinge, swinging 60° forward (owner: hinge at the base, not the tip) + beer cargo under the flight balance point; open: the Play swing doesn't reach the "out" pose (231 mm moved, 370 mm off; other direction blocked at 74 mm) and the stop/hook (`it.fails` in humboldt.test.ts; PROMPT_LOG, Humboldt session).
 - Warping v1 limits (HANDOFF §0 session 6): uniform refine of the whole part, colliders bridge narrow dents.
 
 ## After every step

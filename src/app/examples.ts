@@ -434,40 +434,36 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
     part(p, { id, name: `Tail plane ${side > 0 ? 'left' : 'right'}`, materialId: 'lw-pla', shape: { kind: 'box', width: 90, height: 1.5, depth: 70, fillet: 0 }, position: [845, Y, side * 40] });
     fuse('body', id, [845, Y, side * 8]);
   }
-  // ── fold-out wings (owner #106, #114: the owner's sketch): "wing 2", nearly as big as the outer half of the
-  // main wing, tucked under it, hinged under the wing TIP and swung 180° round that hinge to stick out past the
-  // tip (span ~1.3 → ~2.1 m). A servo turns 60–90° at most, so a gearmotor turns it (Pololu 47:1 25D, 15 kg·cm,
-  // catalogue). It swings forward and round, so at the end its tip moves aft — the air's drag then pushes it
-  // into a stop (still to place, see below): then air and stop hold it open and the motor only moves it.
-  // (A spring-loaded snap hook needs springs, which the app doesn't have yet.)
-  const S0 = 170, S1 = 590, IN2 = 15, PT = 6, SK = 0.5;
-  const [hl, ht] = chordAt(S1), hinge = { x: (hl + ht) / 2, s: S1 };
+  // ── fold-out wings (owner #106, sketch #114/#115): "wing 2", nearly as big as the outer half of the main wing,
+  // tucked under it and hinged at its BASE (its inner front corner, near the fuselage, where the sketch has the
+  // servo). It swings forward round that hinge, out from under the main wing (the sketch's "direction" arc).
+  // A swing under 90° lets a servo turn it directly: MG996R (catalogue: 60° each way, 9.4 kg·cm).
+  const S0 = 170, S1 = 590, IN2 = 15, PT = 6, SK = 0.5, SWING = 60;
   const ring: [number, number][] = [];
   for (let k = 0; k <= 10; k++) { const sq = S0 + ((S1 - S0) * k) / 10; ring.push([chordAt(sq)[0] + IN2, sq]); }
   for (let k = 10; k >= 0; k--) { const sq = S0 + ((S1 - S0) * k) / 10; ring.push([chordAt(sq)[1] - IN2, sq]); }
+  const hinge = { x: ring[0][0] + 10, s: S0 + 10 };            // the inner front corner, 10 mm in
   const out = wings === 'out';
+  const th = (SWING * Math.PI) / 180;
   const py = Y - HW - 0.5 - PT / 2;
   for (const side of [1, -1]) {
     const k = side > 0 ? 'L' : 'R';
-    // plan points relative to the hinge (out = turned 180° about it), in the part's XY (x, −s·side)
-    const pts = ring.map(([x, sq]) => (out ? [hinge.x - x, sq - hinge.s] : [x - hinge.x, hinge.s - sq]) as [number, number]).map(([dx, ds]) => [dx, ds * side] as [number, number]);
+    // plan points relative to the hinge; "out" = turned forward by SWING (+s turns toward −x)
+    const pts = ring.map(([x, sq]) => { const dx = x - hinge.x, ds = sq - hinge.s; return (out ? [dx * Math.cos(th) - ds * Math.sin(th), dx * Math.sin(th) + ds * Math.cos(th)] : [dx, ds]) as [number, number]; });
     const pos: [number, number, number] = [hinge.x, py, -hinge.s * side];
-    const plan2 = { from: 'points' as const, points: pts.map(([dx, ds]) => [dx, -ds] as [number, number]) };
+    const plan2 = { from: 'points' as const, points: pts.map(([dx, ds]) => [dx, -ds * side] as [number, number]) };
     part(p, { id: `outer${k}`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: bottom skin (folds out)`, materialId: 'lw-pla', shape: { kind: 'profile', length: SK, outline: plan2 }, position: [pos[0], py - PT / 2 + SK / 2, pos[2]], rotation: [90, 0, 0] });
     part(p, { id: `outer${k}Top`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: top skin`, materialId: 'lw-pla', shape: { kind: 'profile', length: SK, outline: plan2 }, position: [pos[0], py + PT / 2 - SK / 2, pos[2]], rotation: [90, 0, 0] });
     part(p, { id: `outer${k}Edge`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: edge wall`, materialId: 'lw-pla', shape: { kind: 'profile', length: PT, outline: plan2 }, shell: { hollow: true, wall: 1, openEnds: true }, position: pos, rotation: [90, 0, 0] });
     fuse(`outer${k}Edge`, `outer${k}`, [pos[0], py - PT / 2 + SK / 2, pos[2]]);
     fuse(`outer${k}Edge`, `outer${k}Top`, [pos[0], py + PT / 2 - SK / 2, pos[2]]);
-    // the gearmotor: housing in the main wing's bottom skin, shaft down through the hinge (vertical axis)
     const housing = build === 'plastic' ? 'wingBot' : 'wing';
-    (p.devices ??= []).push({ id: `motor${k}`, kind: 'motor', spec: 'pololu-25d-47', a: housing, b: `outer${k}`, point: worldToLocal(p.nodes, housing, [hinge.x, Y - HW, -hinge.s * side]), axis: [0, 0, -side], set: 0.3, on: !out });
-    // stop post + hook lip: not placed yet — just past the hinge, where the deployed panel's back edge rests, the
-    // main wing's tip is too narrow to hold a post (handoff: an arm from the tip, or a stop on the hinge itself)
+    (p.devices ??= []).push({ id: `servo${k}`, kind: 'servo', spec: 'mg996r', a: housing, b: `outer${k}`, point: worldToLocal(p.nodes, housing, [hinge.x, Y - HW, -hinge.s * side]), axis: [0, 0, -side], set: out ? 0 : SWING, on: true });
   }
   // ── cargo mount (owner #106): a carbon rail under the fuselage, right under the balance point so a load
   // doesn't tip the nose; brackets bolt on (M3 × 2 each) — unbolt one and bolt on another size to swap it.
   // Each bracket here is a PETG sleeve, Ø 60 inside, for a 330 ml bottle (Ø 60): held by a press fit.
-  const cx = 60;
+  const cx = -90;   // under the balance point in flight (wing 2 swung forward moves it to x ≈ −90 mm)
   part(p, { id: 'rail', name: 'Cargo rail', materialId: 'pla', shape: { kind: 'box', width: 180, height: 2, depth: 130, fillet: 0 }, position: [cx, Y - 55, 0] });   // a 2 mm solid PLA plate, wide enough to reach over both brackets (~75 g)
   fuse('body', 'rail', [cx, Y - 54.5, 0]);
   if (cargo) {

@@ -7,7 +7,7 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 rev=$(git rev-parse --short HEAD)
 tmp=$(mktemp -d)
-trap 'git worktree remove --force "$tmp/build" 2>/dev/null || true; git worktree remove --force "$tmp/site" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+trap 'cd "$root"; git worktree remove --force "$tmp/build" 2>/dev/null || true; git worktree remove --force "$tmp/site" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 git worktree add -q --detach "$tmp/build" HEAD
 ln -s "$root/node_modules" "$tmp/build/node_modules"
 (cd "$tmp/build" && npm run build >/dev/null)

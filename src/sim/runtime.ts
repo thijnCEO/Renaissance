@@ -11,7 +11,8 @@
 
 import initJolt from 'jolt-physics/wasm';
 import * as THREE from 'three';
-import type { SimScene, SimBody } from './simScene';
+import type { SimScene, SimBody, SimCollider } from './simScene';
+import { pairFriction } from '../core/friction';
 import type { Vec3 } from '../core/math';
 
 type JoltModule = Awaited<ReturnType<typeof initJolt>>;
@@ -39,6 +40,11 @@ export const CONTACT_ACCURACY_MM = 0.1;
 /** Contact tolerances, mm. Slop: overlap the solver leaves alone (Jolt's default, 0.02 m, is sized for
  *  metre-big objects — as big as a whole hinge). Speculative distance: how far ahead contacts are predicted. */
 const SLOP_MM = 0.02, SPECULATIVE_MM = 0.5;
+/** Below this sliding speed at a contact, surfaces count as stuck and static friction applies; above it,
+ *  kinetic friction (usually lower). Why 10 mm/s: when the engine asks, one step of gravity has already
+ *  been added to the speeds (up to 9.8 m/s² × 1/1920 s ≈ 5 mm/s), so a part resting on a slope must not
+ *  count as sliding below that. Anything visibly sliding is far faster (session 3, friction pairs). */
+export const SLIP_SPEED_MM_S = 10;
 /** The hand (grab while playing). Why these: a 1 Hz spring, critically damped (ζ = 1: follows without
  *  wobbling), pulling at most 5 × the part's weight — enough to lift and swing it briskly. */
 export let HAND_HZ = 1.0, HAND_DAMPING = 1, HAND_MAX_WEIGHTS = 5;
@@ -67,6 +73,10 @@ export class Simulation {
   // reusable engine-side vectors: every `new` lives in the engine's memory until freed, so reuse them
   private tv: InstanceType<JoltModule['Vec3']>;
   private tr: InstanceType<JoltModule['RVec3']>;
+  /** every collider in the world, by the index stored as its sub-shape user data (0 = the floor) */
+  private colliderOf: (SimCollider | null)[] = [null];
+  private muCache = new Map<number, { static: number; kinetic: number }>();
+  private listener: InstanceType<JoltModule['ContactListenerJS']>;
 
   constructor(readonly scene: SimScene, opts: SimOptions) {
     if (!J) throw new Error('initPhysics() has not finished');
@@ -100,6 +110,16 @@ export class Simulation {
     ps.SetGravity(this.tv);
     this.bi = ps.GetBodyInterface();
 
+    // Friction per touching pair (core/friction.ts): the engine asks for every new or continuing contact
+    // and gets the μ of exactly these two surfaces — static while they grip, kinetic once they slip.
+    const L = (this.listener = new J.ContactListenerJS());
+    L.OnContactValidate = () => J!.ValidateResult_AcceptAllContactsForThisBodyPair;
+    // a new contact starts gripping (static): the impact itself is what friction has to stop first
+    L.OnContactAdded = (b1, b2, m, s) => this.onContact(b1, b2, m, s, true);
+    L.OnContactPersisted = (b1, b2, m, s) => this.onContact(b1, b2, m, s, false);
+    L.OnContactRemoved = () => {};
+    ps.SetContactListener(L);
+
     if (opts.ground) {
       const box = new J.BoxShapeSettings(new J.Vec3(200 * K, 0.05 * K, 200 * K), 0);
       const cs = new J.BodyCreationSettings(box.Create().Get(), new J.RVec3(0, (scene.groundY - 0.05) * K, 0), new J.Quat(0, 0, 0, 1), J.EMotionType_Static, 0);
@@ -131,7 +151,12 @@ export class Simulation {
         case 'cylinder': sub = new Jm.CylinderShapeSettings(s.halfHeight * K, s.radius * K, 0); break;
         case 'roundCuboid': sub = new Jm.BoxShapeSettings(new Jm.Vec3((s.half[0] + s.radius) * K, (s.half[1] + s.radius) * K, (s.half[2] + s.radius) * K), 0); break;
       }
-      comp.AddShape(new Jm.Vec3(c.position[0] * K, c.position[1] * K, c.position[2] * K), new Jm.Quat(c.rotation[0], c.rotation[1], c.rotation[2], c.rotation[3]), sub, 0);
+      // label the shape with its collider's index, so contacts can tell which surfaces touch
+      // (a compound reports its inner shapes' user data, not the compound slot's)
+      this.colliderOf.push(c);
+      const made = sub.Create().Get();
+      made.SetUserData(this.colliderOf.length - 1);
+      comp.AddShapeShape(new Jm.Vec3(c.position[0] * K, c.position[1] * K, c.position[2] * K), new Jm.Quat(c.rotation[0], c.rotation[1], c.rotation[2], c.rotation[3]), made, this.colliderOf.length - 1);
     }
     let shape = comp.Create().Get();
     // The body's origin is its exact centre of mass (from the physics core); the engine's own estimate
@@ -230,6 +255,35 @@ export class Simulation {
     }
   }
 
+  /** Called by the engine for each touching pair of surfaces, every step: set their friction. */
+  private onContact(b1p: number, b2p: number, mp: number, sp: number, fresh: boolean) {
+    const Jm = J!;
+    const b1 = Jm.wrapPointer(b1p, Jm.Body), b2 = Jm.wrapPointer(b2p, Jm.Body);
+    const m = Jm.wrapPointer(mp, Jm.ContactManifold), s = Jm.wrapPointer(sp, Jm.ContactSettings);
+    const i1 = b1.GetShape().GetSubShapeUserData(m.mSubShapeID1), i2 = b2.GetShape().GetSubShapeUserData(m.mSubShapeID2);
+    const key = i1 < i2 ? i1 * 65536 + i2 : i2 * 65536 + i1;
+    let mu = this.muCache.get(key);
+    if (!mu) {
+      const c1 = this.colliderOf[i1] ?? null, c2 = this.colliderOf[i2] ?? null;
+      mu = pairFriction(c1?.material, c2?.material, c1?.surface ?? 'dry', c2?.surface ?? 'dry');
+      this.muCache.set(key, mu);
+    }
+    // not yet pressed together (a predicted contact, still a hair apart): it will start by gripping
+    if (fresh || m.mPenetrationDepth <= 0) { s.mCombinedFriction = mu.static; return; }
+    // sliding speed at the contact: relative velocity of the two surfaces, minus its part along the normal
+    const p = m.GetWorldSpaceContactPointOn1(0), n = m.mWorldSpaceNormal;
+    const vel = (b: InstanceType<JoltModule['Body']>) => {
+      const c = b.GetCenterOfMassPosition(), v = b.GetLinearVelocity(), w = b.GetAngularVelocity();
+      const rx = p.GetX() - c.GetX(), ry = p.GetY() - c.GetY(), rz = p.GetZ() - c.GetZ();
+      return [v.GetX() + w.GetY() * rz - w.GetZ() * ry, v.GetY() + w.GetZ() * rx - w.GetX() * rz, v.GetZ() + w.GetX() * ry - w.GetY() * rx];
+    };
+    const v1 = vel(b1), v2 = vel(b2);
+    const d = [v1[0] - v2[0], v1[1] - v2[1], v1[2] - v2[2]];
+    const dn = d[0] * n.GetX() + d[1] * n.GetY() + d[2] * n.GetZ();
+    const slip = Math.hypot(d[0] - dn * n.GetX(), d[1] - dn * n.GetY(), d[2] - dn * n.GetZ()) / K; // m/s
+    s.mCombinedFriction = slip * 1000 > SLIP_SPEED_MM_S ? mu.kinetic : mu.static;
+  }
+
   /** Give a body a shove (N·s, world). */
   push(bodyId: string, impulse: Vec3) {
     const id = this.bodies.get(bodyId);
@@ -265,5 +319,6 @@ export class Simulation {
   dispose() {
     J!.destroy(this.tv); J!.destroy(this.tr);
     J!.destroy(this.jolt);
+    J!.destroy(this.listener);
   }
 }

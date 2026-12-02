@@ -9,6 +9,8 @@
 
 import * as THREE from 'three';
 import type { Project, Part } from '../core/model';
+import type { Material } from '../core/materials';
+import type { SurfaceCondition } from '../core/friction';
 import { rigidRoots } from '../core/structure';
 import { partMassProps, combine, type MassProps } from '../core/massProperties';
 import { symmetricEigen, m3, type Vec3 } from '../core/math';
@@ -35,6 +37,9 @@ export interface SimCollider {
   fallbackHalf: Vec3;
   friction: number;
   restitution: number;
+  /** what the surface is made of and how it is prepared — friction is decided per touching pair (core/friction.ts) */
+  material?: Material;
+  surface?: SurfaceCondition;
 }
 
 export interface SimBody {
@@ -276,23 +281,23 @@ export function buildSimScene(project: Project): SimScene {
       if (pieces) {
         for (const piece of pieces) {
           const pts = shrink(piece).map((p) => new THREE.Vector3(...p).applyMatrix4(local));
-          colliders.push({ partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) }, position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution });
+          colliders.push({ partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) }, position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution, material: mat, surface: part.surface });
         }
       } else if (rod) {
         // a solid round rod/pin: exactly round sides (capsule) + flat end discs
-        colliders.push({ partId: id, shape: rod.capsule, ...pose, fallbackHalf, friction, restitution });
+        colliders.push({ partId: id, shape: rod.capsule, ...pose, fallbackHalf, friction, restitution, material: mat, surface: part.surface });
         for (const disc of rod.discs) {
           const pts = disc.map((p) => new THREE.Vector3(...p).applyMatrix4(local));
-          colliders.push({ partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) }, position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution });
+          colliders.push({ partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) }, position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution, material: mat, surface: part.surface });
         }
       } else if (prim) {
-        colliders.push({ partId: id, shape: prim, ...pose, fallbackHalf, friction, restitution });
+        colliders.push({ partId: id, shape: prim, ...pose, fallbackHalf, friction, restitution, material: mat, surface: part.surface });
       } else {
         for (const hull of partHulls(part)) {
           const pts = shrink(hull).map((p) => new THREE.Vector3(...p).applyMatrix4(local));
           colliders.push({
             partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) },
-            position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution,
+            position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution, material: mat, surface: part.surface,
           });
         }
       }

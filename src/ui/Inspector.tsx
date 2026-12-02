@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from '../app/store';
 import { useMass, useMaterials, useKernel } from '../app/derived';
 import { KStat } from './Why';
@@ -7,7 +7,10 @@ import { PatternSection } from './Pattern';
 import { nodeMassProps } from '../core/massProperties';
 import { MATERIAL_CATEGORIES, specificStiffness, specificStrength, type Material } from '../core/materials';
 import type { Part, Group, SceneNode, Project } from '../core/model';
-import { cutResult } from '../core/cuts';
+import { cutResult, matterParts } from '../core/cuts';
+import { pairFriction, SURFACE_LABEL, type SurfaceCondition } from '../core/friction';
+import { findContact, TOUCH_MM } from '../viewport/contacts';
+import { isRigidJoint } from '../core/model';
 import { overlapsOf } from '../viewport/interference';
 import { defaultShape, type Shape } from '../core/shapes';
 import { NumberField, Vec3Field, Toggle, Section, Stat } from './fields';
@@ -223,6 +226,55 @@ function removedBy(project: Project, cutId: string, targetId: string): number {
   return cutResult(only, only.nodes[targetId] as Part)?.removed.volume ?? 0;
 }
 
+/**
+ * How the part's surface is prepared, and the friction it has with every part it touches. Friction belongs
+ * to the pair of surfaces (core/friction.ts); Play uses exactly these numbers for each contact.
+ */
+function SurfaceSection({ part }: { part: Part }) {
+  const project = useStore((s) => s.project);
+  const materials = useMaterials();
+  const { updateNode, openConcept } = useStore.getState();
+  const [why, setWhy] = useState<string | null>(null);
+  const touching = useMemo(() => {
+    const out: string[] = [];
+    for (const other of matterParts(project)) {
+      if (other.id === part.id) continue;
+      const c = findContact(project, part.id, other.id);
+      if (c && c.distance <= TOUCH_MM) out.push(other.id);
+    }
+    return out;
+  }, [project, part.id]);
+  const joined = new Set((project.joints ?? []).filter((j) => isRigidJoint(j.kind) && (j.a === part.id || j.b === part.id)).map((j) => (j.a === part.id ? j.b : j.a)));
+  const sliding = touching.filter((id) => !joined.has(id));
+  const me = materials.get(part.materialId);
+  return (
+    <Section title="Surface & friction" right={<button className="link" onClick={() => openConcept('friction')}>What is friction?</button>}>
+      <label className="field">
+        <span className="field-label">Surface</span>
+        <select value={part.surface ?? 'dry'} onChange={(e) => updateNode(part.id, { surface: e.target.value === 'dry' ? undefined : (e.target.value as SurfaceCondition) })}>
+          {(Object.keys(SURFACE_LABEL) as SurfaceCondition[]).map((k) => <option key={k} value={k}>{SURFACE_LABEL[k]}</option>)}
+        </select>
+      </label>
+      {sliding.length === 0 && <p className="hint small">Touches nothing it could slide on. Friction is shown here for every part it rests on or rubs against.</p>}
+      {sliding.map((id) => {
+        const other = project.nodes[id] as Part;
+        const f = pairFriction(me, materials.get(other.materialId), part.surface ?? 'dry', other.surface ?? 'dry');
+        return (
+          <div key={id} className="friction-row">
+            <div className="stat">
+              <span>On {other.name}</span>
+              <strong>μ {f.static.toFixed(2)} · {f.kinetic.toFixed(2)}{f.derived ? ' est.' : ''}</strong>
+            </div>
+            <button className="link" onClick={() => setWhy(why === id ? null : id)}>{why === id ? 'Hide' : 'Why?'}</button>
+            {why === id && <p className="hint small">{f.why}</p>}
+          </div>
+        );
+      })}
+      {sliding.length > 0 && <p className="hint small">First number: grip before it starts to slide (static). Second: drag while sliding (kinetic). Parts fused, glued, bolted or press-fit to it don't slide, so they aren't listed.</p>}
+    </Section>
+  );
+}
+
 function PartInspector({ part }: { part: Part }) {
   const { updateNode } = useStore.getState();
   const materials = useMaterials();
@@ -283,6 +335,7 @@ function PartInspector({ part }: { part: Part }) {
       </Section>}
 
       <TransformSection node={part} />
+      {!part.cutFrom && <SurfaceSection part={part} />}
       {!part.cutFrom && <ConnectionsSection part={part} />}
       {!part.cutFrom && <StrengthSection part={part} />}
       <PatternSection ids={[part.id]} />
@@ -338,7 +391,7 @@ function MaterialCard({ m }: { m: Material }) {
   const ss = specificStrength(m);
   return (
     <div className="material-card">
-      <span className="swatch" style={{ background: m.color }} />
+      <div className="material-name"><span className="swatch" style={{ background: m.color }} />{m.name}</div>
       <div className="material-grid">
         <Stat label="Density" value={`${fixed(m.density, 4)} kg/m³`} />
         <Stat label="Stiffness (E)" value={`${fixed(m.youngsModulus, 3)} GPa`} />

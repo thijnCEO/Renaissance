@@ -413,3 +413,14 @@
 **Interpretation:** carry on with the plan (friction pairs next), and first fix the loose ends reported after steps 1–2 where it makes sense (the cut checklist offering the pin, the Inspector clipped on the right, the hollow-wing cut). Update HANDOFF §0 after every step so the work can resume at any point.
 
 **Outcome (#52–54, loose ends):** fixed the layout (the app was always 1502 px wide: right panel and Assistant button were off-screen at normal window sizes), split the cut checklist into "cuts into" / "also passes through", and made holes in hollow wings remove only skin. Verified in tests (103) and the browser at 1280 and 1440 px. Next: friction pairs.
+
+### 55 — "Wings shouldn't be preset"
+> Empty space (cutting) should take mass no? And a pin is just a small cylinder lol. Why is that a preset option? And why is top knuckle preset you know my philosophy right
+>
+> Same as I said with the wings. You can build surfaces like wings. Wings shouldn't be preset lol
+>
+> Continue and update in handoff just in case
+
+**Interpretation (one line per point):** (1) a cut should visibly *take* mass away — show the mass it removes, not just "cut"; (2–3) "Pin" and "Top knuckle" in the cut's checklist look like preset options — they are only names typed into the example scene (the system never reads names), but it must never look like the app knows what a pin or knuckle is; (4) the **Wing shape is a preset** and breaks the philosophy: an airfoil is just a cross-section (profile) extruded along a length — build it from a general "profile" shape (NACA as one way to *generate* a profile, alongside drawn ones), and lift must later come from air on surfaces (layer 2), never from a part being labelled "wing"; (5) keep working and keep HANDOFF current in case the session stops.
+
+**Outcome (#55, partly):** friction pairs finished first (they were half-wired): pair table with static/kinetic, dry/oiled/PTFE, per-contact μ in Play, Inspector + Learn card, ramp tests. Material card eyebrow removed. Answered: cuts *do* remove mass (the drilled knuckle is 0.955 g vs ~1.6 g solid) — they'll now show it; "Pin"/"Top knuckle" are only names typed into the example; Wing is a real preset and will become a general profile shape (next).

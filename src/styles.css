@@ -233,8 +233,9 @@ button { cursor: default; }
 .kvalue.missing { color: var(--text-3); border: 0; }
 
 .material-card { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-l); box-shadow: var(--shadow-1); }
-.material-card .swatch { width: 4px; border-radius: 2px; flex: none; }
-.material-card .hint.small { margin: 0; flex-basis: 100%; padding-left: 14px; }
+.material-card .material-name { flex-basis: 100%; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-1); }
+.material-card .swatch { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 .5px var(--hairline-strong); }
+.material-card .hint.small { margin: 0; flex-basis: 100%; }
 .material-grid { flex: 1; min-width: 0; }
 .material-card .stat { padding: 0; min-height: 20px; font-size: 11.5px; }
 .material-card .stat strong { font-size: 11.5px; }
@@ -593,3 +594,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 
 /* Narrow windows: the add-shape buttons keep their engraved icons and drop the words (tooltips keep them). */
 @media (max-width: 1360px) { .tool.labeled > span { display: none; } }
+.friction-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+.friction-row .stat { min-width: 0; }
+.friction-row > .hint { grid-column: 1 / -1; margin: 2px 0 6px; }

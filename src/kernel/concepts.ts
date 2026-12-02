@@ -166,4 +166,11 @@ export const CONCEPTS: Record<string, Concept> = {
     matters: 'A PLA part left in a hot car (60 °C+) can sag; LiPo packs must stay well below ~60 °C.',
     tryIt: 'Raise the Lab temperature step by step and watch part states change in the Inspector.',
   },
+  friction: {
+    id: 'friction', title: 'Friction',
+    idea: 'Friction is the grip between two surfaces that touch. It belongs to the pair, not to one material: steel on steel grips about 0.74, steel on aluminium 0.61, steel on PTFE (Teflon) only 0.05. The number μ says how hard you must push sideways, as a share of the force pressing them together. There are two: static μ to get it moving, and a lower kinetic μ while it slides.',
+    analogy: 'A heavy box on the floor: the first shove takes the most effort, then it keeps sliding more easily. That difference is static vs kinetic friction — and why a stuck drawer jerks loose.',
+    matters: 'Friction decides whether a pin slides out of its hole, whether a hinge swings freely, how a bearing heats up and how much power a spinning shaft loses. Oil or grease keeps the surfaces apart and can cut friction to a fifth.',
+    tryIt: 'Load "Loose pin in knuckles, tilted" with the slope at 20°: the dry pin stays. Select the pin, set Surface to "Oiled or greased" and play again — now it slides out.',
+  },
 };

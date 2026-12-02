@@ -4,6 +4,12 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 3)
 
+### Added — friction belongs to pairs of surfaces
+- `src/core/friction.ts`: a table of **pairs** (steel–steel 0.74 / 0.57, steel–aluminium 0.61 / 0.47, aluminium–aluminium 1.05 / 1.0, steel–brass, steel–copper, steel–titanium, steel–nylon, steel–POM, steel–PEEK, PLA/PETG prints, wood, CFRP–aluminium, glass, rubber/metal/wood on the floor), each with **static** (to start sliding) and **kinetic** (while sliding) μ, dry and lubricated, and a source. No exact pair → typical values for the two kinds of material → the materials' own μ averaged, always marked "est." with a plain Why?.
+- Each part has a **Surface**: dry, oiled/greased, or PTFE-coated (Inspector → "Surface & friction", which lists the friction with every part it touches and explains each number). New Learn card: Friction.
+- **Play uses it per contact** (Jolt contact callback): each touching pair gets its own μ — static while the surfaces grip, kinetic once they slip faster than 10 mm/s. Tests: a steel block holds on a 33° steel ramp (tan 33° = 0.65 < 0.74), slides at 40° and accelerates at g(sin θ − 0.57 cos θ) within 15 %; oiled, it slides at 15°; a greased hinge pin slides out at 20° where the dry one sticks.
+- Design: the material card's coloured side bar (an "eyebrow") is now a small round swatch beside the material's name.
+
 ### Fixed — layout, cut checklist, hollow wings with holes
 - **Layout**: the window was always laid out 1502 px wide, so at normal window sizes the right panel was partly off-screen (World/Learn tabs hidden) and the toolbar's last buttons (theme, Assistant ⌘K) fell off. The page grid now fits the window; below 1360 px the add-shape buttons show icons only (names stay in the tooltips). Checked at 1280 and 1440 px.
 - **Cut checklist**: a hole's Inspector now lists what it *cuts* separately from parts that only *pass through* it (like the pin in its hole), with a line explaining the difference.

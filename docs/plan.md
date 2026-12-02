@@ -37,7 +37,7 @@ Write the pin-in-bore accuracy probe as a real test first (`src/sim/contact-accu
 ## Status after session 2
 Steps 1a, 1b/c and 2 are **done** (see HANDOFF §0). A new blocker was found: **sliding in a bore**. A loose pin doesn't slide out of a sloped bore when physics says it should. This is a Rapier friction artefact, reproduced in bare Rapier. It is the next task, time-boxed. The ideas are listed in HANDOFF §0. One deviation from this plan: the Examples menu was **kept**, and now holds only scenes built from ordinary parts (the pin hinge). It is useful for learning and for checking in the browser.
 
-## Friction pairs (owner prompt #44, do right after "sliding in a bore")
+## Friction pairs (owner prompt #44) — ✅ done in session 3 (see HANDOFF §0 step 3)
 **Why:** real friction belongs to a *pair* of surfaces and their condition, not to one material. Steel on aluminium is ≈ 0.5 dry and ≈ 0.1 oiled, PTFE on steel is ≈ 0.05, rubber on concrete is ≈ 0.8. Today Play averages two single-material values. It also has one μ, with no difference between "starting to slide" (static) and "sliding" (kinetic). That difference is why a stuck drawer jerks loose.
 - **Data:** add `src/core/friction.ts` with a symmetric pair table `{ a, b, static, kinetic, lubricated?: {static, kinetic}, source }`.
   - Look up by material id first, then by material category (metal / polymer / composite / wood / elastomer).

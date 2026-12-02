@@ -1,0 +1,201 @@
+// Push / pull handles: drag a face, rim or tip of the selected part to resize
+// it directly. The opposite face stays put (⌥ = symmetric, ⇧ = 5 mm snap).
+
+import { useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { Html, Line } from '@react-three/drei';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import type { Part } from '../core/model';
+import type { Shape } from '../core/shapes';
+import { rotationFromEulerDeg, m3, v3, type Vec3 } from '../core/math';
+import { theme3d } from './theme3d';
+import { useStore } from '../app/store';
+
+type P3 = [number, number, number];
+
+interface HandleDef {
+  label: string;
+  /** handle position, part-local mm */
+  at: P3;
+  /** drag direction, part-local unit vector */
+  dir: P3;
+  /** current value of the parameter it drives */
+  value: (s: Shape) => number;
+  /** apply a drag of d mm along dir; returns new shape + local shift of the part origin (mm, part frame) */
+  apply: (s: Shape, d: number, symmetric: boolean) => { shape: Shape; shift: number };
+  min?: number;
+}
+
+const MIN = 0.5;
+
+export function handlesFor(shape: Shape): HandleDef[] {
+  const out: HandleDef[] = [];
+  const face = (label: string, key: string, axis: 0 | 1 | 2, sign: 1 | -1, size: number, centred = true) => {
+    const at: P3 = [0, 0, 0]; at[axis] = (sign * size) / 2;
+    const dir: P3 = [0, 0, 0]; dir[axis] = sign;
+    out.push({
+      label, at, dir,
+      value: (s) => (s as unknown as Record<string, number>)[key],
+      apply: (s, d, sym) => {
+        const cur = (s as unknown as Record<string, number>)[key];
+        const next = Math.max(MIN, cur + (sym ? 2 * d : d));
+        return { shape: { ...s, [key]: next } as Shape, shift: sym || !centred ? 0 : (next - cur) / 2 };
+      },
+    });
+  };
+  const radial = (label: string, key: string, at: P3, dir: P3) => out.push({
+    label, at, dir,
+    value: (s) => (s as unknown as Record<string, number>)[key],
+    apply: (s, d) => ({ shape: { ...s, [key]: Math.max(key === 'radiusTop' ? 0 : MIN, (s as unknown as Record<string, number>)[key] + d) } as Shape, shift: 0 }),
+  });
+
+  switch (shape.kind) {
+    case 'box':
+      face('Width', 'width', 0, 1, shape.width); face('Width', 'width', 0, -1, shape.width);
+      face('Height', 'height', 1, 1, shape.height); face('Height', 'height', 1, -1, shape.height);
+      face('Depth', 'depth', 2, 1, shape.depth); face('Depth', 'depth', 2, -1, shape.depth);
+      break;
+    case 'cylinder':
+      face('Length', 'length', 1, 1, shape.length); face('Length', 'length', 1, -1, shape.length);
+      radial('Radius', 'radius', [shape.radius, 0, 0], [1, 0, 0]);
+      break;
+    case 'capsule':
+      face('Length', 'length', 1, 1, shape.length); face('Length', 'length', 1, -1, shape.length);
+      radial('Radius', 'radius', [shape.radius, 0, 0], [1, 0, 0]);
+      break;
+    case 'cone':
+      face('Length', 'length', 1, 1, shape.length); face('Length', 'length', 1, -1, shape.length);
+      radial('Base radius', 'radiusBottom', [shape.radiusBottom, -shape.length / 2, 0], [1, 0, 0]);
+      radial('Top radius', 'radiusTop', [shape.radiusTop, shape.length / 2, 0], [1, 0, 0]);
+      break;
+    case 'sphere':
+      radial('Radius', 'radius', [shape.radius, 0, 0], [1, 0, 0]);
+      radial('Radius', 'radius', [0, shape.radius, 0], [0, 1, 0]);
+      break;
+    case 'torus':
+      radial('Ring radius', 'radius', [shape.radius + shape.tube, 0, 0], [1, 0, 0]);
+      radial('Tube radius', 'tube', [shape.radius, shape.tube, 0], [0, 1, 0]);
+      break;
+    case 'wing': {
+      // chord grows at the trailing edge, keeping the leading edge fixed
+      out.push({
+        label: 'Chord', at: [(3 * shape.chord) / 4, 0, 0], dir: [1, 0, 0], value: (s) => (s as typeof shape).chord,
+        apply: (s, d) => {
+          const c = (s as typeof shape).chord, next = Math.max(MIN, c + d);
+          return { shape: { ...s, chord: next } as Shape, shift: (next - c) / 4 };
+        },
+      });
+      face('Span', 'span', 2, 1, shape.span); face('Span', 'span', 2, -1, shape.span);
+      break;
+    }
+  }
+  return out;
+}
+
+export function ResizeHandles({ part, matrix, onStart, onChange }: {
+  part: Part;
+  matrix: THREE.Matrix4;
+  onStart: () => void;
+  onChange: (shape: Shape, position: Vec3) => void;
+}) {
+  const { camera, size, controls } = useThree();
+  const defs = useMemo(() => handlesFor(part.shape), [part.shape]);
+  const [hover, setHover] = useState<number | null>(null);
+  const [readout, setReadout] = useState<{ text: string; at: THREE.Vector3 } | null>(null);
+  const drag = useRef<{ i: number; plane: THREE.Plane; start: THREE.Vector3; dirW: THREE.Vector3; shape: Shape; pos: Vec3 } | null>(null);
+  const handleRefs = useRef<(THREE.Object3D | null)[]>([]);
+
+  // screen-constant handle size
+  useFrame(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    const wp = new THREE.Vector3();
+    handleRefs.current.forEach((h) => {
+      if (!h) return;
+      h.getWorldPosition(wp);
+      const d = cam.position.distanceTo(wp);
+      const s = (7 * 2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / size.height;
+      const parentScale = new THREE.Vector3().setFromMatrixScale(h.parent!.matrixWorld).x || 1;
+      h.scale.setScalar(s / parentScale);
+    });
+  });
+
+  const setOrbit = (enabled: boolean) => { if (controls) (controls as unknown as { enabled: boolean }).enabled = enabled; };
+  const rotW = new THREE.Matrix3().setFromMatrix4(matrix);
+
+  const begin = (i: number) => (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    (e.target as unknown as Element).setPointerCapture(e.pointerId);
+    const def = defs[i];
+    const atW = new THREE.Vector3(...def.at).applyMatrix4(matrix);
+    const dirW = new THREE.Vector3(...def.dir).applyMatrix3(rotW).normalize();
+    const camDir = camera.getWorldDirection(new THREE.Vector3());
+    let n = dirW.clone().cross(camDir.clone().cross(dirW)).normalize();
+    if (n.lengthSq() < 1e-6) n = camDir;
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, atW);
+    const start = e.ray.intersectPlane(plane, new THREE.Vector3());
+    if (!start) return;
+    drag.current = { i, plane, start, dirW, shape: part.shape, pos: part.position };
+    setOrbit(false);
+    onStart();
+  };
+
+  const move = (e: ThreeEvent<PointerEvent>) => {
+    const dr = drag.current;
+    if (!dr) return;
+    e.stopPropagation();
+    const hit = e.ray.intersectPlane(dr.plane, new THREE.Vector3());
+    if (!hit) return;
+    const snap = useStore.getState().view.snap;
+    const step = snap > 0 ? (e.shiftKey ? snap * 5 : snap) : e.shiftKey ? 5 : 0.5;
+    const d = Math.round(hit.clone().sub(dr.start).dot(dr.dirW) / step) * step;
+    const def = defs[dr.i];
+    const { shape, shift } = def.apply(dr.shape, d, e.altKey);
+    // shift the origin along the handle direction (part frame) → parent frame
+    const R = rotationFromEulerDeg(part.rotation);
+    const pos = v3.add(dr.pos, m3.mulVec(R, v3.scale(def.dir as Vec3, shift)));
+    onChange(shape, pos.map((x) => Math.round(x * 100) / 100) as Vec3);
+    setReadout({ text: `${def.label} ${def.value(shape).toFixed(1)} mm`, at: hit });
+  };
+
+  const end = (e: ThreeEvent<PointerEvent>) => {
+    if (!drag.current) return;
+    e.stopPropagation();
+    drag.current = null;
+    setReadout(null);
+    setOrbit(true);
+  };
+
+  return (
+    <>
+      <group matrix={matrix} matrixAutoUpdate={false}>
+        {defs.map((h, i) => {
+          const lit = hover === i || drag.current?.i === i;
+          return (
+            <group key={i} position={h.at}>
+              <group ref={(el) => { handleRefs.current[i] = el; }}>
+                <mesh
+                  rotation={[0, Math.PI / 4, 0]}
+                  renderOrder={1100}
+                  onPointerDown={begin(i)}
+                  onPointerMove={move}
+                  onPointerUp={end}
+                  onPointerOver={(e) => { e.stopPropagation(); setHover(i); document.body.style.cursor = 'grab'; }}
+                  onPointerOut={() => { setHover(null); document.body.style.cursor = ''; }}
+                >
+                  <octahedronGeometry args={[lit ? 1.35 : 1, 0]} />
+                  <meshBasicMaterial color={lit ? theme3d.highlight : theme3d.brass} depthTest={false} transparent toneMapped={false} />
+                </mesh>
+              </group>
+              {lit && (
+                <Line points={[[0, 0, 0], h.dir.map((c) => c * Math.max(20, 0.3 * Math.abs(h.value(part.shape)))) as P3]}
+                  color={theme3d.highlight} lineWidth={1} dashed dashSize={2} gapSize={1.5} depthTest={false} transparent />
+              )}
+            </group>
+          );
+        })}
+      </group>
+      {readout && <Html position={readout.at} className="gizmo-readout" style={{ transform: 'translate(16px, -30px)' }}>{readout.text}</Html>}
+    </>
+  );
+}

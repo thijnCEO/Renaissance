@@ -1,0 +1,78 @@
+// Builds a kernel for a project: entities, user inputs and the active laws.
+// Also defines the world presets for the controlled environment.
+
+import { Kernel, type InputSeed, type Scope } from './kernel';
+import { LAWS, type Ctx } from './laws';
+import type { Project } from '../core/model';
+import { allMaterials } from '../app/store';
+
+export type WorldPreset = 'earth' | 'mars' | 'moon' | 'orbit' | 'lab';
+export type AtmosphereKind = 'isa' | 'mars' | 'lab' | 'none';
+
+export interface WorldSettings {
+  preset: WorldPreset;
+  /** surface gravity, m/s² */
+  g0: number;
+  /** planet radius, m (0 = no curvature effect) */
+  bodyRadius: number;
+  atmosphere: AtmosphereKind;
+  /** lab / vacuum surroundings temperature, °C */
+  labT: number;
+  /** lab pressure, Pa */
+  labP: number;
+  /** ids of laws switched off */
+  disabled: string[];
+}
+
+export const PRESETS: Record<WorldPreset, { label: string; blurb: string; settings: Omit<WorldSettings, 'disabled' | 'preset'> }> = {
+  earth: { label: 'Earth', blurb: 'Standard atmosphere, real gravity.', settings: { g0: 9.80665, bodyRadius: 6356766, atmosphere: 'isa', labT: 20, labP: 101325 } },
+  mars: { label: 'Mars', blurb: 'Thin, cold CO₂ air and 38 % gravity.', settings: { g0: 3.721, bodyRadius: 3389500, atmosphere: 'mars', labT: -60, labP: 699 } },
+  moon: { label: 'Moon', blurb: 'No air, one-sixth gravity.', settings: { g0: 1.62, bodyRadius: 1737400, atmosphere: 'none', labT: 20, labP: 0 } },
+  orbit: { label: 'Orbit', blurb: 'Weightless and airless.', settings: { g0: 0, bodyRadius: 0, atmosphere: 'none', labT: 20, labP: 0 } },
+  lab: { label: 'Lab', blurb: 'A test chamber: you set temperature, pressure and gravity.', settings: { g0: 9.80665, bodyRadius: 0, atmosphere: 'lab', labT: 20, labP: 101325 } },
+};
+
+export const defaultWorld = (): WorldSettings => ({ preset: 'earth', disabled: [], ...PRESETS.earth.settings });
+
+/** Older projects have no world block; fill it in. */
+export const worldOf = (p: Project): WorldSettings => ({ ...defaultWorld(), ...(p.environment.world ?? {}) });
+
+function refLength(p: Project): number {
+  let chord = 0;
+  for (const n of Object.values(p.nodes)) if (n.type === 'part' && n.shape.kind === 'wing') chord = Math.max(chord, n.shape.chord);
+  return (chord || 1000) / 1000;
+}
+
+export function buildKernel(project: Project): Kernel<Ctx> {
+  const world = worldOf(project);
+  const env = project.environment;
+  const lookup = new Map(allMaterials(project).map((m) => [m.id, m]));
+  const entities = new Map<string, { scope: Scope; ctx: Ctx }>();
+  const inputs = new Map<string, InputSeed>();
+  const seed = (entity: string, key: string, label: string, unit: string, value: InputSeed['value']) => inputs.set(`${entity}.${key}`, { label, unit, value });
+
+  entities.set('world', { scope: 'world', ctx: { project } });
+  entities.set('model', { scope: 'assembly', ctx: { project } });
+  seed('world', 'h', 'Altitude', 'm', env.altitude);
+  seed('world', 'dT', 'Day temperature offset', 'K', env.temperatureOffset);
+  seed('world', 'v', 'Airspeed', 'm/s', env.airspeed);
+  seed('world', 'g0', 'Surface gravity', 'm/s²', world.g0);
+  seed('world', 'Rbody', 'Planet radius', 'm', world.bodyRadius);
+  seed('world', 'atmo', 'Atmosphere model', '', world.atmosphere);
+  seed('world', 'labT', world.atmosphere === 'none' ? 'Surroundings temperature' : 'Chamber temperature', '°C', world.labT);
+  seed('world', 'labP', 'Chamber pressure', 'Pa', world.labP);
+  seed('world', 'L', 'Reference length (wing chord)', 'm', refLength(project));
+
+  for (const n of Object.values(project.nodes)) {
+    if (n.type !== 'part') continue;
+    const material = lookup.get(n.materialId);
+    entities.set(n.id, { scope: 'part', ctx: { project, part: n, material } });
+    seed(n.id, 'shape', 'Shape', '', `${n.shape.kind}${n.shell.hollow ? `, hollow ${n.shell.wall} mm wall` : ''}`);
+    seed(n.id, 'placement', 'Position & rotation', '', `${n.position.join(', ')} mm · ${n.rotation.join(', ')}°`);
+    seed(n.id, 'rho0', `Density of ${material?.name ?? 'material'}`, 'kg/m³', material?.density ?? 0);
+    seed(n.id, 'alpha', 'Thermal expansion coefficient', 'µm/(m·K)', material?.thermalExpansion ?? 0);
+    if (n.massOverride != null) seed(n.id, 'mKnown', 'Datasheet mass', 'kg', n.massOverride);
+  }
+
+  return new Kernel<Ctx>({ entities, inputs, laws: LAWS, disabled: new Set(world.disabled) });
+}

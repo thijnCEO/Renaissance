@@ -1,0 +1,134 @@
+// Concept cards: short, plain-language explanations for people without a
+// physics background. Each has a picture-in-words, why it matters for things
+// that fly, and something to try in the app right now.
+
+export interface Concept {
+  id: string;
+  title: string;
+  idea: string;
+  analogy: string;
+  matters: string;
+  tryIt: string;
+}
+
+export const CONCEPTS: Record<string, Concept> = {
+  volume: {
+    id: 'volume', title: 'Volume',
+    idea: 'How much space the material itself takes up. A hollow tube has far less volume than a solid rod of the same size — the air inside doesn’t count.',
+    analogy: 'Fill the part with water, ignoring any empty cavity: the water you used is its volume.',
+    matters: 'Volume times density gives mass, and mass is the enemy of everything that flies.',
+    tryIt: 'Select the body tube and switch “Hollow” off: watch the volume — and mass — jump.',
+  },
+  density: {
+    id: 'density', title: 'Density',
+    idea: 'How tightly mass is packed into a material: kilograms per cubic metre. Aluminium is about 2,700; balsa wood about 160; steel about 7,850.',
+    analogy: 'A suitcase of feathers and a suitcase of books are the same size; the books are denser.',
+    matters: 'Light-but-strong materials (carbon fibre, aluminium, balsa) let you build big without getting heavy.',
+    tryIt: 'Change a part’s material and compare the mass in the outliner.',
+  },
+  mass: {
+    id: 'mass', title: 'Mass',
+    idea: 'The amount of “stuff” in an object. It never changes, wherever you take it — Earth, Moon or orbit.',
+    analogy: 'A bowling ball is just as hard to push sideways on the Moon, even though it’s easier to lift.',
+    matters: 'More mass needs more lift, more thrust and more energy to climb.',
+    tryIt: 'Open the Mass & Balance tab: the bar chart shows which parts cost you the most.',
+  },
+  'mass-vs-weight': {
+    id: 'mass-vs-weight', title: 'Mass vs weight',
+    idea: 'Weight is the force gravity puts on a mass: mass × gravity, measured in newtons. Same mass, different weight on different planets.',
+    analogy: 'A 1 kg bag “weighs” about 9.8 N on Earth, 3.7 N on Mars and 1.6 N on the Moon.',
+    matters: 'A wing has to push up with a force equal to the weight to keep flying level.',
+    tryIt: 'In the World tab, switch from Earth to Mars and watch the weight drop while the mass stays put.',
+  },
+  gravity: {
+    id: 'gravity', title: 'Gravity',
+    idea: 'The pull of a planet. It gets weaker the further you are from the planet’s centre — but slowly: 10 km up you lose only 0.3 %.',
+    analogy: 'Like light from a lamp spreading out: twice as far, a quarter as strong.',
+    matters: 'Gravity sets weight, how fast things fall, and how much energy climbing takes.',
+    tryIt: 'Switch off “Gravity weakens with height” in the World tab and compare g at 20 km.',
+  },
+  orbit: {
+    id: 'orbit', title: 'Orbits & weightlessness',
+    idea: 'Gravity doesn’t switch off in space: at the space station (~400 km) it is still about 90 % as strong as on the ground. Astronauts float because they are in free fall — moving sideways so fast (~7.7 km/s) that they keep falling around the Earth and missing it.',
+    analogy: 'Throw a ball harder and harder: it lands further away. Throw it fast enough and the ground curves away beneath it as fast as it falls — it never lands.',
+    matters: 'Above the Kármán line (100 km) there is too little air for wings to work; staying up requires orbital speed instead of lift.',
+    tryIt: 'In the World tab, set the altitude to 400 km and look at gravity and orbital speed.',
+  },
+  'centre-of-mass': {
+    id: 'centre-of-mass', title: 'Centre of mass',
+    idea: 'The single point where an object balances perfectly. Gravity acts as if all the mass were there.',
+    analogy: 'Balance a ruler on one finger: your finger is under the centre of mass.',
+    matters: 'Where it sits relative to the wing decides if an aircraft is stable, nose-heavy or uncontrollable.',
+    tryIt: 'Move the battery forward and backward and watch the black-and-white marker slide.',
+  },
+  balance: {
+    id: 'balance', title: 'Balance (CG position)',
+    idea: 'For a conventional aircraft, the centre of gravity should sit about a quarter to a third of the way back from the wing’s leading edge.',
+    analogy: 'A paper dart with a paperclip on the nose flies straight; move it to the tail and it tumbles.',
+    matters: 'Too far back: unstable. Too far forward: sluggish and hard to flare when landing.',
+    tryIt: 'Open Mass & Balance and get the marker into the green band by moving the battery.',
+  },
+  inertia: {
+    id: 'inertia', title: 'Rotational inertia',
+    idea: 'How hard something is to start (or stop) spinning. Mass far from the centre counts a lot more — with the square of its distance.',
+    analogy: 'A figure skater spins faster when she pulls her arms in.',
+    matters: 'Heavy things at the wingtips make an aircraft slow to roll; heavy things at the nose and tail make it slow to pitch.',
+    tryIt: 'Move a heavy part far out along the wing and watch the inertia numbers grow.',
+  },
+  atmosphere: {
+    id: 'atmosphere', title: 'The atmosphere',
+    idea: 'The air gets thinner, colder and lower in pressure as you climb, because there is less air above pressing down.',
+    analogy: 'Like being at the bottom of a pile of blankets: the lower you are, the more weight presses on you.',
+    matters: 'Thinner air means less lift, less drag, weaker cooling and less oxygen for engines.',
+    tryIt: 'Drag the altitude slider in the World tab and watch density and temperature fall.',
+  },
+  'air-density': {
+    id: 'air-density', title: 'Air density',
+    idea: 'How much air is packed into each cubic metre — about 1.2 kg at sea level, a third of that at 10 km.',
+    analogy: 'Swimming through thick syrup versus thin water.',
+    matters: 'Lift and drag are proportional to it. Half the air density, you must fly about 41 % faster for the same lift.',
+    tryIt: 'Use “What if it climbs?” to see how much faster you need to fly higher up.',
+  },
+  'dynamic-pressure': {
+    id: 'dynamic-pressure', title: 'Dynamic pressure',
+    idea: 'The pressure you feel from air hitting you because you are moving: ½ × air density × speed².',
+    analogy: 'Hold your hand out of a car window: double the speed, four times the push.',
+    matters: 'Every aerodynamic force — lift, drag, the load on a wing — scales with it.',
+    tryIt: 'Double the airspeed in the World tab and watch dynamic pressure quadruple.',
+  },
+  reynolds: {
+    id: 'reynolds', title: 'Reynolds number',
+    idea: 'A single number comparing the air’s momentum with its stickiness. It tells you what “kind” of flow you have.',
+    analogy: 'A bee flying through air feels it like we would feel swimming through honey: low Reynolds number.',
+    matters: 'Small slow models (Re below ~200,000) behave very differently from airliners (millions) — airfoils must be chosen to match.',
+    tryIt: 'Change the wing chord or airspeed and watch the Reynolds number change.',
+  },
+  mach: {
+    id: 'mach', title: 'Mach number',
+    idea: 'Your speed divided by the speed of sound. Mach 1 is the “sound barrier”.',
+    analogy: 'Like a boat versus its own waves: faster than its waves, it builds a bow wave — a shock.',
+    matters: 'Below about Mach 0.3 air behaves as if it can’t be squeezed, which keeps the maths simple.',
+    tryIt: 'Pick Mars: sound is slower there, so the same speed is a higher Mach number.',
+  },
+  temperature: {
+    id: 'temperature', title: 'Temperature & heat',
+    idea: 'Temperature is how energetically molecules jiggle. Heat flows from hot to cold until things even out.',
+    analogy: 'A cold drink on a warm day slowly warms to room temperature.',
+    matters: 'Batteries, motors and electronics have temperature limits; air and sun move heat in and out.',
+    tryIt: 'Set the Lab to 70 °C and see which materials start to soften.',
+  },
+  'thermal-expansion': {
+    id: 'thermal-expansion', title: 'Thermal expansion',
+    idea: 'Most materials grow a little when they warm up and shrink when they cool. Carbon fibre barely moves; plastics move a lot.',
+    analogy: 'A stuck jar lid loosens under hot water because the metal lid expands more than the glass.',
+    matters: 'Joining materials that expand differently can loosen bolts or crack parts when temperatures swing.',
+    tryIt: 'Go to the Lab at −40 °C and check the “size change factor” of an aluminium part.',
+  },
+  phase: {
+    id: 'phase', title: 'Softening, melting & other changes',
+    idea: 'Materials change behaviour at certain temperatures: plastics go soft near their glass-transition temperature, metals melt, fluids freeze or boil, batteries can overheat uncontrollably.',
+    analogy: 'Chocolate is snappy from the fridge, bendy in your hand, liquid in the sun.',
+    matters: 'A PLA part left in a hot car (60 °C+) can sag; LiPo packs must stay well below ~60 °C.',
+    tryIt: 'Raise the Lab temperature step by step and watch part states change in the Inspector.',
+  },
+};

@@ -1,0 +1,56 @@
+// Interference (overlap) detection between parts using BVH-accelerated
+// triangle intersection, plus a ray-parity test for one part fully buried
+// inside another's material. Hollow cavities count as empty space, so a
+// battery sitting inside a tube is NOT an interference.
+
+import * as THREE from 'three';
+import type { MeshBVH } from 'three-mesh-bvh';
+import type { Project, Part } from '../core/model';
+import { worldTransform } from '../core/model';
+import { getGeometry } from './geometry';
+
+type BVHGeom = THREE.BufferGeometry & { boundsTree: MeshBVH };
+
+export function worldMatrix(project: Project, id: string): THREE.Matrix4 {
+  const { R, t } = worldTransform(project.nodes, id);
+  return new THREE.Matrix4().set(
+    R[0], R[1], R[2], t[0],
+    R[3], R[4], R[5], t[1],
+    R[6], R[7], R[8], t[2],
+    0, 0, 0, 1,
+  );
+}
+
+function pointInside(geom: BVHGeom, pLocal: THREE.Vector3): boolean {
+  const ray = new THREE.Ray(pLocal, new THREE.Vector3(0.5773, 0.5774, 0.5775).normalize());
+  const hits = geom.boundsTree.raycast(ray, THREE.DoubleSide);
+  return hits.length % 2 === 1;
+}
+
+export function checkInterference(project: Project): [string, string][] {
+  const parts = Object.values(project.nodes).filter((n): n is Part => n.type === 'part');
+  const items = parts.map((p) => {
+    const geom = getGeometry(p.shape, p.shell) as BVHGeom;
+    const m = worldMatrix(project, p.id);
+    const box = geom.boundingBox!.clone().applyMatrix4(m);
+    return { id: p.id, geom, m, inv: m.clone().invert(), box };
+  });
+  const out: [string, string][] = [];
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (!a.box.intersectsBox(b.box)) continue;
+      const bToA = a.inv.clone().multiply(b.m);
+      let hit = a.geom.boundsTree.intersectsGeometry(b.geom, bToA);
+      if (!hit) {
+        // fully contained? test one vertex of each part against the other
+        const vb = new THREE.Vector3().fromBufferAttribute(b.geom.attributes.position as THREE.BufferAttribute, 0).applyMatrix4(bToA);
+        const aToB = b.inv.clone().multiply(a.m);
+        const va = new THREE.Vector3().fromBufferAttribute(a.geom.attributes.position as THREE.BufferAttribute, 0).applyMatrix4(aToB);
+        hit = pointInside(a.geom, vb) || pointInside(b.geom, va);
+      }
+      if (hit) out.push([a.id, b.id]);
+    }
+  }
+  return out;
+}

@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to Renaissance. Newest first. Dates are 2026.
+
+## [Unreleased] — 2026-12-01 (session 1, in progress at handoff)
+
+### Fixed (latest round, from user screenshots)
+- **Keybinds silently dead** after using a slider, toggle or dropdown: shortcuts were ignored whenever any `<input>` had focus. Now only text-entry fields swallow keys; sliders/toggles/selects are blurred so shortcuts work again (`src/app/keymap.ts` `isTextEntry`). Verified: `S X 4 0 ⏎` with a slider focused extends a box 150 → 190 mm.
+- **Assistant panel could not be closed / header scrolled away**: panel is now `overflow:hidden`, message list `min-height:0`, focus uses `preventScroll`, `Esc` closes it.
+- **Assistant "Placeholder · 2 skipped"** gave no reasons: skipped operations are now listed in the chat (expandable), and the app runs one automatic repair round, sending the model the exact skip reasons.
+- **Assistant prompt** now includes shape-origin conventions, a multi-part build recipe (X-frame quad arms at 45°…, stacking primitives into curved bodies, dome tips), a full JSON example and the scene bounds so new objects are placed beside existing ones.
+- **Multi-selection could not be moved**: gizmo now moves/rotates any number of selected nodes (grouped or not) around their shared centre; children of a selected group ride along.
+- **Exploded view** was centre-of-mass based (a rod inside a wing never moved) and absolute: now hierarchical and relative to each group's size, with parts sharing a centre fanned out in evenly spread directions (Fibonacci sphere) (`src/viewport/explode.ts`).
+- **Jagged selection outline** (drei `Outlines` hull) replaced by a crisp post-processing outline (`@react-three/postprocessing` `Outline`), backdrop moved into the scene (`Backdrop` canvas texture) so post-processing is exact.
+- Vite: dedupe React/three/fiber (`vite.config.ts`) — fixes "Invalid hook call" after installing postprocessing.
+- **Design tells removed**: "BODY" pills, dashed help box, bracket-shaped selection bars, uppercase tracked labels → sentence-case labels, quiet selection fill, dot+word status markers.
+
+### Added
+- **Physics kernel** (`src/kernel/`): quantities + laws with automatic dependency tracking (provenance recorded by watching reads), memoised lazy evaluation, fallback laws when a law is switched off, explanation trees.
+  - Laws: gravity (inverse-square / uniform), ISA atmosphere (+ US Std 1976 upper atmosphere 86–1000 km), Mars (NASA Glenn), lab chamber, vacuum, ideal gas, speed of sound, Sutherland viscosity, dynamic pressure, Mach, Reynolds (continuum only, below the Kármán line), circular orbit speed/period, gravity fraction, exact geometry volume, ambient temperature equilibrium, thermal expansion, mass (density / datasheet), density at temperature, weight, material phase state (soft/melt/decompose/freeze/boil/runaway), stiffness & strength vs temperature, mass distribution, total mass, centre of mass, parallel-axis inertia, wing balance.
+  - World presets: Earth, Mars, Moon, Orbit, Lab; per-law on/off switches (controlled environment).
+- **Learn mode**: every computed value is clickable → "Why?" panel (law, formula, plain-language explanation, inputs chain, confidence badge, turn law off). Learn tab with 17 concept cards (incl. orbits & weightlessness).
+- **Materials**: specific heat, emissivity, restitution, friction, softening/melting/decomposition/freezing/boiling/runaway temperatures for all 44 presets.
+- **Shapes**: N-sided columns/pyramids (`sides` on cylinder/cone, exact polygon section factors), torus, capsule. Inspector, icons, AI schema updated.
+- **Manipulation**: armillary gizmo (engraved arrows, plane handles, degree-ticked roll/yaw/pitch rings with sweep wedge + readout), push/pull resize handles (`S`), scrubbable number-field labels (one undo step per scrub, merge tokens), grid on/off (`⇧G`), grid snap off/1/5/10 mm (`⇧S`), drafting dimension lines with extension lines, orientation "astrolabe" widget, attitude instrument (pitch ladder, G1000 bank scale, heading tape; wings show incidence/dihedral/sweep; others show their body's attitude), camera rig (F frame, 1/3/7/0 views, double-click to frame).
+- **Keymap + cheatsheet** (`?`): one table drives both. Typed transforms `G X 20 ⏎`, `R Z 90 ⏎`, `S X 40 ⏎`; nudges; `⇧A` add menu; hide/unhide; ungroup `⇧⌘G`; etc.
+- **Bodies**: top-level items are independent bodies; hover highlights a whole body; demo restructured into one "Glider" body.
+- **QoL**: reset buttons (shape, material, placement), ungroup, body line in inspector.
+- **AI providers**: Anthropic (SDK, `claude-opus-5-5`, structured outputs, server-side fallbacks) + OpenRouter / OpenAI / any OpenAI-compatible endpoint (strict JSON schema → JSON mode → validated repair). Provider settings UI with live model lists. Keys in localStorage (this Mac only).
+- **Design system "Ink & Instrument"** (`docs/design-system.md`): Atelier (dark) / Codex (light) themes, Cormorant Garamond + Inter + Geist Mono (bundled, OFL), sanguine accent, verdigris instrument colour, colour-blind-checked axis colours, ink crease edges, camera-following key light, Drafting mode, neutral tone mapping, grain/vignette.
+- **Research**: `reports/Simulation stack for Renaissance.md` (Isaac Sim, Gazebo, libraries, aerodynamics tiers, thermal) + notes; design-system research; structures/joints research (in `research_notes/Structures and joints/` once the agent finishes).
+
+### Earlier in session 1
+- v0.1 foundation: Tauri 2 shell (thin Rust: window + dialog/fs plugins), React + three.js viewport, exact mass/CoM/inertia for box (rounded), cylinder/tube, cone, sphere, NACA wing (solid + thin skin), 44-material library + custom materials, ISA atmosphere, BVH interference check (hollow cavities respected), exploded + section views, CoM marker, wing balance, STL export, save/open `.renaissance`, undo/redo, AI assistant (Claude) with sketch/photo input.

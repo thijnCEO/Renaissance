@@ -1,0 +1,300 @@
+import { useState } from 'react';
+import { useStore } from '../app/store';
+import { useMass, useMaterials, useKernel } from '../app/derived';
+import { KStat } from './Why';
+import { nodeMassProps } from '../core/massProperties';
+import { MATERIAL_CATEGORIES, specificStiffness, specificStrength, type Material } from '../core/materials';
+import type { Part, Group, SceneNode } from '../core/model';
+import { defaultShape, type Shape } from '../core/shapes';
+import { NumberField, Vec3Field, Toggle, Section, Stat } from './fields';
+import { mass as fmtMass, volume as fmtVol, fixed } from './format';
+import { MaterialDialog } from './MaterialDialog';
+import { Icon } from './icons';
+
+export function Inspector() {
+  const selection = useStore((s) => s.selection);
+  const project = useStore((s) => s.project);
+  if (selection.length === 0) return <NothingSelected />;
+  if (selection.length > 1) return <MultiSelection ids={selection} />;
+  const node = project.nodes[selection[0]];
+  if (!node) return <NothingSelected />;
+  return node.type === 'part' ? <PartInspector part={node} /> : <GroupInspector group={node} />;
+}
+
+function NothingSelected() {
+  const { total } = useMass();
+  const count = Object.values(useStore((s) => s.project).nodes).filter((n) => n.type === 'part').length;
+  return (
+    <div className="inspector">
+      <Section title="Project">
+        <Stat label="Parts" value={count} />
+        <Stat label="Total mass" value={fmtMass(total.mass)} />
+        <Stat label="Centre of mass" value={total.com.map((c) => fixed(c * 1000, 4)).join(', ') + ' mm'} />
+      </Section>
+      <p className="hint">Select a part in the viewport or the outliner to edit its shape, material and position. ⌘-click to select several.</p>
+    </div>
+  );
+}
+
+function MultiSelection({ ids }: { ids: string[] }) {
+  const { groupSelection, deleteNodes, duplicate } = useStore.getState();
+  return (
+    <div className="inspector">
+      <Section title={`${ids.length} items selected`}>
+        <div className="button-row">
+          <button onClick={groupSelection}><Icon name="group" size={14} /> Group</button>
+          <button onClick={() => duplicate(ids)}><Icon name="duplicate" size={14} /> Duplicate</button>
+          <button className="danger" onClick={() => deleteNodes(ids)}><Icon name="trash" size={14} /> Delete</button>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function ResetButton({ title, onClick }: { title: string; onClick: () => void }) {
+  return <button className="icon-button reset" title={title} onClick={onClick}><Icon name="reset" size={13} /></button>;
+}
+
+function BodyLine({ node }: { node: SceneNode }) {
+  const bodyOf = useStore((s) => s.bodyOf);
+  const project = useStore((s) => s.project);
+  const body = bodyOf(node.id);
+  const isBody = body === node.id;
+  return (
+    <div className="body-line">
+      {isBody
+        ? <>Independent body — moves on its own and can collide with others.</>
+        : <>In <button className="link" onClick={() => useStore.getState().select([body])}>{project.nodes[body]?.name}</button></>}
+    </div>
+  );
+}
+
+function CommonHeader({ node }: { node: SceneNode }) {
+  const { updateNode, deleteNodes, duplicate, ungroup } = useStore.getState();
+  return (
+    <>
+    <div className="inspector-header">
+      <input className="name-input" value={node.name} onChange={(e) => updateNode(node.id, { name: e.target.value })} />
+      <button className="icon-button" title="Duplicate (⌘D)" onClick={() => duplicate([node.id])}><Icon name="duplicate" size={14} /></button>
+      {node.type === 'group' && <button className="icon-button" title="Ungroup — keep the parts (⇧⌘G)" onClick={() => ungroup([node.id])}><Icon name="ungroup" size={14} /></button>}
+      <button className="icon-button danger" title="Delete (⌫)" onClick={() => deleteNodes([node.id])}><Icon name="trash" size={14} /></button>
+    </div>
+    <BodyLine node={node} />
+    </>
+  );
+}
+
+function TransformSection({ node }: { node: SceneNode }) {
+  const project = useStore((s) => s.project);
+  const { updateNode, reparent } = useStore.getState();
+  const groups = Object.values(project.nodes).filter((n): n is Group => n.type === 'group' && n.id !== node.id);
+  return (
+    <Section title="Placement" right={<ResetButton title="Reset position and rotation" onClick={() => updateNode(node.id, { position: [0, 0, 0], rotation: [0, 0, 0] })} />}>
+      <Vec3Field label="Position" unit="mm" value={node.position} onChange={(v) => updateNode(node.id, { position: v })} />
+      <Vec3Field label="Rotation" unit="°" step={5} value={node.rotation} onChange={(v) => updateNode(node.id, { rotation: v })} />
+      <label className="field">
+        <span className="field-label">Attached to</span>
+        <select value={node.parentId ?? ''} onChange={(e) => reparent(node.id, e.target.value || null)}>
+          <option value="">— Nothing (top level) —</option>
+          {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+      </label>
+      <p className="hint small">Positions are relative to the group a part is attached to. Moving a group moves everything in it.</p>
+    </Section>
+  );
+}
+
+function ShapeFields({ part }: { part: Part }) {
+  const update = (patch: Partial<Shape>) => useStore.getState().updateNode(part.id, { shape: { ...part.shape, ...patch } as Shape });
+  const s = part.shape;
+  const n = (label: string, key: string, value: number, hint?: string) => (
+    <NumberField key={key} label={label} unit="mm" min={0.01} value={value} title={hint} onChange={(v) => update({ [key]: v } as Partial<Shape>)} />
+  );
+  switch (s.kind) {
+    case 'box': return <>{n('Width (X)', 'width', s.width)}{n('Height (Y)', 'height', s.height)}{n('Depth (Z)', 'depth', s.depth)}{n('Corner radius', 'fillet', s.fillet, 'Rounds every edge and corner')}</>;
+    case 'cylinder': return <>{n('Radius', 'radius', s.radius, 'Centre to corner for faceted columns')}{n('Length', 'length', s.length)}<SidesField part={part} /></>;
+    case 'cone': return <>{n('Bottom radius', 'radiusBottom', s.radiusBottom)}{n('Top radius', 'radiusTop', s.radiusTop)}{n('Length', 'length', s.length)}<SidesField part={part} /></>;
+    case 'sphere': return <>{n('Radius', 'radius', s.radius)}</>;
+    case 'torus': return <>{n('Ring radius', 'radius', s.radius, 'Centre of the ring to the centre of the tube')}{n('Tube radius', 'tube', s.tube)}</>;
+    case 'capsule': return <>{n('Radius', 'radius', s.radius)}{n('Length', 'length', s.length, 'Tip to tip')}</>;
+    case 'wing': return (
+      <>
+        {n('Chord', 'chord', s.chord, 'Leading edge to trailing edge')}
+        {n('Span', 'span', s.span)}
+        <label className="field" title="NACA 4-digit: max camber %, camber position (tenths), thickness %">
+          <span className="field-label">Airfoil NACA</span>
+          <input className="text" value={s.naca} maxLength={4} onChange={(e) => /^\d{0,4}$/.test(e.target.value) && update({ naca: e.target.value } as Partial<Shape>)} onBlur={(e) => e.target.value.length !== 4 && update({ naca: '0012' } as Partial<Shape>)} />
+        </label>
+      </>
+    );
+  }
+}
+
+const SHAPE_LABEL: Record<string, string> = { box: 'Box', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', torus: 'Torus', capsule: 'Capsule', wing: 'Wing' };
+
+const SIDE_PRESETS = [0, 3, 4, 5, 6, 8, 12];
+
+/** Round, or a faceted column / pyramid with N flat sides. */
+function SidesField({ part }: { part: Part }) {
+  if (part.shape.kind !== 'cylinder' && part.shape.kind !== 'cone') return null;
+  const sides = part.shape.sides ?? 0;
+  const set = (v: number) => useStore.getState().updateNode(part.id, { shape: { ...part.shape, sides: v } as Shape });
+  return (
+    <div className="field sides-field">
+      <span className="field-label">Sides</span>
+      <div className="chip-row">
+        {SIDE_PRESETS.map((n) => (
+          <button key={n} className={`chip ${sides === n ? 'on' : ''}`} onClick={() => set(n)} title={n ? `${n} flat sides` : 'Perfectly round'}>
+            {n ? n : '○'}
+          </button>
+        ))}
+        <NumberField value={sides} min={0} onChange={(v) => set(v >= 3 ? Math.min(64, Math.round(v)) : 0)} />
+      </div>
+    </div>
+  );
+}
+
+function PartInspector({ part }: { part: Part }) {
+  const { updateNode } = useStore.getState();
+  const materials = useMaterials();
+  const { parts } = useMass();
+  const mp = parts[part.id];
+  const mat = materials.get(part.materialId);
+  const [dialog, setDialog] = useState(false);
+  const canOpen = part.shape.kind === 'cylinder' || part.shape.kind === 'cone';
+  const effDensity = mp && mp.volume > 0 ? mp.mass / mp.volume : 0;
+
+  return (
+    <div className="inspector">
+      <CommonHeader node={part} />
+
+      <Section title={`Shape · ${SHAPE_LABEL[part.shape.kind]}`} right={<ResetButton title="Reset shape to defaults" onClick={() => updateNode(part.id, { shape: defaultShape(part.shape.kind), shell: { hollow: false, wall: 2, openEnds: false } })} />}>
+        <ShapeFields part={part} />
+        <Toggle
+          label="Hollow"
+          checked={part.shell.hollow}
+          hint="Hollow parts are a shell with a wall thickness — like a tube or a moulded casing."
+          onChange={(v) => updateNode(part.id, { shell: { ...part.shell, hollow: v } })}
+        />
+        {part.shell.hollow && (
+          <>
+            <NumberField label="Wall thickness" unit="mm" min={0.05} step={0.5} value={part.shell.wall} onChange={(v) => updateNode(part.id, { shell: { ...part.shell, wall: v } })} />
+            {canOpen && <Toggle label="Open ends (tube)" checked={part.shell.openEnds} onChange={(v) => updateNode(part.id, { shell: { ...part.shell, openEnds: v } })} />}
+            {part.shape.kind === 'wing' && <p className="hint small">Hollow wings are treated as a thin skin (no ribs or spar) — add those as separate parts.</p>}
+          </>
+        )}
+      </Section>
+
+      <Section title="Material" right={<><button className="link" onClick={() => setDialog(true)}><Icon name="plus" size={12} /> Custom</button><ResetButton title="Reset material" onClick={() => updateNode(part.id, { materialId: 'al-6061-t6', massOverride: null })} /></>}>
+        <label className="field">
+          <span className="field-label">Material</span>
+          <select value={part.materialId} onChange={(e) => updateNode(part.id, { materialId: e.target.value })}>
+            {MATERIAL_CATEGORIES.map((cat) => {
+              const list = materials.list.filter((m) => m.category === cat);
+              return list.length ? (
+                <optgroup key={cat} label={cat}>
+                  {list.map((m) => <option key={m.id} value={m.id}>{m.name}{m.custom ? ' (custom)' : ''}</option>)}
+                </optgroup>
+              ) : null;
+            })}
+          </select>
+        </label>
+        {mat && <MaterialCard m={mat} />}
+        <Toggle
+          label="Use known mass instead"
+          checked={part.massOverride != null}
+          hint="For bought components (batteries, motors): enter the mass from the datasheet. Shape still sets the volume and centre of mass."
+          onChange={(v) => updateNode(part.id, { massOverride: v ? Math.round((mp?.mass ?? 0.1) * 1000) / 1000 : null })}
+        />
+        {part.massOverride != null && (
+          <NumberField label="Known mass" unit="g" min={0} value={Math.round(part.massOverride * 1e6) / 1000} onChange={(v) => updateNode(part.id, { massOverride: v / 1000 })} />
+        )}
+      </Section>
+
+      <TransformSection node={part} />
+
+      {mp && (
+        <Section title="Calculated · click a value for “why?”">
+          <KStat label="Mass" entity={part.id} k="m" />
+          <KStat label="Material volume" entity={part.id} k="V0" />
+          {part.massOverride != null && <Stat label="Effective density" value={`${fixed(effDensity, 4)} kg/m³`} />}
+          <KStat label="Centre of mass" entity={part.id} k="com" hint="World coordinates" />
+          <KStat label="Weight" entity={part.id} k="W" />
+        </Section>
+      )}
+
+      <Section title="In this environment">
+        <KStat label="Temperature" entity={part.id} k="T" />
+        <StateRow id={part.id} />
+        <KStat label="Size change" entity={part.id} k="scale" hint="1 = drawn size. Above 1: grown with heat." />
+        <KStat label="Stiffness now" entity={part.id} k="E" />
+        <KStat label="Strength now" entity={part.id} k="strength" />
+      </Section>
+
+      {dialog && <MaterialDialog base={mat} onClose={() => setDialog(false)} onCreate={(m) => { useStore.getState().addCustomMaterial(m); updateNode(part.id, { materialId: m.id }); setDialog(false); }} />}
+    </div>
+  );
+}
+
+const STATE_COPY: Record<string, { label: string; tone: 'ok' | 'warn' | 'danger' | 'info' }> = {
+  solid: { label: 'Solid', tone: 'ok' }, softening: { label: 'Softening', tone: 'warn' }, melted: { label: 'Melted', tone: 'danger' },
+  decomposing: { label: 'Decomposing', tone: 'danger' }, frozen: { label: 'Frozen', tone: 'info' }, liquid: { label: 'Liquid', tone: 'info' },
+  boiling: { label: 'Boiling', tone: 'danger' }, runaway: { label: 'Thermal runaway risk', tone: 'danger' },
+};
+
+function StateRow({ id }: { id: string }) {
+  const kernel = useKernel();
+  const setWhy = useStore((s) => s.setWhy);
+  const state = kernel.tryGet(id, 'state') as string | undefined;
+  if (!state) return null;
+  const next = kernel.tryGet(id, 'next') as string | undefined;
+  const margin = kernel.tryGet(id, 'margin') as number | undefined;
+  const c = STATE_COPY[state] ?? { label: state, tone: 'info' };
+  return (
+    <div className="stat">
+      <span>State</span>
+      <button className={`state-pill ${c.tone}`} onClick={() => setWhy(`${id}.state`)} title="Why?">
+        {c.label}{next && margin != null && isFinite(margin) ? ` · ${next} (${Math.round(margin)} °C away)` : ''}
+      </button>
+    </div>
+  );
+}
+
+function MaterialCard({ m }: { m: Material }) {
+  const ss = specificStrength(m);
+  return (
+    <div className="material-card">
+      <span className="swatch" style={{ background: m.color }} />
+      <div className="material-grid">
+        <Stat label="Density" value={`${fixed(m.density, 4)} kg/m³`} />
+        <Stat label="Stiffness (E)" value={`${fixed(m.youngsModulus, 3)} GPa`} />
+        {m.yieldStrength != null && <Stat label="Yield strength" value={`${m.yieldStrength} MPa`} />}
+        {m.tensileStrength != null && <Stat label="Tensile strength" value={`${m.tensileStrength} MPa`} />}
+        <Stat label="Specific stiffness" value={`${fixed(specificStiffness(m), 3)} MN·m/kg`} hint="E/ρ — higher is better for light, stiff structures" />
+        {ss != null && <Stat label="Specific strength" value={`${fixed(ss, 3)} kN·m/kg`} hint="Strength/ρ — higher is better for light, strong structures" />}
+        {m.thermalConductivity != null && <Stat label="Thermal conductivity" value={`${m.thermalConductivity} W/m·K`} />}
+        {m.maxServiceTemp != null && <Stat label="Max service temp" value={`${m.maxServiceTemp} °C`} />}
+      </div>
+      {m.notes && <p className="hint small">{m.notes}</p>}
+    </div>
+  );
+}
+
+function GroupInspector({ group }: { group: Group }) {
+  const project = useStore((s) => s.project);
+  const { parts } = useMass();
+  const mp = nodeMassProps(project, group.id, parts);
+  return (
+    <div className="inspector">
+      <CommonHeader node={group} />
+      <Section title="Assembly">
+        <Stat label="Mass" value={fmtMass(mp.mass)} />
+        <Stat label="Centre of mass" value={mp.com.map((c) => fixed(c * 1000, 4)).join(', ') + ' mm'} />
+        <Stat label="Material volume" value={fmtVol(mp.volume)} />
+        <Stat label="Contents" value={`${(project.children[group.id] ?? []).length} items`} />
+      </Section>
+      <TransformSection node={group} />
+      <p className="hint small">Drag parts onto this group in the outliner to attach them.</p>
+    </div>
+  );
+}

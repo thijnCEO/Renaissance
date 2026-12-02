@@ -1,0 +1,382 @@
+// Application state. One store; the project is plain data and every edit
+// goes through `commit`, which records undo history.
+
+import { create } from 'zustand';
+import type { Vec3 } from '../core/math';
+import {
+  emptyProject, newId, ROOT, isAncestor, worldTransform,
+  type Project, type Part, type Group, type SceneNode, type Environment,
+} from '../core/model';
+import { defaultShape, type ShapeKind } from '../core/shapes';
+import { PRESET_MATERIALS, type Material } from '../core/materials';
+import { m3, v3 } from '../core/math';
+
+export type GizmoMode = 'translate' | 'rotate' | 'size' | 'none';
+export type RightTab = 'inspector' | 'mass' | 'environment' | 'learn';
+
+/** Keyboard-driven transform: G/R/S, then X/Y/Z, then a number, then Enter. */
+export interface QuickOp { op: 'move' | 'rotate' | 'size'; axis: 0 | 1 | 2 | null; text: string }
+
+/** Requests for the camera rig inside the canvas. */
+export type CameraRequest =
+  | { kind: 'view'; dir: [number, number, number]; nonce: number }
+  | { kind: 'frame'; nonce: number };
+
+export interface ViewState {
+  explode: number;
+  showCOM: boolean;
+  section: boolean;
+  sectionOffset: number;
+  gizmo: GizmoMode;
+  wireframe: boolean;
+  dimensions: boolean;
+  attitude: boolean;
+  grid: boolean;
+  /** grid snap step in mm (0 = free) */
+  snap: number;
+  theme: 'atelier' | 'codex';
+  drafting: boolean;
+}
+
+interface State {
+  project: Project;
+  selection: string[];
+  past: Project[];
+  future: Project[];
+  view: ViewState;
+  rightTab: RightTab;
+  assistantOpen: boolean;
+  /** pairs of overlapping part ids from the last interference check */
+  interference: [string, string][] | null;
+  /** While set, consecutive commits with the same token merge into one undo step (scrubbing, nudging). */
+  mergeToken: string | null;
+  lastMergeToken: string | null;
+  filePath: string | null;
+  dirty: boolean;
+  quick: QuickOp | null;
+  camera: CameraRequest | null;
+  overlay: 'cheatsheet' | 'add' | null;
+  /** quantity id whose explanation is open ("Why?") */
+  why: string | null;
+  /** concept card open in the Learn tab */
+  concept: string | null;
+
+  commit: (fn: (p: Project) => void) => void;
+  /** Start a continuous edit (e.g. gizmo drag): records one undo step. */
+  beginLive: () => void;
+  /** Apply an edit without recording history (used during drags). */
+  live: (fn: (p: Project) => void) => void;
+  undo: () => void;
+  redo: () => void;
+  select: (ids: string[]) => void;
+  toggleSelect: (id: string) => void;
+  setView: (v: Partial<ViewState>) => void;
+  setRightTab: (t: RightTab) => void;
+  setAssistantOpen: (o: boolean) => void;
+  setInterference: (r: [string, string][] | null) => void;
+  setMergeToken: (t: string | null) => void;
+  setQuick: (q: QuickOp | null) => void;
+  requestCamera: (r: { kind: 'view'; dir: [number, number, number] } | { kind: 'frame' }) => void;
+  setOverlay: (o: 'cheatsheet' | 'add' | null) => void;
+  setWhy: (id: string | null) => void;
+  openConcept: (id: string | null) => void;
+
+  addPart: (kind: ShapeKind, opts?: Partial<Part>) => string;
+  addGroup: (name?: string) => string;
+  updateNode: (id: string, patch: Partial<Part> | Partial<Group>) => void;
+  deleteNodes: (ids: string[]) => void;
+  duplicate: (ids: string[]) => void;
+  reparent: (id: string, parentId: string | null) => void;
+  groupSelection: () => void;
+  ungroup: (ids: string[]) => void;
+  /** top-level body a node belongs to */
+  bodyOf: (id: string) => string;
+  hoverBody: string | null;
+  setHoverBody: (id: string | null) => void;
+  setEnvironment: (e: Partial<Environment>) => void;
+  addCustomMaterial: (m: Material) => void;
+  loadProject: (p: Project, path?: string | null) => void;
+  newProject: () => void;
+  markSaved: (path: string) => void;
+}
+
+const HISTORY_LIMIT = 200;
+
+export const useStore = create<State>((set, get) => ({
+  project: demoProject(),
+  selection: [],
+  past: [],
+  future: [],
+  view: { explode: 0, showCOM: true, section: false, sectionOffset: 0, gizmo: 'translate', wireframe: false, dimensions: true, attitude: true, grid: true, snap: 0, theme: initialTheme(), drafting: false },
+  rightTab: 'inspector',
+  assistantOpen: false,
+  interference: null,
+  mergeToken: null,
+  lastMergeToken: null,
+  filePath: null,
+  dirty: false,
+  quick: null,
+  camera: null,
+  overlay: null,
+  why: null,
+  concept: null,
+
+  commit: (fn) => {
+    const { project: prev, mergeToken, lastMergeToken } = get();
+    const next = structuredClone(prev);
+    fn(next);
+    const merge = mergeToken != null && mergeToken === lastMergeToken;
+    set((s) => ({
+      project: next,
+      past: merge ? s.past : [...s.past.slice(-HISTORY_LIMIT + 1), prev],
+      future: [],
+      interference: null,
+      dirty: true,
+      lastMergeToken: mergeToken,
+    }));
+  },
+  beginLive: () => set((s) => ({ past: [...s.past.slice(-HISTORY_LIMIT + 1), s.project], future: [] })),
+  live: (fn) => {
+    const next = structuredClone(get().project);
+    fn(next);
+    set({ project: next, dirty: true, interference: null });
+  },
+  undo: () => {
+    const { past, project, future } = get();
+    if (!past.length) return;
+    set({ project: past[past.length - 1], past: past.slice(0, -1), future: [project, ...future], interference: null, dirty: true });
+    pruneSelection();
+  },
+  redo: () => {
+    const { past, project, future } = get();
+    if (!future.length) return;
+    set({ project: future[0], future: future.slice(1), past: [...past, project], interference: null, dirty: true });
+    pruneSelection();
+  },
+  select: (ids) => set({ selection: ids }),
+  toggleSelect: (id) =>
+    set((s) => ({ selection: s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id] })),
+  setView: (v) => set((s) => ({ view: { ...s.view, ...v } })),
+  setRightTab: (t) => set({ rightTab: t }),
+  setAssistantOpen: (o) => set({ assistantOpen: o }),
+  setInterference: (r) => set({ interference: r }),
+  setMergeToken: (t) => set({ mergeToken: t }),
+  setQuick: (q) => set({ quick: q }),
+  requestCamera: (r) => set({ camera: { ...r, nonce: Math.random() } as CameraRequest }),
+  setOverlay: (o) => set({ overlay: o }),
+  setWhy: (id) => set({ why: id }),
+  openConcept: (id) => set({ concept: id, rightTab: id ? 'learn' : get().rightTab }),
+
+  addPart: (kind, opts = {}) => {
+    const id = opts.id ?? newId();
+    const sel = get().selection[0];
+    const selNode = sel ? get().project.nodes[sel] : undefined;
+    const parentId = opts.parentId !== undefined ? opts.parentId : selNode?.type === 'group' ? selNode.id : null;
+    get().commit((p) => {
+      const count = Object.values(p.nodes).filter((n) => n.type === 'part' && n.shape.kind === kind).length;
+      const part: Part = {
+        id,
+        name: `${kind[0].toUpperCase()}${kind.slice(1)} ${count + 1}`,
+        type: 'part',
+        parentId,
+        position: [0, 0, 0],
+        rotation: [0, 0, 0],
+        visible: true,
+        shape: defaultShape(kind),
+        shell: { hollow: false, wall: 2, openEnds: false },
+        materialId: 'al-6061-t6',
+        massOverride: null,
+        ...opts,
+      };
+      p.nodes[id] = part;
+      (p.children[parentId ?? ROOT] ??= []).push(id);
+    });
+    set({ selection: [id] });
+    return id;
+  },
+
+  addGroup: (name) => {
+    const id = newId();
+    get().commit((p) => {
+      p.nodes[id] = { id, name: name ?? 'Group', type: 'group', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, collapsed: false };
+      p.children[ROOT].push(id);
+      p.children[id] = [];
+    });
+    set({ selection: [id] });
+    return id;
+  },
+
+  updateNode: (id, patch) =>
+    get().commit((p) => {
+      const n = p.nodes[id];
+      if (n) p.nodes[id] = { ...n, ...patch } as SceneNode;
+    }),
+
+  deleteNodes: (ids) => {
+    get().commit((p) => ids.forEach((id) => removeNode(p, id)));
+    set({ selection: [] });
+  },
+
+  duplicate: (ids) => {
+    const created: string[] = [];
+    get().commit((p) => {
+      const copy = (id: string, parentId: string | null, offset: boolean) => {
+        const src = p.nodes[id];
+        const nid = newId();
+        const pos = offset ? (v3.add(src.position, [20, 0, 20]) as Vec3) : src.position;
+        p.nodes[nid] = { ...structuredClone(src), id: nid, parentId, position: pos, name: offset ? `${src.name} copy` : src.name };
+        (p.children[parentId ?? ROOT] ??= []).push(nid);
+        if (src.type === 'group') {
+          p.children[nid] = [];
+          for (const c of p.children[id] ?? []) copy(c, nid, false);
+        }
+        return nid;
+      };
+      for (const id of ids) if (p.nodes[id]) created.push(copy(id, p.nodes[id].parentId, true));
+    });
+    set({ selection: created });
+  },
+
+  reparent: (id, parentId) =>
+    get().commit((p) => {
+      const n = p.nodes[id];
+      if (!n || id === parentId || (parentId && isAncestor(p, id, parentId))) return;
+      // keep the world placement while changing parent
+      const world = worldTransform(p.nodes, id);
+      const parentWorld = parentId ? worldTransform(p.nodes, parentId) : { R: m3.identity(), t: [0, 0, 0] as Vec3 };
+      const Rt = m3.transpose(parentWorld.R);
+      n.position = m3.mulVec(Rt, v3.sub(world.t, parentWorld.t));
+      n.rotation = eulerFromMatrix(m3.mul(Rt, world.R));
+      p.children[n.parentId ?? ROOT] = (p.children[n.parentId ?? ROOT] ?? []).filter((c) => c !== id);
+      n.parentId = parentId;
+      (p.children[parentId ?? ROOT] ??= []).push(id);
+    }),
+
+  groupSelection: () => {
+    const sel = get().selection.filter((id) => get().project.nodes[id]);
+    if (!sel.length) return;
+    const gid = newId();
+    const firstParent = get().project.nodes[sel[0]].parentId;
+    get().commit((p) => {
+      p.nodes[gid] = { id: gid, name: 'Group', type: 'group', parentId: firstParent, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, collapsed: false };
+      (p.children[firstParent ?? ROOT] ??= []).push(gid);
+      p.children[gid] = [];
+    });
+    for (const id of sel) get().reparent(id, gid);
+    // collapse the N+1 history entries into one
+    const { past } = get();
+    set({ past: past.slice(0, past.length - sel.length), selection: [gid] });
+  },
+
+  ungroup: (ids) => {
+    const groups = ids.filter((id) => get().project.nodes[id]?.type === 'group');
+    if (!groups.length) return;
+    const freed: string[] = [];
+    const before = get().past.length;
+    for (const gid of groups) {
+      const g = get().project.nodes[gid];
+      if (!g) continue;
+      for (const c of [...(get().project.children[gid] ?? [])]) { get().reparent(c, g.parentId); freed.push(c); }
+      get().commit((p) => {
+        p.children[g.parentId ?? ROOT] = (p.children[g.parentId ?? ROOT] ?? []).filter((c) => c !== gid);
+        delete p.children[gid];
+        delete p.nodes[gid];
+      });
+    }
+    // one undo step for the whole ungroup
+    const { past } = get();
+    set({ past: past.slice(0, before + 1), selection: freed });
+  },
+  bodyOf: (id) => {
+    const nodes = get().project.nodes;
+    let cur = nodes[id];
+    while (cur?.parentId && nodes[cur.parentId]) cur = nodes[cur.parentId];
+    return cur?.id ?? id;
+  },
+  hoverBody: null,
+  setHoverBody: (id) => { if (get().hoverBody !== id) set({ hoverBody: id }); },
+
+  setEnvironment: (e) => get().commit((p) => { p.environment = { ...p.environment, ...e }; }),
+  addCustomMaterial: (m) => get().commit((p) => { p.customMaterials.push({ ...m, custom: true }); }),
+  loadProject: (p, path = null) => set({ project: p, past: [], future: [], selection: [], interference: null, filePath: path, dirty: false }),
+  newProject: () => set({ project: emptyProject(), past: [], future: [], selection: [], interference: null, filePath: null, dirty: false }),
+  markSaved: (path) => set({ filePath: path, dirty: false }),
+}));
+
+function initialTheme(): 'atelier' | 'codex' {
+  try { const t = localStorage.getItem('renaissance.theme'); if (t === 'atelier' || t === 'codex') return t; } catch { /* storage unavailable */ }
+  return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: light)').matches ? 'codex' : 'atelier';
+}
+
+function pruneSelection() {
+  const s = useStore.getState();
+  useStore.setState({ selection: s.selection.filter((id) => s.project.nodes[id]) });
+}
+
+function removeNode(p: Project, id: string) {
+  const n = p.nodes[id];
+  if (!n) return;
+  for (const c of [...(p.children[id] ?? [])]) removeNode(p, c);
+  delete p.children[id];
+  const parentKey = n.parentId ?? ROOT;
+  p.children[parentKey] = (p.children[parentKey] ?? []).filter((c) => c !== id);
+  delete p.nodes[id];
+}
+
+/** XYZ Euler (degrees) from a rotation matrix — inverse of rotationFromEulerDeg. */
+export function eulerFromMatrix(R: number[]): Vec3 {
+  const d = 180 / Math.PI;
+  const m13 = R[2];
+  const y = Math.asin(Math.max(-1, Math.min(1, m13)));
+  let x: number, z: number;
+  if (Math.abs(m13) < 0.9999999) {
+    x = Math.atan2(-R[5], R[8]);
+    z = Math.atan2(-R[1], R[0]);
+  } else {
+    x = Math.atan2(R[7], R[4]);
+    z = 0;
+  }
+  return [x * d, y * d, z * d].map((v) => Math.round(v * 1e6) / 1e6) as Vec3;
+}
+
+// ─── Materials lookup ──────────────────────────────────────────────────────
+
+export function allMaterials(p: Project): Material[] {
+  return [...PRESET_MATERIALS, ...p.customMaterials];
+}
+export function materialLookup(p: Project) {
+  const map = new Map(allMaterials(p).map((m) => [m.id, m]));
+  return (id: string) => map.get(id);
+}
+
+// ─── Demo: the example from the brief — a CF tube with motor & battery inside ─
+
+function demoProject(): Project {
+  const p = emptyProject();
+  p.name = 'Demo — glider';
+  const add = (n: SceneNode) => {
+    p.nodes[n.id] = n;
+    (p.children[n.parentId ?? ROOT] ??= []).push(n.id);
+    if (n.type === 'group') p.children[n.id] ??= [];
+  };
+  const base = { visible: true, rotation: [0, 0, 0] as Vec3, massOverride: null };
+  add({ id: 'glider', name: 'Glider', type: 'group', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, collapsed: false });
+  add({ id: 'fus', name: 'Fuselage', type: 'group', parentId: 'glider', position: [0, 0, 0], rotation: [0, 0, 0], visible: true, collapsed: false });
+  add({ ...base, id: 'tube', name: 'Body tube', type: 'part', parentId: 'fus', position: [0, 0, 0], rotation: [0, 0, 90],
+    shape: { kind: 'cylinder', radius: 45, length: 900 }, shell: { hollow: true, wall: 1.5, openEnds: true }, materialId: 'cfrp-qi' });
+  add({ ...base, id: 'nose', name: 'Nose cone', type: 'part', parentId: 'fus', position: [510, 0, 0], rotation: [0, 0, -90],
+    shape: { kind: 'cone', radiusBottom: 45, radiusTop: 8, length: 120 }, shell: { hollow: true, wall: 1.2, openEnds: false }, materialId: 'gfrp' });
+  add({ ...base, id: 'bat', name: 'Battery 4S 5000 mAh', type: 'part', parentId: 'fus', position: [220, -10, 0],
+    shape: { kind: 'box', width: 150, height: 45, depth: 50, fillet: 3 }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'lipo-pack', massOverride: 0.56 });
+  add({ ...base, id: 'motor', name: 'Motor', type: 'part', parentId: 'fus', position: [-480, 0, 0], rotation: [0, 0, 90],
+    shape: { kind: 'cylinder', radius: 28, length: 45 }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: 0.21 });
+  // Airfoils have their leading edge toward local −X; turn the wing so it faces the nose (+X).
+  add({ id: 'wing', name: 'Main wing', type: 'group', parentId: 'glider', position: [60, 50, 0], rotation: [0, 180, 0], visible: true, collapsed: false });
+  add({ ...base, id: 'wingL', name: 'Wing panel L', type: 'part', parentId: 'wing', position: [0, 0, -400],
+    shape: { kind: 'wing', chord: 220, span: 700, naca: '2412' }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps' });
+  add({ ...base, id: 'wingR', name: 'Wing panel R', type: 'part', parentId: 'wing', position: [0, 0, 400],
+    shape: { kind: 'wing', chord: 220, span: 700, naca: '2412' }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps' });
+  add({ ...base, id: 'spar', name: 'Wing spar', type: 'part', parentId: 'wing', position: [0, 4, 0], rotation: [90, 0, 0],
+    shape: { kind: 'cylinder', radius: 5, length: 1400 }, shell: { hollow: true, wall: 1, openEnds: true }, materialId: 'cfrp-ud' });
+  return p;
+}

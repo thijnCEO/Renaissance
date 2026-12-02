@@ -1,0 +1,15 @@
+import { defineConfig } from 'vitest/config';
+import react from '@vitejs/plugin-react';
+
+// Tauri expects a fixed dev port and leaves the terminal output alone.
+export default defineConfig({
+  plugins: [react()],
+  // one copy of React / three / fiber for every package (postprocessing, drei …)
+  resolve: { dedupe: ['react', 'react-dom', 'three', '@react-three/fiber'] },
+  optimizeDeps: { include: ['@react-three/postprocessing', 'postprocessing'] },
+  clearScreen: false,
+  server: { port: 1420, strictPort: true },
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
+  build: { target: 'safari16', chunkSizeWarningLimit: 2000 },
+  test: { include: ['src/**/*.test.ts'] },
+});

@@ -1,0 +1,217 @@
+import { useEffect, useMemo, useState } from 'react';
+import { getGeometry } from './viewport/geometry';
+import { worldMatrix } from './viewport/interference';
+import { useThemeSync } from './app/theme';
+import { useStore, type RightTab } from './app/store';
+import { useMass } from './app/derived';
+import { saveProject, openProject, exportSTL } from './app/files';
+import { handleKey } from './app/keymap';
+import { Overlays } from './ui/Overlays';
+import { WhyPanel } from './ui/Why';
+import { LearnPanel } from './ui/LearnPanel';
+import { AttitudeIndicator } from './ui/AttitudeIndicator';
+import { Viewport } from './viewport/Viewport';
+import { checkInterference } from './viewport/interference';
+import { Outliner } from './ui/Outliner';
+import { Inspector } from './ui/Inspector';
+import { MassPanel } from './ui/MassPanel';
+import { EnvironmentPanel } from './ui/EnvironmentPanel';
+import { AssistantPanel } from './ai/AssistantPanel';
+import { Icon } from './ui/icons';
+import { mass as fmtMass, fixed } from './ui/format';
+import type { ShapeKind } from './core/shapes';
+
+const SHAPES: { kind: ShapeKind; label: string }[] = [
+  { kind: 'box', label: 'Box' },
+  { kind: 'cylinder', label: 'Cylinder' },
+  { kind: 'cone', label: 'Cone' },
+  { kind: 'sphere', label: 'Sphere' },
+  { kind: 'wing', label: 'Wing' },
+];
+
+export default function App() {
+  const rightTab = useStore((s) => s.rightTab);
+  const setRightTab = useStore((s) => s.setRightTab);
+  useShortcuts();
+  useThemeSync();
+
+  return (
+    <div className="app">
+      <Toolbar />
+      <div className="workspace">
+        <aside className="sidebar left">
+          <div className="sidebar-title">Model</div>
+          <Outliner />
+        </aside>
+        <main className="stage">
+          <Viewport />
+          <ViewOverlay />
+          <AttitudeSlot />
+          <AssistantPanel />
+          <Overlays />
+          <WhyPanel />
+        </main>
+        <aside className="sidebar right">
+          <div className="segmented">
+            {(['inspector', 'mass', 'environment', 'learn'] as RightTab[]).map((t) => (
+              <button key={t} className={rightTab === t ? 'active' : ''} onClick={() => setRightTab(t)}>
+                {t === 'inspector' ? 'Inspector' : t === 'mass' ? 'Mass' : t === 'environment' ? 'World' : 'Learn'}
+              </button>
+            ))}
+          </div>
+          <div className="sidebar-scroll">
+            {rightTab === 'inspector' && <Inspector />}
+            {rightTab === 'mass' && <MassPanel />}
+            {rightTab === 'environment' && <EnvironmentPanel />}
+            {rightTab === 'learn' && <LearnPanel />}
+          </div>
+        </aside>
+      </div>
+      <StatusBar />
+    </div>
+  );
+}
+
+function Toolbar() {
+  const { undo, redo, addPart, addGroup, setView, setAssistantOpen } = useStore.getState();
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
+  const view = useStore((s) => s.view);
+  const assistantOpen = useStore((s) => s.assistantOpen);
+  const name = useStore((s) => s.project.name);
+  const dirty = useStore((s) => s.dirty);
+
+  return (
+    <header className="toolbar" data-tauri-drag-region>
+      <div className="traffic-light-space" data-tauri-drag-region />
+      <div className="tool-group">
+        <button className="tool" title="Open… (⌘O)" onClick={() => openProject().catch(alert)}><Icon name="open" /></button>
+        <button className="tool" title="Save (⌘S)" onClick={() => saveProject()}><Icon name="save" /></button>
+        <button className="tool" title="Export STL for 3D printing (⌘E)" onClick={() => exportSTL()}><Icon name="export" /></button>
+      </div>
+      <div className="tool-group">
+        <button className="tool" disabled={!canUndo} title="Undo (⌘Z)" onClick={undo}><Icon name="undo" /></button>
+        <button className="tool" disabled={!canRedo} title="Redo (⇧⌘Z)" onClick={redo}><Icon name="redo" /></button>
+      </div>
+      <div className="tool-group">
+        {SHAPES.map((s) => (
+          <button key={s.kind} className="tool labeled" title={`Add ${s.label}`} onClick={() => addPart(s.kind)}>
+            <Icon name={s.kind} /><span>{s.label}</span>
+          </button>
+        ))}
+        <button className="tool labeled" title="Add group (sub-assembly)" onClick={() => addGroup()}>
+          <Icon name="folder" /><span>Group</span>
+        </button>
+      </div>
+      <div className="title" data-tauri-drag-region>{name}{dirty && <span className="dirty" title="Unsaved changes" />}</div>
+      <div className="tool-group">
+        <button className={`tool ${view.gizmo === 'translate' ? 'on' : ''}`} title="Move (W)" onClick={() => setView({ gizmo: view.gizmo === 'translate' ? 'none' : 'translate' })}><Icon name="move" /></button>
+        <button className={`tool ${view.gizmo === 'rotate' ? 'on' : ''}`} title="Rotate (E)" onClick={() => setView({ gizmo: view.gizmo === 'rotate' ? 'none' : 'rotate' })}><Icon name="rotate" /></button>
+      </div>
+      <div className="tool-group">
+        <button className="tool" title="Keyboard shortcuts (?)" onClick={() => useStore.getState().setOverlay('cheatsheet')}><Icon name="keyboard" /></button>
+        <button className="tool" title={view.theme === 'atelier' ? 'Codex — light parchment theme' : 'Atelier — dark theme'} onClick={() => setView({ theme: view.theme === 'atelier' ? 'codex' : 'atelier' })}>
+          <Icon name={view.theme === 'atelier' ? 'sun' : 'moon'} />
+        </button>
+      </div>
+      <button className={`assistant-button ${assistantOpen ? 'on' : ''}`} title="Assistant (⌘K)" onClick={() => setAssistantOpen(!assistantOpen)}>
+        <span className="pilot" /><span>Assistant</span><kbd>⌘K</kbd>
+      </button>
+    </header>
+  );
+}
+
+/** Floating view controls over the 3D viewport. */
+function ViewOverlay() {
+  const view = useStore((s) => s.view);
+  const setView = useStore((s) => s.setView);
+  const interference = useStore((s) => s.interference);
+  const setInterference = useStore((s) => s.setInterference);
+  const project = useStore((s) => s.project);
+  const [checking, setChecking] = useState(false);
+  // Section cut reaches the whole model, including parts flung out by the exploded view.
+  const cutRange = useMemo(() => {
+    let r = 100;
+    for (const n of Object.values(project.nodes)) {
+      if (n.type !== 'part') continue;
+      const b = getGeometry(n.shape, n.shell).boundingBox!.clone().applyMatrix4(worldMatrix(project, n.id));
+      r = Math.max(r, Math.abs(b.min.z), Math.abs(b.max.z), Math.abs(b.min.x), Math.abs(b.max.x));
+    }
+    return Math.ceil(r * (1 + 2.2 * view.explode) + 10);
+  }, [project, view.explode]);
+
+  const runCheck = () => {
+    setChecking(true);
+    requestAnimationFrame(() => {
+      setInterference(checkInterference(useStore.getState().project));
+      setChecking(false);
+    });
+  };
+
+  return (
+    <div className="view-overlay">
+      <div className="hud">
+        <label className="hud-slider" title="Exploded view">
+          <Icon name="explode" size={15} />
+          <input type="range" min={0} max={1.2} step={0.01} value={view.explode} onChange={(e) => setView({ explode: Number(e.target.value) })} />
+        </label>
+        <span className="hud-sep" />
+        <button className={`hud-button ${view.section ? 'on' : ''}`} title="Section view — cut the model open (S)" onClick={() => setView({ section: !view.section })}><Icon name="section" size={15} /></button>
+        {view.section && (
+          <input className="hud-range" type="range" min={-cutRange} max={cutRange} step={1} value={Math.max(-cutRange, Math.min(cutRange, view.sectionOffset))} onChange={(e) => setView({ sectionOffset: Number(e.target.value) })} title="Cut position (front to back)" />
+        )}
+        <button className={`hud-button ${view.showCOM ? 'on' : ''}`} title="Show centre of mass" onClick={() => setView({ showCOM: !view.showCOM })}><Icon name="com" size={15} /></button>
+        <button className={`hud-button ${view.wireframe ? 'on' : ''}`} title="Wireframe" onClick={() => setView({ wireframe: !view.wireframe })}><Icon name="wireframe" size={15} /></button>
+        <span className="hud-sep" />
+        <button className="hud-button labeled" title="Find parts that overlap or collide" onClick={runCheck} disabled={checking}>
+          <Icon name="clash" size={15} /> {checking ? 'Checking…' : 'Check collisions'}
+        </button>
+      </div>
+      {interference && (
+        <div className={`toast ${interference.length ? 'warn' : 'ok'}`}>
+          {interference.length === 0 ? (
+            'No collisions — no parts overlap or touch.'
+          ) : (
+            <>
+              <strong>{interference.length} overlap{interference.length > 1 ? 's' : ''} or contact{interference.length > 1 ? 's' : ''}</strong>
+              <ul>
+                {interference.slice(0, 6).map(([a, b]) => (
+                  <li key={a + b}><button className="link" onClick={() => useStore.getState().select([a, b])}>{project.nodes[a]?.name} ↔ {project.nodes[b]?.name}</button></li>
+                ))}
+              </ul>
+            </>
+          )}
+          <button className="toast-close" onClick={() => setInterference(null)}><Icon name="close" size={10} /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AttitudeSlot() {
+  const on = useStore((s) => s.view.attitude);
+  return on ? <AttitudeIndicator /> : null;
+}
+
+function StatusBar() {
+  const { total } = useMass();
+  const parts = useStore((s) => Object.values(s.project.nodes).filter((n) => n.type === 'part').length);
+  const selection = useStore((s) => s.selection.length);
+  return (
+    <footer className="statusbar">
+      <span>{parts} parts</span>
+      {selection > 0 && <span>{selection} selected</span>}
+      <span className="spacer" />
+      <span>Mass <strong>{fmtMass(total.mass)}</strong></span>
+      <span>CoM <strong>{total.com.map((c) => fixed(c * 1000, 4)).join(', ')}</strong> mm</span>
+      <span className="units">mm · g · °</span>
+    </footer>
+  );
+}
+
+function useShortcuts() {
+  useEffect(() => {
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
+}

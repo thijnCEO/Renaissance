@@ -1,0 +1,111 @@
+// The Renaissance document model: a tree of groups and parts.
+// Pure data — serializable to JSON, editable by the UI and by the AI.
+
+import type { Vec3, Mat3 } from './math';
+import { m3, v3, rotationFromEulerDeg } from './math';
+import type { Shape, Shell } from './shapes';
+import type { Material } from './materials';
+
+export interface NodeBase {
+  id: string;
+  name: string;
+  parentId: string | null;
+  /** mm, relative to parent */
+  position: Vec3;
+  /** XYZ Euler degrees, relative to parent */
+  rotation: Vec3;
+  visible: boolean;
+}
+
+export interface Part extends NodeBase {
+  type: 'part';
+  shape: Shape;
+  shell: Shell;
+  materialId: string;
+  /** kg. When set (e.g. a bought-in battery or motor), overrides material density. */
+  massOverride: number | null;
+}
+
+export interface Group extends NodeBase {
+  type: 'group';
+  collapsed: boolean;
+}
+
+export type SceneNode = Part | Group;
+
+export interface Environment {
+  /** geometric altitude, m */
+  altitude: number;
+  /** true airspeed, m/s */
+  airspeed: number;
+  /** offset from ISA temperature, K */
+  temperatureOffset: number;
+  /** controlled-environment settings (planet, air model, switched-off laws) */
+  world?: import('../kernel/world').WorldSettings;
+}
+
+export interface Project {
+  version: 1;
+  name: string;
+  nodes: Record<string, SceneNode>;
+  /** Ordered child ids per parent ('root' for top level). */
+  children: Record<string, string[]>;
+  customMaterials: Material[];
+  environment: Environment;
+}
+
+export const ROOT = 'root';
+
+export const newId = () => Math.random().toString(36).slice(2, 10);
+
+export const emptyProject = (): Project => ({
+  version: 1,
+  name: 'Untitled',
+  nodes: {},
+  children: { [ROOT]: [] },
+  customMaterials: [],
+  environment: { altitude: 0, airspeed: 20, temperatureOffset: 0 },
+});
+
+export interface WorldTransform {
+  R: Mat3;
+  /** mm */
+  t: Vec3;
+}
+
+export function worldTransform(nodes: Record<string, SceneNode>, id: string): WorldTransform {
+  const chain: SceneNode[] = [];
+  let cur: SceneNode | undefined = nodes[id];
+  while (cur) {
+    chain.unshift(cur);
+    cur = cur.parentId ? nodes[cur.parentId] : undefined;
+  }
+  let R = m3.identity();
+  let t: Vec3 = [0, 0, 0];
+  for (const n of chain) {
+    t = v3.add(m3.mulVec(R, n.position), t);
+    R = m3.mul(R, rotationFromEulerDeg(n.rotation));
+  }
+  return { R, t };
+}
+
+/** All part ids under a node (inclusive), depth-first. */
+export function descendantParts(project: Project, id: string): string[] {
+  const out: string[] = [];
+  const visit = (nid: string) => {
+    const n = project.nodes[nid];
+    if (n?.type === 'part') out.push(nid);
+    for (const c of project.children[nid] ?? []) visit(c);
+  };
+  visit(id);
+  return out;
+}
+
+export function isAncestor(project: Project, ancestorId: string, id: string): boolean {
+  let cur = project.nodes[id];
+  while (cur?.parentId) {
+    if (cur.parentId === ancestorId) return true;
+    cur = project.nodes[cur.parentId];
+  }
+  return false;
+}

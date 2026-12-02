@@ -1,0 +1,432 @@
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls, GizmoHelper, Grid, Line } from '@react-three/drei';
+import { EffectComposer, Outline, Selection, Select } from '@react-three/postprocessing';
+import { ArmillaryGizmo } from './ArmillaryGizmo';
+import { theme3d } from './theme3d';
+import { ResizeHandles } from './ResizeHandles';
+import { Dimensions } from './Dimensions';
+import { OrientationArmillary } from './OrientationArmillary';
+import { CameraRig } from './CameraRig';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { useStore, eulerFromMatrix } from '../app/store';
+import { useMass, useMaterials } from '../app/derived';
+import { worldTransform, type Part, type Project } from '../core/model';
+import { explodeOffsets } from './explode';
+import { m3, v3, type Vec3, type Mat3 } from '../core/math';
+import { getGeometry } from './geometry';
+import { worldMatrix } from './interference';
+
+/** EdgesGeometry per mesh geometry, computed once (ink crease lines). */
+const edgeCache = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
+function edgesOf(g: THREE.BufferGeometry) {
+  let e = edgeCache.get(g);
+  if (!e) { e = new THREE.EdgesGeometry(g, 25); edgeCache.set(g, e); }
+  return e;
+}
+
+/** Desaturate 12 % toward luminance so nothing shouts (design system §6.3). */
+function calmColor(hex: string) {
+  const c = new THREE.Color(hex);
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return c.lerp(new THREE.Color(l, l, l), 0.12);
+}
+
+/** Grid spacing from the 1-2-5 series so the model spans roughly 60–150 cells. */
+function gridStep(size: number) {
+  const target = size / 80;
+  const p = 10 ** Math.floor(Math.log10(Math.max(target, 1e-3)));
+  return [1, 2, 5, 10].map((k) => k * p).find((s) => s >= target) ?? p * 10;
+}
+
+function visibleInTree(project: Project, id: string): boolean {
+  let n = project.nodes[id];
+  while (n) {
+    if (!n.visible) return false;
+    n = n.parentId ? project.nodes[n.parentId] : (undefined as never);
+  }
+  return true;
+}
+
+function useExplodeMap() {
+  const explode = useStore((s) => s.view.explode);
+  const project = useStore((s) => s.project);
+  return useMemo(() => explodeOffsets(project, explode), [project, explode]);
+}
+
+/** How far the exploded view moves a node (mm, world), so handles and dimensions follow it. */
+function useExplodeOffset(id: string | null): THREE.Vector3 {
+  const map = useExplodeMap();
+  return useMemo(() => (id && map.get(id)?.clone()) || new THREE.Vector3(), [id, map]);
+}
+
+/** Radial graphite (or parchment) backdrop drawn by the scene, so post-processing stays exact. */
+function Backdrop() {
+  const { scene } = useThree();
+  const theme = useStore((s) => s.view.theme);
+  useEffect(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(256, 215, 0, 256, 215, 384);
+    grad.addColorStop(0, theme3d.bgCenter);
+    grad.addColorStop(1, theme3d.bgEdge);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 512);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    scene.background = tex;
+    return () => { tex.dispose(); };
+  }, [scene, theme]);
+  return null;
+}
+
+/** Key light rides with the camera: the model is always lit from the viewer's upper left. */
+function CameraLights() {
+  const key = useRef<THREE.DirectionalLight>(null);
+  const rim = useRef<THREE.DirectionalLight>(null);
+  const { camera, controls } = useThree();
+  useFrame(() => {
+    const target = (controls as unknown as { target?: THREE.Vector3 })?.target ?? new THREE.Vector3();
+    const place = (l: THREE.DirectionalLight | null, dir: [number, number, number]) => {
+      if (!l) return;
+      const d = new THREE.Vector3(...dir).normalize().applyQuaternion(camera.quaternion).multiplyScalar(5000);
+      l.position.copy(target).add(d);
+      l.target.position.copy(target);
+      l.target.updateMatrixWorld();
+    };
+    place(key.current, [-0.55, 0.65, 0.5]);
+    place(rim.current, [0.6, 0.3, -0.75]);
+  });
+  return (
+    <>
+      <ambientLight intensity={0.12} />
+      <directionalLight ref={key} color={theme3d.keyLight} intensity={1.6} />
+      <directionalLight ref={rim} color={theme3d.rimLight} intensity={0.35} />
+    </>
+  );
+}
+
+function Scene() {
+  const project = useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const view = useStore((s) => s.view);
+  const interference = useStore((s) => s.interference);
+  const hoverBody = useStore((s) => s.hoverBody);
+  const bodyOf = useStore((s) => s.bodyOf);
+  const { total } = useMass();
+  const materials = useMaterials();
+  const { gl, scene } = useThree();
+
+  useEffect(() => {
+    gl.localClippingEnabled = true;
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = env;
+    return () => { env.dispose(); pmrem.dispose(); };
+  }, [gl, scene]);
+  useEffect(() => {
+    (scene as THREE.Scene & { environmentIntensity?: number }).environmentIntensity = theme3d.envIntensity;
+  }, [scene, view.theme]);
+
+  const clipPlanes = useMemo(
+    () => (view.section ? [new THREE.Plane(new THREE.Vector3(0, 0, -1), view.sectionOffset)] : []),
+    [view.section, view.sectionOffset],
+  );
+
+  const clashing = useMemo(() => new Set(interference?.flat() ?? []), [interference]);
+
+  // Selected ids expanded to all descendant parts (selecting a group highlights its parts)
+  const highlighted = useMemo(() => {
+    const out = new Set<string>();
+    const visit = (id: string) => { out.add(id); (project.children[id] ?? []).forEach(visit); };
+    selection.forEach(visit);
+    return out;
+  }, [selection, project]);
+
+  const parts = Object.values(project.nodes).filter((n): n is Part => n.type === 'part' && visibleInTree(project, n.id));
+  const centerMm = v3.scale(total.com, 1000);
+  const explodeMap = useExplodeMap();
+
+  // Scene extent → grid height, grid spacing, fog
+  const bounds = useMemo(() => {
+    const b = new THREE.Box3();
+    for (const p of Object.values(project.nodes)) {
+      if (p.type !== 'part') continue;
+      const g = getGeometry(p.shape, p.shell);
+      b.union(g.boundingBox!.clone().applyMatrix4(worldMatrix(project, p.id)));
+    }
+    return b.isEmpty() ? new THREE.Box3(new THREE.Vector3(-100, -100, -100), new THREE.Vector3(100, 100, 100)) : b;
+  }, [project]);
+  const size = bounds.getSize(new THREE.Vector3()).length();
+  const R = size / 2;
+  const cell = gridStep(size);
+  const groundY = bounds.min.y - Math.max(1, size * 0.002);
+  const paper = view.theme === 'atelier' ? '#CFC6B6' : '#F1EADB';
+
+  return (
+    <>
+      <fog attach="fog" args={[theme3d.bgEdge, R * 6, R * 16]} />
+      <CameraLights />
+
+      {parts.map((p) => {
+        const mat = materials.get(p.materialId);
+        const m = worldMatrix(project, p.id);
+        const off = explodeMap.get(p.id);
+        if (off) m.premultiply(new THREE.Matrix4().makeTranslation(off));
+        const selected = highlighted.has(p.id);
+        const hovered = !selected && hoverBody != null && bodyOf(p.id) === hoverBody;
+        const clash = clashing.has(p.id);
+        const geometry = getGeometry(p.shape, p.shell);
+        const isMetal = mat?.category === 'Metal';
+        const fluid = mat?.category === 'Fluid';
+        return (
+          <Select key={p.id} enabled={selected}>
+          <mesh
+            geometry={geometry}
+            matrix={m}
+            matrixAutoUpdate={false}
+            onPointerOver={(e) => { e.stopPropagation(); useStore.getState().setHoverBody(bodyOf(p.id)); }}
+            onPointerOut={() => useStore.getState().setHoverBody(null)}
+            onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().select([p.id]); useStore.getState().requestCamera({ kind: 'frame' }); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              const st = useStore.getState();
+              if (e.metaKey || e.shiftKey) st.toggleSelect(p.id);
+              else st.select([p.id]);
+            }}
+          >
+            {view.drafting ? (
+              <meshLambertMaterial
+                color={paper}
+                emissive={clash ? theme3d.danger : selected ? theme3d.selection : hovered ? theme3d.text1 : '#000'}
+                emissiveIntensity={clash ? 0.35 : selected ? 0.18 : hovered ? 0.06 : 0}
+                side={view.section ? THREE.DoubleSide : THREE.FrontSide}
+                clippingPlanes={clipPlanes}
+                wireframe={view.wireframe}
+                polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1}
+              />
+            ) : (
+              <meshStandardMaterial
+                color={calmColor(mat?.color ?? '#999')}
+                metalness={isMetal ? 1 : 0}
+                roughness={Math.max(0.35, mat?.roughness ?? 0.5)}
+                envMapIntensity={0.7}
+                emissive={clash ? theme3d.danger : selected ? theme3d.selection : hovered ? theme3d.text1 : '#000'}
+                emissiveIntensity={clash ? 0.35 : selected ? 0.08 : hovered ? 0.06 : 0}
+                side={view.section ? THREE.DoubleSide : THREE.FrontSide}
+                clippingPlanes={clipPlanes}
+                wireframe={view.wireframe}
+                transparent={fluid}
+                opacity={fluid ? 0.6 : 1}
+                polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1}
+              />
+            )}
+            {!view.wireframe && (
+              <lineSegments geometry={edgesOf(geometry)} renderOrder={2}>
+                <lineBasicMaterial
+                  color={clash ? theme3d.danger : selected ? theme3d.selection : theme3d.edge}
+                  transparent
+                  opacity={clash || selected ? 1 : view.drafting ? 0.9 : theme3d.edgeOpacity}
+                  clippingPlanes={clipPlanes}
+                />
+              </lineSegments>
+            )}
+          </mesh>
+          </Select>
+        );
+      })}
+
+      {view.showCOM && total.mass > 0 && <CenterOfMassMarker position={centerMm} groundY={groundY} />}
+
+      <Gizmo />
+      <SelectedDimensions />
+
+      {view.grid && (
+        <>
+          <Grid
+            position={[0, groundY, 0]}
+            infiniteGrid
+            cellSize={cell}
+            sectionSize={cell * 10}
+            cellThickness={0.6}
+            sectionThickness={1}
+            cellColor={theme3d.gridCellHex}
+            sectionColor={theme3d.gridSectionHex}
+            fadeDistance={Math.max(R * 8, cell * 200)}
+            fadeStrength={1.5}
+          />
+          <Line points={[[-R * 6, groundY + 0.01, 0], [R * 6, groundY + 0.01, 0]]} color={theme3d.axis[0]} lineWidth={1.5} transparent opacity={0.55} />
+          <Line points={[[0, groundY + 0.01, -R * 6], [0, groundY + 0.01, R * 6]]} color={theme3d.axis[2]} lineWidth={1.5} transparent opacity={0.55} />
+        </>
+      )}
+    </>
+  );
+}
+
+function SelectedDimensions() {
+  const project = useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const on = useStore((s) => s.view.dimensions);
+  const node = selection.length === 1 ? project.nodes[selection[0]] : undefined;
+  const offset = useExplodeOffset(node?.type === 'part' ? node.id : null);
+  if (!on || !node || node.type !== 'part') return null;
+  return <Dimensions part={node} matrix={worldMatrix(project, node.id).premultiply(new THREE.Matrix4().makeTranslation(offset))} />;
+}
+
+/** The engineering CG symbol: quartered sphere, screen-constant 14 px, with a plumb line to the ground. */
+function CenterOfMassMarker({ position, groundY }: { position: Vec3; groundY: number }) {
+  const ref = useRef<THREE.Group>(null);
+  const { camera, size } = useThree();
+  const octants = useMemo(() => {
+    const out: { geo: THREE.SphereGeometry; dark: boolean }[] = [];
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 2; j++)
+        out.push({ geo: new THREE.SphereGeometry(1, 16, 8, (i * Math.PI) / 2, Math.PI / 2, (j * Math.PI) / 2, Math.PI / 2), dark: (i + j) % 2 === 0 });
+    return out;
+  }, []);
+  useFrame(() => {
+    if (!ref.current) return;
+    const cam = camera as THREE.PerspectiveCamera;
+    const d = cam.position.distanceTo(ref.current.position);
+    ref.current.scale.setScalar((7 * 2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / size.height);
+  });
+  const drop = Math.max(0, position[1] - groundY);
+  const cross = Math.max(4, drop * 0.04);
+  return (
+    <>
+      <group ref={ref} position={position} renderOrder={10}>
+        {octants.map((o, k) => (
+          <mesh key={k} geometry={o.geo} renderOrder={10}>
+            <meshBasicMaterial color={o.dark ? theme3d.halo : theme3d.text1} depthTest={false} transparent opacity={0.96} toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+      {drop > 0 && (
+        <>
+          <Line points={[position, [position[0], groundY, position[2]]]} color={theme3d.text2} lineWidth={1} dashed dashSize={drop / 40} gapSize={drop / 40} transparent opacity={0.6} />
+          <Line points={[[position[0] - cross, groundY, position[2]], [position[0] + cross, groundY, position[2]]]} color={theme3d.text2} lineWidth={1} transparent opacity={0.7} />
+          <Line points={[[position[0], groundY, position[2] - cross], [position[0], groundY, position[2] + cross]]} color={theme3d.text2} lineWidth={1} transparent opacity={0.7} />
+        </>
+      )}
+    </>
+  );
+}
+
+function matrixToMat3(m: THREE.Matrix4): Mat3 {
+  const e = m.elements; // column-major
+  return [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]];
+}
+
+/** Move / rotate the selection with the armillary gizmo — one part, a group, or several
+ *  unrelated parts at once (pivot = their shared centre). Edits stay relative to each parent. */
+function Gizmo() {
+  const project = useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const mode = useStore((s) => s.view.gizmo);
+  const start = useRef<{ pivot: THREE.Vector3; items: { id: string; pos: THREE.Vector3; quat: THREE.Quaternion }[] } | null>(null);
+
+  // only the top-most selected nodes move (children ride along with their group)
+  const ids = useMemo(() => selection.filter((id) => {
+    let n = project.nodes[id];
+    if (!n) return false;
+    while (n.parentId) { if (selection.includes(n.parentId)) return false; n = project.nodes[n.parentId]; }
+    return true;
+  }), [selection, project]);
+  const single = ids.length === 1 ? project.nodes[ids[0]] : null;
+  const offset = useExplodeOffset(ids.length === 1 ? ids[0] : null);
+
+  const worlds = useMemo(() => ids.map((id) => {
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+    worldMatrix(project, id).decompose(pos, quat, scl);
+    return { id, pos, quat };
+  }), [ids, project]);
+
+  if (!ids.length || mode === 'none') return null;
+
+  if (mode === 'size') {
+    if (!single || single.type !== 'part') return null;
+    return (
+      <ResizeHandles
+        part={single}
+        matrix={worldMatrix(project, single.id).premultiply(new THREE.Matrix4().makeTranslation(offset))}
+        onStart={() => useStore.getState().beginLive()}
+        onChange={(shape, position) => useStore.getState().live((p) => {
+          const n = p.nodes[single.id];
+          if (n.type === 'part') { n.shape = shape; n.position = position; }
+        })}
+      />
+    );
+  }
+
+  const pivot = worlds.reduce((a, w) => a.add(w.pos), new THREE.Vector3()).multiplyScalar(1 / worlds.length);
+  const shown = pivot.clone().add(offset);
+
+  const applyAll = (next: { id: string; pos: THREE.Vector3; quat: THREE.Quaternion }[]) => {
+    useStore.getState().live((p) => {
+      for (const { id, pos, quat } of next) {
+        const n = p.nodes[id];
+        if (!n) continue;
+        const parent = n.parentId ? worldTransform(p.nodes, n.parentId) : { R: m3.identity(), t: [0, 0, 0] as Vec3 };
+        const Rt = m3.transpose(parent.R);
+        n.position = m3.mulVec(Rt, v3.sub([pos.x, pos.y, pos.z], parent.t)).map((x) => Math.round(x * 100) / 100) as Vec3;
+        const wR = matrixToMat3(new THREE.Matrix4().makeRotationFromQuaternion(quat));
+        n.rotation = eulerFromMatrix(m3.mul(Rt, wR)).map((x) => Math.round(x * 100) / 100) as Vec3;
+      }
+    });
+  };
+
+  return (
+    <ArmillaryGizmo
+      position={shown}
+      mode={mode}
+      onStart={() => {
+        start.current = { pivot: pivot.clone(), items: worlds.map((w) => ({ id: w.id, pos: w.pos.clone(), quat: w.quat.clone() })) };
+        useStore.getState().beginLive();
+      }}
+      onDrag={(d) => {
+        const s0 = start.current;
+        if (!s0) return;
+        if (d.kind === 'translate') {
+          applyAll(s0.items.map((it) => ({ id: it.id, pos: it.pos.clone().add(d.delta), quat: it.quat })));
+        } else {
+          const q = new THREE.Quaternion().setFromAxisAngle(d.axis, d.angle);
+          applyAll(s0.items.map((it) => ({
+            id: it.id,
+            pos: it.pos.clone().sub(s0.pivot).applyQuaternion(q).add(s0.pivot),
+            quat: q.clone().multiply(it.quat),
+          })));
+        }
+      }}
+      onEnd={() => { start.current = null; }}
+    />
+  );
+}
+
+export function Viewport() {
+  const select = useStore((s) => s.select);
+  return (
+    <Canvas
+      className="viewport"
+      camera={{ position: [900, 650, 1300], fov: 40, near: 1, far: 200000 }}
+      gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping }}
+      dpr={[1, 2]}
+      onPointerMissed={(e) => { if (e.type === 'click') select([]); }}
+    >
+      <Backdrop />
+      <Selection>
+        <Scene />
+        <EffectComposer autoClear={false} multisampling={4}>
+          <Outline visibleEdgeColor={new THREE.Color(theme3d.selection).getHex()} hiddenEdgeColor={new THREE.Color(theme3d.selection).multiplyScalar(0.45).getHex()} edgeStrength={3} blur={false} xRay />
+        </EffectComposer>
+      </Selection>
+      <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
+      <CameraRig />
+      <GizmoHelper alignment="bottom-right" margin={[80, 80]} renderPriority={2}>
+        <OrientationArmillary />
+      </GizmoHelper>
+    </Canvas>
+  );
+}
+

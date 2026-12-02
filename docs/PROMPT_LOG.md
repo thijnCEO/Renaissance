@@ -842,3 +842,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation:** wing 2's hinge is at its base (root, inner front corner near the fuselage, where the sketch has the servo); its tip swings forward along the sketch's "direction" arc. **Outcome:** root hinge, MG996R servo (a < 90° swing needs no gearmotor), 60° forward when out; cargo rail moved to x = −90 mm, under the flight balance point (two beers now shift it 1 mm). **Open (flagged `it.fails`):** in Play the servo moves wing 2's centre 231 mm but it ends 370 mm from the "out" pose; the other turning direction stops after 74 mm. Next session: trace the swing (what touches, sign of +set) before changing geometry; then the stop + hook (owner's idea: spring hooks in a groove in the top wing; springs not in the app yet).
 
+### 116 (Humboldt session)
+> alright just a question. how do you actually make a servo or something that can rotate something like a planes evelors or something without the wind just breaking it?
+
+**Answer (no code):** hinge moment ≈ q × flap area × flap chord × a small coefficient; worked for the Humboldt flap (70 × 160 mm, 40 m/s, 10°): ≈ 0.1 N·m ≈ 1 kg·cm. Ways real planes handle it: linkage leverage (horn longer than servo arm), hinge line set back / horn balance (air on the front part pushes the other way), gearing, self-locking drives (worm, lead screw, over-centre toggle), trim/servo tabs, stiff slop-free linkage + mass balance against flutter; big aircraft use hydraulics.
+

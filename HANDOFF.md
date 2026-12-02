@@ -19,6 +19,9 @@ Workflow the owner described: upload sketches/photos → AI builds a 3D model fr
 - **Think critically, walk before you run**; verify things actually work.
 - Keep a handoff note + changelog current after every change.
 
+### THE guiding principle (owner, verbatim intent)
+**Build a system that simulates the real world, not features that are good at one thing.** A hinge, a glider with ailerons, a car, a knife must *emerge* from general bodies + connections + materials + surfaces + air + gravity + heat + time. Visualisations (wind tunnel streamlines, heat map, stress) are **lenses** on one simulated state; hovering anything shows its local state (temperature, material, stress, airflow) in the Renaissance style. Full write-up and layered plan: **`docs/simulation-principle.md`** — read it before building any simulation feature.
+
 ## 2. Run it
 
 ```bash

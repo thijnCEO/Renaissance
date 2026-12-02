@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../app/store';
 import { useMass, useMaterials, useKernel } from '../app/derived';
 import { KStat } from './Why';
+import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
 import { nodeMassProps } from '../core/massProperties';
 import { MATERIAL_CATEGORIES, specificStiffness, specificStrength, type Material } from '../core/materials';
 import type { Part, Group, SceneNode } from '../core/model';
@@ -41,12 +42,14 @@ function MultiSelection({ ids }: { ids: string[] }) {
   return (
     <div className="inspector">
       <Section title={`${ids.length} items selected`}>
+        <p className="hint small">Drag the handles to move or rotate them together. Grouping is optional.</p>
         <div className="button-row">
           <button onClick={groupSelection}><Icon name="group" size={14} /> Group</button>
           <button onClick={() => duplicate(ids)}><Icon name="duplicate" size={14} /> Duplicate</button>
           <button className="danger" onClick={() => deleteNodes(ids)}><Icon name="trash" size={14} /> Delete</button>
         </div>
       </Section>
+      <MultiTools ids={ids} />
     </div>
   );
 }
@@ -212,6 +215,8 @@ function PartInspector({ part }: { part: Part }) {
       </Section>
 
       <TransformSection node={part} />
+      <ConnectionsSection part={part} />
+      <StrengthSection part={part} />
 
       {mp && (
         <Section title="Calculated · click a value for “why?”">

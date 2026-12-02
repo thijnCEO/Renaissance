@@ -87,6 +87,8 @@ export function EnvironmentPanel() {
 
       {usesAltitude && world.atmosphere === 'isa' && <WhatIf />}
 
+      <StructureTest />
+
       <LawSwitches />
 
       {usesAltitude && world.atmosphere === 'isa' && (
@@ -96,6 +98,36 @@ export function EnvironmentPanel() {
       )}
       <p className="hint small pad">Click any value to see why it is what it is. {kernel.quantities.size} quantities computed by {new Set([...kernel.quantities.values()].map((q) => q.law).filter(Boolean)).size} laws.</p>
     </div>
+  );
+}
+
+const LOAD_CASES: [number, string, string][] = [
+  [1, 'Resting', 'Just gravity'], [2.5, 'Gentle turns', 'Everyday flying / handling'], [4, 'Sport', 'Sport RC flying'],
+  [8, 'Aerobatic', 'Hard manoeuvres'], [20, 'Bumpy landing', 'Landing on soft gear'], [100, 'Drop on floor', '30 cm drop onto a hard floor'],
+];
+
+function StructureTest() {
+  const n = useStore((s) => s.project.environment.loadFactor ?? 1);
+  const setEnvironment = useStore((s) => s.setEnvironment);
+  const hasJoints = (useStore((s) => s.project.joints) ?? []).length > 0;
+  return (
+    <Section title="Structure test">
+      <p className="hint small">The model is held at its support and pulled by gravity × this load factor. Real life adds turns, bumps and drops.</p>
+      <NumberField label="Load factor" unit="g" min={0} step={0.5} value={n} onChange={(v) => setEnvironment({ loadFactor: v })} />
+      <div className="chip-row stops">
+        {LOAD_CASES.map(([g, label, hint]) => (
+          <button key={g} className={`chip ${n === g ? 'on' : ''}`} title={`${hint} — about ${g} g`} onClick={() => setEnvironment({ loadFactor: g })}>{label}</button>
+        ))}
+      </div>
+      {hasJoints ? (
+        <>
+          <KStat label="Weakest part" entity="model" k="weakest" />
+          <KStat label="Whole model holds up to" entity="model" k="maxGAll" />
+        </>
+      ) : (
+        <p className="hint small">Connect parts (select two, ⌘J) to see how the structure carries load. Press T for the structure view.</p>
+      )}
+    </Section>
   );
 }
 

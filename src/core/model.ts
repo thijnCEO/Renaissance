@@ -19,6 +19,8 @@ export interface NodeBase {
 
 export interface Part extends NodeBase {
   type: 'part';
+  /** this part carries the body (held / supported here in the structure check) */
+  support?: boolean;
   shape: Shape;
   shell: Shell;
   materialId: string;
@@ -40,14 +42,32 @@ export interface Environment {
   airspeed: number;
   /** offset from ISA temperature, K */
   temperatureOffset: number;
+  /** structure check: multiples of gravity the model must survive (1 = resting) */
+  loadFactor?: number;
   /** controlled-environment settings (planet, air model, switched-off laws) */
   world?: import('../kernel/world').WorldSettings;
+}
+
+export type JointKind = 'bonded' | 'bolted' | 'hinge' | 'press';
+export type BoltSize = 'M2' | 'M2.5' | 'M3' | 'M4' | 'M5' | 'M6';
+
+/** A physical connection between two parts. Grouping organises; joints attach. */
+export interface Joint {
+  id: string;
+  a: string;
+  b: string;
+  kind: JointKind;
+  /** where the parts meet, in part `a`'s own frame (mm) — so the joint moves with the part */
+  point: Vec3;
+  fastener?: { size: BoltSize; count: number };
 }
 
 export interface Project {
   version: 1;
   name: string;
   nodes: Record<string, SceneNode>;
+  /** connections between parts (optional in older files) */
+  joints?: Joint[];
   /** Ordered child ids per parent ('root' for top level). */
   children: Record<string, string[]>;
   customMaterials: Material[];
@@ -64,6 +84,7 @@ export const emptyProject = (): Project => ({
   nodes: {},
   children: { [ROOT]: [] },
   customMaterials: [],
+  joints: [],
   environment: { altitude: 0, airspeed: 20, temperatureOffset: 0 },
 });
 
@@ -109,3 +130,18 @@ export function isAncestor(project: Project, ancestorId: string, id: string): bo
   }
   return false;
 }
+
+/** World point (mm) → a part's local frame (mm). */
+export function worldToLocal(nodes: Record<string, SceneNode>, id: string, world: Vec3): Vec3 {
+  const { R, t } = worldTransform(nodes, id);
+  return m3.mulVec(m3.transpose(R), v3.sub(world, t));
+}
+
+/** Local point (mm) in a part's frame → world (mm). */
+export function localToWorld(nodes: Record<string, SceneNode>, id: string, local: Vec3): Vec3 {
+  const { R, t } = worldTransform(nodes, id);
+  return v3.add(m3.mulVec(R, local), t);
+}
+
+/** Where a joint sits in the world right now (mm). */
+export const jointWorldPoint = (nodes: Record<string, SceneNode>, j: Joint): Vec3 => localToWorld(nodes, j.a, j.point);

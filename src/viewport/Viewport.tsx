@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, GizmoHelper, Grid, Line } from '@react-three/drei';
+import { OrbitControls, GizmoHelper, Grid, Line, Html } from '@react-three/drei';
 import { EffectComposer, Outline, Selection, Select } from '@react-three/postprocessing';
 import { ArmillaryGizmo } from './ArmillaryGizmo';
 import { theme3d } from './theme3d';
@@ -11,8 +11,8 @@ import { OrientationArmillary } from './OrientationArmillary';
 import { CameraRig } from './CameraRig';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { useStore, eulerFromMatrix } from '../app/store';
-import { useMass, useMaterials } from '../app/derived';
-import { worldTransform, type Part, type Project } from '../core/model';
+import { useMass, useMaterials, useKernel } from '../app/derived';
+import { worldTransform, jointWorldPoint, type Part, type Project } from '../core/model';
 import { explodeOffsets } from './explode';
 import { m3, v3, type Vec3, type Mat3 } from '../core/math';
 import { getGeometry } from './geometry';
@@ -117,6 +117,7 @@ function Scene() {
   const bodyOf = useStore((s) => s.bodyOf);
   const { total } = useMass();
   const materials = useMaterials();
+  const kernel = useKernel();
   const { gl, scene } = useThree();
 
   useEffect(() => {
@@ -180,6 +181,9 @@ function Scene() {
         const clash = clashing.has(p.id);
         const geometry = getGeometry(p.shape, p.shell);
         const isMetal = mat?.category === 'Metal';
+        const floating = view.connections && kernel.tryGet(p.id, 'attached') === false;
+        const sf = view.structure ? (kernel.tryGet(p.id, 'sf') as number | undefined) : undefined;
+        const structColor = view.structure ? sfColor(sf) : null;
         const fluid = mat?.category === 'Fluid';
         return (
           <Select key={p.id} enabled={selected}>
@@ -209,12 +213,12 @@ function Scene() {
               />
             ) : (
               <meshStandardMaterial
-                color={calmColor(mat?.color ?? '#999')}
-                metalness={isMetal ? 1 : 0}
+                color={structColor ?? calmColor(mat?.color ?? '#999')}
+                metalness={structColor ? 0 : isMetal ? 1 : 0}
                 roughness={Math.max(0.35, mat?.roughness ?? 0.5)}
                 envMapIntensity={0.7}
-                emissive={clash ? theme3d.danger : selected ? theme3d.selection : hovered ? theme3d.text1 : '#000'}
-                emissiveIntensity={clash ? 0.35 : selected ? 0.08 : hovered ? 0.06 : 0}
+                emissive={clash || floating ? theme3d.danger : selected ? theme3d.selection : hovered ? theme3d.text1 : '#000'}
+                emissiveIntensity={clash ? 0.35 : floating ? 0.3 : selected ? 0.08 : hovered ? 0.06 : 0}
                 side={view.section ? THREE.DoubleSide : THREE.FrontSide}
                 clippingPlanes={clipPlanes}
                 wireframe={view.wireframe}
@@ -242,6 +246,7 @@ function Scene() {
 
       <Gizmo />
       <SelectedDimensions />
+      {(view.connections || view.structure) && <JointMarkers explodeMap={explodeMap} />}
 
       {view.grid && (
         <>
@@ -264,6 +269,49 @@ function Scene() {
     </>
   );
 }
+
+/** Safety-factor colour bands (research: <1 fails, 1–1.5 marginal, 1.5–3 OK, >3 heavy). */
+function sfColor(sf: number | undefined): string {
+  if (sf == null) return theme3d.name === 'atelier' ? '#5a554e' : '#cfc6b6';
+  if (sf < 1) return theme3d.danger;
+  if (sf < 1.5) return theme3d.name === 'atelier' ? '#E3A94B' : '#84530A';
+  if (sf < 3) return theme3d.name === 'atelier' ? '#7DBF7F' : '#336C33';
+  return theme3d.instrument;
+}
+
+/** A marker at every joint; in the structure view, the load it can take. */
+function JointMarkers({ explodeMap }: { explodeMap: Map<string, THREE.Vector3> }) {
+  const project = useStore((s) => s.project);
+  const structure = useStore((s) => s.view.structure);
+  const kernel = useKernel();
+  const select = useStore((s) => s.select);
+  return (
+    <>
+      {(project.joints ?? []).map((j) => {
+        if (!project.nodes[j.a] || !project.nodes[j.b]) return null;
+        // the part that hangs from this joint is the one whose load edge uses it
+        const child = kernel.tryGet(j.b, 'jFmag') !== undefined && (kernel.tryGet(j.b, 'hangsFrom') === project.nodes[j.a]?.name) ? j.b : j.a;
+        const sf = kernel.tryGet(child, 'sf') as number | undefined;
+        const g = kernel.tryGet(child, 'maxG') as number | undefined;
+        const tone = sf == null ? '' : sf < 1 ? 'danger' : sf < 1.5 ? 'warn' : 'ok';
+        const w = jointWorldPoint(project.nodes, j);
+        const off = explodeMap.get(j.a);
+        const pos: [number, number, number] = off ? [w[0] + off.x, w[1] + off.y, w[2] + off.z] : w;
+        return (
+          <Html key={j.id} position={pos} zIndexRange={[15, 0]}>
+            <div style={{ display: 'flex', alignItems: 'center' }}>
+              <div className={`joint-marker ${j.kind} ${structure ? tone : ''}`} title={`${j.kind}: ${project.nodes[j.a]?.name} ↔ ${project.nodes[j.b]?.name}`} onClick={() => select([child])} />
+              {structure && g != null && isFinite(g) && (
+                <span className={`joint-chip ${tone}`}>{sf! < 1 ? `fails at ${fmtG(g)} g` : g > 1000 ? 'barely loaded' : `holds ${fmtG(g)} g`}</span>
+              )}
+            </div>
+          </Html>
+        );
+      })}
+    </>
+  );
+}
+const fmtG = (g: number) => (g >= 10 ? g.toFixed(0) : g >= 1 ? g.toFixed(1) : g.toFixed(2));
 
 function SelectedDimensions() {
   const project = useStore((s) => s.project);

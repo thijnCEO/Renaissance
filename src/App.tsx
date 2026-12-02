@@ -47,6 +47,7 @@ export default function App() {
           <Viewport />
           <ViewOverlay />
           <AttitudeSlot />
+          <StructureLegend />
           <AssistantPanel />
           <Overlays />
           <WhyPanel />
@@ -184,6 +185,21 @@ function ViewOverlay() {
           <button className="toast-close" onClick={() => setInterference(null)}><Icon name="close" size={10} /></button>
         </div>
       )}
+    </div>
+  );
+}
+
+function StructureLegend() {
+  const on = useStore((s) => s.view.structure);
+  if (!on) return null;
+  return (
+    <div className="structure-legend" aria-label="Safety factor colours">
+      <strong style={{ color: 'var(--text-1)', fontWeight: 600 }}>Safety factor</strong>
+      <span><i style={{ background: 'var(--danger)' }} />below 1 · fails</span>
+      <span><i style={{ background: 'var(--warn)' }} />1 – 1.5 · marginal</span>
+      <span><i style={{ background: 'var(--ok)' }} />1.5 – 3 · OK</span>
+      <span><i style={{ background: 'var(--instrument)' }} />above 3 · heavy</span>
+      <span><i style={{ background: 'var(--surface-4)' }} />not a beam / not loaded</span>
     </div>
   );
 }

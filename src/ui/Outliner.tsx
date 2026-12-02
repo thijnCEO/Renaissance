@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../app/store';
-import { useMass } from '../app/derived';
+import { useMass, useKernel } from '../app/derived';
 import { nodeMassProps } from '../core/massProperties';
 import { ROOT } from '../core/model';
 import { mass as fmtMass } from './format';
@@ -38,6 +38,8 @@ function Row({ id, depth, dragId, setDragId }: { id: string; depth: number; drag
   const { select, toggleSelect, updateNode, reparent, live, setHoverBody } = useStore.getState();
   const bodyHover = useStore((s) => s.hoverBody === id && depth === 0);
   const { parts } = useMass();
+  const kernel = useKernel();
+  const floating = kernel.tryGet(id, 'attached') === false;
   const [editing, setEditing] = useState(false);
   const node = project.nodes[id];
   if (!node) return null;
@@ -84,6 +86,7 @@ function Row({ id, depth, dragId, setDragId }: { id: string; depth: number; drag
         )}
         {Array.from({ length: depth }, (_, k) => <span key={k} className="guide" style={{ left: 15 + k * 14 }} />)}
         {clash && <span className="clash-dot" title="Overlaps another part" />}
+        {!isGroup && floating && <span className="float-dot" title="Not attached to anything — it would fall off" />}
         <span className="row-mass">{m > 0 ? fmtMass(m) : ''}</span>
         <button
           className="eye"

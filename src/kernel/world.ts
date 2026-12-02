@@ -5,6 +5,8 @@ import { Kernel, type InputSeed, type Scope } from './kernel';
 import { LAWS, type Ctx } from './laws';
 import type { Project } from '../core/model';
 import { allMaterials } from '../app/store';
+import { loadPath } from '../core/structure';
+import { shapeProps } from '../core/shapes';
 
 export type WorldPreset = 'earth' | 'mars' | 'moon' | 'orbit' | 'lab';
 export type AtmosphereKind = 'isa' | 'mars' | 'lab' | 'none';
@@ -62,11 +64,26 @@ export function buildKernel(project: Project): Kernel<Ctx> {
   seed('world', 'labT', world.atmosphere === 'none' ? 'Surroundings temperature' : 'Chamber temperature', '°C', world.labT);
   seed('world', 'labP', 'Chamber pressure', 'Pa', world.labP);
   seed('world', 'L', 'Reference length (wing chord)', 'm', refLength(project));
+  seed('world', 'n', 'Load factor', 'g', env.loadFactor ?? 1);
+
+  // connections & load path (support = marked part, else the heaviest part of each body)
+  const quickMass = (id: string) => {
+    const n = project.nodes[id];
+    if (n?.type !== 'part') return 0;
+    return n.massOverride ?? shapeProps(n.shape, n.shell).volume * (lookup.get(n.materialId)?.density ?? 0);
+  };
+  const path = loadPath(project, quickMass);
+  entities.set('world', { scope: 'world', ctx: { project, path } });
+  entities.set('model', { scope: 'assembly', ctx: { project, path } });
 
   for (const n of Object.values(project.nodes)) {
     if (n.type !== 'part') continue;
     const material = lookup.get(n.materialId);
-    entities.set(n.id, { scope: 'part', ctx: { project, part: n, material } });
+    entities.set(n.id, { scope: 'part', ctx: { project, part: n, material, path } });
+    const js = (project.joints ?? []).filter((j) => j.a === n.id || j.b === n.id);
+    seed(n.id, 'connections', 'Connections', '', js.length
+      ? js.map((j) => `${j.kind} to ${project.nodes[j.a === n.id ? j.b : j.a]?.name ?? '?'}`).join(', ')
+      : 'none');
     seed(n.id, 'shape', 'Shape', '', `${n.shape.kind}${n.shell.hollow ? `, hollow ${n.shell.wall} mm wall` : ''}`);
     seed(n.id, 'placement', 'Position & rotation', '', `${n.position.join(', ')} mm · ${n.rotation.join(', ')}°`);
     seed(n.id, 'rho0', `Density of ${material?.name ?? 'material'}`, 'kg/m³', material?.density ?? 0);

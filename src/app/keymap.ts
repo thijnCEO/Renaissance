@@ -95,6 +95,7 @@ export const BINDINGS: Binding[] = [
   { group: 'Create', keys: ['⇧', 'A'], label: 'Add part menu', match: (e) => e.shiftKey && plain(e) && k(e) === 'a', run: () => st().setOverlay('add') },
   { group: 'Create', keys: ['⌘', 'G'], label: 'Group selection', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'g', run: () => st().groupSelection() },
   { group: 'Create', keys: ['⇧', '⌘', 'G'], label: 'Ungroup (keep the parts)', match: (e) => cmd(e) && e.shiftKey && k(e) === 'g', run: () => st().ungroup(st().selection) },
+  { group: 'Create', keys: ['⌘', 'J'], label: 'Connect two selected parts (glue)', match: (e) => cmd(e) && k(e) === 'j', run: () => { const s = st().selection.filter((id) => st().project.nodes[id]?.type === 'part'); if (s.length === 2) st().connect(s[0], s[1], 'bonded'); } },
   { group: 'Create', keys: ['⌘', 'D'], label: 'Duplicate', match: (e) => cmd(e) && k(e) === 'd', run: () => st().duplicate(st().selection) },
   { group: 'Create', keys: ['⌘', 'K'], label: 'AI assistant', match: (e) => cmd(e) && k(e) === 'k', run: () => st().setAssistantOpen(!st().assistantOpen) },
 
@@ -138,6 +139,8 @@ export const BINDINGS: Binding[] = [
 
   // Analyse
   { group: 'Analyse', keys: ['O'], label: 'Centre of mass marker', match: (e) => plain(e) && !e.shiftKey && k(e) === 'o', run: () => st().setView({ showCOM: !st().view.showCOM }) },
+  { group: 'Analyse', keys: ['J'], label: 'Connections view (joints, floating parts)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'j', run: () => st().setView({ connections: !st().view.connections }) },
+  { group: 'Analyse', keys: ['T'], label: 'Structure view (safety factor colours)', match: (e) => plain(e) && !e.shiftKey && k(e) === 't', run: () => st().setView({ structure: !st().view.structure, connections: !st().view.structure || st().view.connections }) },
   { group: 'Analyse', keys: ['I'], label: 'Check collisions / overlaps', match: (e) => plain(e) && !e.shiftKey && k(e) === 'i', run: () => st().setInterference(checkInterference(st().project)) },
   { group: 'Analyse', keys: ['A'], label: 'Attitude instrument (pitch / roll / yaw)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'a', run: () => st().setView({ attitude: !st().view.attitude }) },
   { group: 'Analyse', keys: ['Tab'], label: 'Next panel (Inspector → Mass → World → Learn)', match: (e) => e.key === 'Tab' && !cmd(e), run: (e) => { const order = ['inspector', 'mass', 'environment', 'learn'] as const; const i = order.indexOf(st().rightTab); st().setRightTab(order[(i + (e.shiftKey ? 3 : 1)) % 4]); } },

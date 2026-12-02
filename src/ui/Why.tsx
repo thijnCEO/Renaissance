@@ -19,6 +19,8 @@ export function formatQuantity(q: Pick<Quantity, 'value' | 'unit' | 'key'>): str
     return v.map((x) => fixed(x, 4)).join(', ');
   }
   if (!isFinite(v)) return '—';
+  if ((q.key === 'maxG' || q.key === 'maxGAll') && v > 1000) return '> 1000 g (barely loaded)';
+  if (q.key === 'sf' && v > 1000) return '> 1000';
   switch (q.unit) {
     case 'K': return q.key === 'margin' ? `${fixed(v, 3)} °C` : `${fixed(v - 273.15, 4)} °C`;
     case 'kg': return v < 1 ? `${fixed(v * 1000, 4)} g` : `${fixed(v, 4)} kg`;

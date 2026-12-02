@@ -1,7 +1,7 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: 2026-12-01, end of session 1. State: **green** (typecheck clean, 47/47 tests, `npm run build` OK, native shell compiled earlier).
+> Last updated: 2026-12-01, session 1 (continued, local only — no GitHub remote yet). State: **green** (typecheck clean, 52/52 tests, build OK).
 
 ## 1. What Renaissance is (owner's vision)
 
@@ -67,8 +67,13 @@ Verified in the browser: modelling, materials, mass/CoM/inertia, balance, collis
 
 ## 6. TODO — prioritised (owner's latest asks, in order)
 
-### A. Connections & structure (top priority — the owner's core ask)
-Problem: grouping ≠ attachment (screenshot 7: sphere 300 mm from wing counts as "attached"). Plan (designed, not started):
+### A. Connections & structure — **v1 DONE** (see CHANGELOG). Next steps:
+- 3D-printed part derate (mark part "printed": strength ×0.5 across layers, require SF ≥ 2), stress concentration ×3 at holes/corners (research notes §5).
+- Joint capacity checks: bolt proof loads (M3 8.8 ≈ 2.9 kN), heat-set insert pull-out (M3 ≈ 1.2–1.4 kN), adhesive lap shear (default 3–4 MPa on prints) — needs a joint contact-area estimate.
+- Flight load case: lift distributed along wings instead of "held at support"; drone thrust at motor mounts; drop-test g = 1 + h / stopping distance.
+- Buckling of compression struts (Euler), closed-loop frames (v2: 3D frame stiffness solver), skin-panel buckling between ribs.
+- Hinges/sliders as moving joints (Rapier).
+Original design notes (kept for reference):
 - `Project.joints: Joint[]` — `{ id, a, b, kind: 'bonded'|'bolted'|'hinge'|'press', fastener?: {size:'M2'..'M6', count, grade}, adhesive?, point: Vec3 (world mm), auto? }`.
 - Contact detection with three-mesh-bvh `closestPointToGeometry` (distance ≤ 0.5 mm = touching; closest points = joint location). Suggest connections for touching pairs; "Glue all touching".
 - Connectivity per body: parts not connected (through joints) to the body's **support** part are **floating** → warn in outliner/inspector/viewport.
@@ -81,7 +86,7 @@ Problem: grouping ≠ attachment (screenshot 7: sphere 300 mm from wing counts a
 - Later: hinges/sliders as real joints (Rapier multibody), fasteners library (M2–M6 with mass & strength), mount/bracket generator (e.g. battery cradle sized to battery + tube ID), print-orientation advice.
 
 ### B. Alignment (owner: "how do I find the perfect middle?")
-- **Align panel** for multi-selection: align centres on X/Y/Z to the last-selected part ("centre the battery in the tube" in one click), distribute.
+- ✅ Align panel (multi-select → align centres to last selected, all axes or X/Y/Z). Still to do: distribute, align faces/edges.
 - **Smart guides** while dragging: soft snap to other parts' centres/faces within ~6 px, dashed gilt guide lines; modifiers: ⇧ coarse/hard snap, ⌥ fine (0.1 mm), ⌘ no snap (Canva/Figma-like). Pass snap targets into `ArmillaryGizmo`.
 - Declutter while dragging (hide dimensions/instruments).
 
@@ -99,6 +104,9 @@ Problem: grouping ≠ attachment (screenshot 7: sphere 300 mm from wing counts a
 - Material response over time: heat sources (battery I²R, motors), RC thermal network (see thermal notes), melting/softening affecting stiffness → structure SF live.
 - Flight paths: draw waypoints, per-leg speed/altitude, body follows path; kernel computes climb, energy, air along path.
 - Aerodynamics tiers: drag build-up → NeuralFoil port → VLM wind tunnel with streamlines.
+
+### D2. Aerodynamics (owner asked again: "drag, lift, etc.")
+- Kernel laws for drag build-up (skin friction by Reynolds, form factors) and airfoil lift (thin-airfoil lift slope → NeuralFoil port later); total lift vs weight, lift-to-drag, stall speed; feed lift into the structure load case. See reports/Simulation stack (aero tiers).
 
 ### E. Assistant
 - Live-test with a real key (all providers). Give the AI kernel results (mass, CG, warnings, structure SF) so it can advise and "align based on it". Consider tool use for actions like align/connect.

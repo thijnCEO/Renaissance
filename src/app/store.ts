@@ -3,10 +3,13 @@
 
 import { create } from 'zustand';
 import type { Vec3 } from '../core/math';
+import * as THREE from 'three';
 import {
-  emptyProject, newId, ROOT, isAncestor, worldTransform,
-  type Project, type Part, type Group, type SceneNode, type Environment,
+  emptyProject, newId, ROOT, isAncestor, worldTransform, worldToLocal,
+  type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
 } from '../core/model';
+import { findContact } from '../viewport/contacts';
+import { nodeBounds } from '../viewport/explode';
 import { defaultShape, type ShapeKind } from '../core/shapes';
 import { PRESET_MATERIALS, type Material } from '../core/materials';
 import { m3, v3 } from '../core/math';
@@ -36,6 +39,10 @@ export interface ViewState {
   snap: number;
   theme: 'atelier' | 'codex';
   drafting: boolean;
+  /** show joints and floating parts */
+  connections: boolean;
+  /** colour parts by safety factor */
+  structure: boolean;
 }
 
 interface State {
@@ -89,6 +96,13 @@ interface State {
   reparent: (id: string, parentId: string | null) => void;
   groupSelection: () => void;
   ungroup: (ids: string[]) => void;
+  connect: (a: string, b: string, kind?: JointKind) => string | null;
+  disconnect: (jointId: string) => void;
+  updateJoint: (jointId: string, patch: Partial<Joint>) => void;
+  setSupport: (partId: string) => void;
+  bridgeWithStrut: (a: string, b: string) => string | null;
+  /** move every selected node (except the target) so its centre lines up with the target's on the chosen axes */
+  alignTo: (targetId: string, axes: [boolean, boolean, boolean]) => void;
   /** top-level body a node belongs to */
   bodyOf: (id: string) => string;
   hoverBody: string | null;
@@ -107,7 +121,7 @@ export const useStore = create<State>((set, get) => ({
   selection: [],
   past: [],
   future: [],
-  view: { explode: 0, showCOM: true, section: false, sectionOffset: 0, gizmo: 'translate', wireframe: false, dimensions: true, attitude: true, grid: true, snap: 0, theme: initialTheme(), drafting: false },
+  view: { explode: 0, showCOM: true, section: false, sectionOffset: 0, gizmo: 'translate', wireframe: false, dimensions: true, attitude: true, grid: true, snap: 0, theme: initialTheme(), drafting: false, connections: false, structure: false },
   rightTab: 'inspector',
   assistantOpen: false,
   interference: null,
@@ -287,6 +301,76 @@ export const useStore = create<State>((set, get) => ({
     const { past } = get();
     set({ past: past.slice(0, before + 1), selection: freed });
   },
+  connect: (a, b, kind = 'bonded') => {
+    const p0 = get().project;
+    if (a === b || p0.nodes[a]?.type !== 'part' || p0.nodes[b]?.type !== 'part') return null;
+    if ((p0.joints ?? []).some((j) => (j.a === a && j.b === b) || (j.a === b && j.b === a))) return null;
+    const c = findContact(p0, a, b);
+    const at = c ? c.point : new THREE.Vector3();
+    const id = newId();
+    const local = worldToLocal(p0.nodes, a, [at.x, at.y, at.z]).map((x) => Math.round(x * 100) / 100) as Vec3;
+    get().commit((p) => { (p.joints ??= []).push({ id, a, b, kind, point: local, ...(kind === 'bolted' ? { fastener: { size: 'M3', count: 2 } } : {}) }); });
+    return id;
+  },
+  disconnect: (jointId) => get().commit((p) => { p.joints = (p.joints ?? []).filter((j) => j.id !== jointId); }),
+  updateJoint: (jointId, patch) => get().commit((p) => {
+    p.joints = (p.joints ?? []).map((j) => (j.id === jointId ? { ...j, ...patch, ...(patch.kind === 'bolted' && !j.fastener ? { fastener: { size: 'M3' as const, count: 2 } } : {}) } : j));
+  }),
+  setSupport: (partId) => {
+    const body = get().bodyOf(partId);
+    get().commit((p) => {
+      for (const n of Object.values(p.nodes)) if (n.type === 'part' && get().bodyOf(n.id) === body) n.support = n.id === partId;
+    });
+  },
+  bridgeWithStrut: (a, b) => {
+    const p0 = get().project;
+    const c = findContact(p0, a, b);
+    const A = p0.nodes[a];
+    if (!c || !A) return null;
+    const dir = c.pb.clone().sub(c.pa);
+    const len = dir.length();
+    if (len < 1) { get().connect(a, b); return null; }
+    dir.normalize();
+    const r = Math.max(2, Math.min(6, len / 40));
+    // world placement: centred between the closest points, running a few mm into each part
+    const centre = c.pa.clone().add(c.pb).multiplyScalar(0.5);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    const wR = new THREE.Matrix4().makeRotationFromQuaternion(q).elements;
+    const worldR = [wR[0], wR[4], wR[8], wR[1], wR[5], wR[9], wR[2], wR[6], wR[10]];
+    const parentId = A.parentId;
+    const parent = parentId ? worldTransform(p0.nodes, parentId) : { R: m3.identity(), t: [0, 0, 0] as Vec3 };
+    const Rt = m3.transpose(parent.R);
+    const id = newId();
+    const before = get().past.length;
+    get().commit((p) => {
+      p.nodes[id] = {
+        id, name: 'Strut', type: 'part', parentId, visible: true,
+        position: m3.mulVec(Rt, v3.sub([centre.x, centre.y, centre.z], parent.t)).map((x) => Math.round(x * 100) / 100) as Vec3,
+        rotation: eulerFromMatrix(m3.mul(Rt, worldR as never)).map((x) => Math.round(x * 100) / 100) as Vec3,
+        shape: { kind: 'cylinder', radius: r, length: Math.round(len + 2 * r) }, shell: { hollow: false, wall: 1, openEnds: false },
+        materialId: 'al-6061-t6', massOverride: null,
+      };
+      (p.children[parentId ?? ROOT] ??= []).push(id);
+      const pt = (owner: string, v: THREE.Vector3): Vec3 => worldToLocal(p.nodes, owner, [v.x, v.y, v.z]).map((x) => Math.round(x * 100) / 100) as Vec3;
+      (p.joints ??= []).push({ id: newId(), a, b: id, kind: 'bonded', point: pt(a, c.pa) }, { id: newId(), a: id, b, kind: 'bonded', point: pt(id, c.pb) });
+    });
+    set({ past: get().past.slice(0, before + 1), selection: [id] });
+    return id;
+  },
+  alignTo: (targetId, axes) => {
+    const p0 = get().project;
+    const target = nodeBounds(p0, targetId).getCenter(new THREE.Vector3());
+    const movers = get().selection.filter((id) => id !== targetId && p0.nodes[id]);
+    get().commit((p) => {
+      for (const id of movers) {
+        const c = nodeBounds(p0, id).getCenter(new THREE.Vector3());
+        const d: Vec3 = [axes[0] ? target.x - c.x : 0, axes[1] ? target.y - c.y : 0, axes[2] ? target.z - c.z : 0];
+        const n = p.nodes[id];
+        const parentR = n.parentId ? worldTransform(p0.nodes, n.parentId).R : m3.identity();
+        n.position = v3.add(n.position, m3.mulVec(m3.transpose(parentR), d)).map((x) => Math.round(x * 1000) / 1000) as Vec3;
+      }
+    });
+  },
   bodyOf: (id) => {
     const nodes = get().project.nodes;
     let cur = nodes[id];
@@ -377,6 +461,16 @@ function demoProject(): Project {
   add({ ...base, id: 'wingR', name: 'Wing panel R', type: 'part', parentId: 'wing', position: [0, 0, 400],
     shape: { kind: 'wing', chord: 220, span: 700, naca: '2412' }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps' });
   add({ ...base, id: 'spar', name: 'Wing spar', type: 'part', parentId: 'wing', position: [0, 4, 0], rotation: [90, 0, 0],
-    shape: { kind: 'cylinder', radius: 5, length: 1400 }, shell: { hollow: true, wall: 1, openEnds: true }, materialId: 'cfrp-ud' });
+    shape: { kind: 'cylinder', radius: 5, length: 1400 }, shell: { hollow: true, wall: 1, openEnds: true }, materialId: 'cfrp-ud', support: true });
+  // real connections: the wing spar carries everything (it is where lift acts)
+  const j = (id: string, a: string, b: string, kind: Joint['kind'], point: Vec3): Joint => ({ id, a, b, kind, point, ...(kind === 'bolted' ? { fastener: { size: 'M3' as const, count: 2 } } : {}) });
+  p.joints = ([
+    j('j-wl', 'spar', 'wingL', 'bonded', [60, 54, 55]),   // wing roots, where real wings join
+    j('j-wr', 'spar', 'wingR', 'bonded', [60, 54, -55]),
+    j('j-ft', 'spar', 'tube', 'bolted', [60, 45, 0]),
+    j('j-nc', 'tube', 'nose', 'press', [450, 0, 0]),
+    j('j-bt', 'tube', 'bat', 'bonded', [220, -33, 0]),
+    j('j-mt', 'tube', 'motor', 'bolted', [-450, 0, 0]),
+  ] as Joint[]).map((jt) => ({ ...jt, point: worldToLocal(p.nodes, jt.a, jt.point) }));
   return p;
 }

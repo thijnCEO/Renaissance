@@ -9,11 +9,14 @@ import { atmosphere as isa, geopotential } from '../core/atmosphere';
 import { worldTransform } from '../core/model';
 import { m3, v3, type Mat3, type Vec3 } from '../core/math';
 import { wingBalance } from '../core/balance';
+import { beamSection, isBeamLike, type LoadPath } from '../core/structure';
 
 export interface Ctx {
   project: Project;
   part?: Part;
   material?: Material;
+  /** connections and load path, computed once per kernel */
+  path?: LoadPath;
 }
 
 type L = Law<Ctx>;
@@ -314,9 +317,130 @@ const massDistribution: L = {
   },
 };
 
+// ─── Structure: connections, loads, strength ───────────────────────────────
+
+const edgeOf = (c: Ctx) => c.path?.edge.get(c.part!.id);
+const vec = (x: unknown) => x as Vec3;
+
+const attachment: L = {
+  id: 'attachment', name: 'Is it actually attached?', domain: 'Mass', scope: 'part',
+  formula: 'attached ⇔ a chain of joints reaches the support',
+  explain: 'Putting parts in the same group only organises them. A part is attached when real connections (glue, bolts, hinges…) link it — directly or through other parts — to the part that holds everything up.',
+  concept: 'load-path', confidence: 'exact', toggleable: false,
+  produces: [{ key: 'attached', label: 'Attached', unit: '' }, { key: 'hangsFrom', label: 'Hangs from', unit: '' }],
+  run: (c, r) => {
+    r(c.part!.id, 'connections');
+    const e = edgeOf(c);
+    const isSupport = [...(c.path?.support.values() ?? [])].includes(c.part!.id);
+    return {
+      attached: !c.path?.floating.has(c.part!.id),
+      hangsFrom: isSupport ? 'it is the support' : e ? c.project.nodes[e.parent]?.name ?? '' : 'nothing',
+    };
+  },
+};
+
+const jointLoad: L = {
+  id: 'joint-load', name: 'Load at the connection', domain: 'Gravity', scope: 'part',
+  formula: 'F = Σ mᵢ·g·n (down),  M = Σ rᵢ × Fᵢ',
+  explain: 'Everything hanging beyond this connection pulls on it. The force is their total weight (times the load factor); the moment — the twisting “lever” effect — grows with how far that weight sits from the connection.',
+  concept: 'bending', confidence: 'exact', toggleable: false,
+  produces: [
+    { key: 'jF', label: 'Force at connection', unit: 'N' }, { key: 'jM', label: 'Moment at connection', unit: 'N·m' },
+    { key: 'jFmag', label: 'Force at connection', unit: 'N' }, { key: 'jMmag', label: 'Bending moment at connection', unit: 'N·m' },
+  ],
+  applies: (c) => !!edgeOf(c),
+  run: (c, r) => {
+    const e = edgeOf(c)!;
+    const g = num(r('world', 'g')) * num(r('world', 'n'));
+    const at = v3.scale(e.point, 1e-3);
+    let F: Vec3 = [0, 0, 0], M: Vec3 = [0, 0, 0];
+    for (const q of c.path!.subtree.get(c.part!.id) ?? []) {
+      const f: Vec3 = [0, -num(r(q, 'm')) * g, 0];
+      const arm = v3.sub(vec(r(q, 'com')), at);
+      F = v3.add(F, f);
+      M = v3.add(M, [arm[1] * f[2] - arm[2] * f[1], arm[2] * f[0] - arm[0] * f[2], arm[0] * f[1] - arm[1] * f[0]]);
+    }
+    return { jF: F, jM: M, jFmag: v3.len(F), jMmag: v3.len(M) };
+  },
+};
+
+const beamSectionLaw: L = {
+  id: 'beam-section', name: 'Cross-section of a beam', domain: 'Geometry', scope: 'part',
+  formula: 'A, I = ∬ y² dA, c = farthest fibre',
+  explain: 'How resistant the part’s cross-section is to bending. Material far from the middle helps enormously — that’s why a tube is nearly as stiff as a solid rod at a fraction of the weight.',
+  concept: 'bending', confidence: 'exact', toggleable: false,
+  produces: [
+    { key: 'A', label: 'Cross-section area', unit: 'm²' }, { key: 'I', label: 'Bending resistance (I, weakest way)', unit: 'm⁴' },
+    { key: 'sec', label: 'Section data', unit: '' }, { key: 'L', label: 'Member length', unit: 'm' }, { key: 'secKind', label: 'Section type', unit: '' },
+  ],
+  applies: (c) => isBeamLike(beamSection(c.project, c.part!)),
+  run: (c, r) => {
+    r(c.part!.id, 'shape');
+    const sec = beamSection(c.project, c.part!)!;
+    return { A: sec.A, I: Math.min(sec.Iu, sec.Iv), L: sec.L, secKind: sec.kind, sec: [sec.Iu, sec.Iv, sec.cu, sec.cv, ...sec.axis, ...sec.u, ...sec.v] };
+  },
+};
+
+const bendingStress: L = {
+  id: 'bending-stress', name: 'Stress in the part', domain: 'Materials', scope: 'part',
+  formula: 'σ = |F·axis| / A + M_u·c_u / I_u + M_v·c_v / I_v',
+  explain: 'Stress is force per area inside the material. Bending stretches one side and squashes the other; the outer fibres feel it most. If stress passes the material’s strength, it bends for good or breaks.',
+  concept: 'bending', confidence: 'standard', toggleable: false,
+  produces: [{ key: 'sigma', label: 'Peak stress', unit: 'MPa' }],
+  applies: (c, r) => !!edgeOf(c) && num(r(c.part!.id, 'A')) > 0,
+  run: (c, r) => {
+    const F = vec(r(c.part!.id, 'jF')), M = vec(r(c.part!.id, 'jM'));
+    const [Iu, Iv, cu, cv, ...rest] = r(c.part!.id, 'sec') as number[];
+    const axis = rest.slice(0, 3) as Vec3, u = rest.slice(3, 6) as Vec3, w = rest.slice(6, 9) as Vec3;
+    const A = num(r(c.part!.id, 'A'));
+    const sigma = Math.abs(v3.dot(F, axis)) / A + (Math.abs(v3.dot(M, u)) * cu) / Iu + (Math.abs(v3.dot(M, w)) * cv) / Iv;
+    return { sigma: sigma / 1e6 };
+  },
+};
+
+const safetyFactor: L = {
+  id: 'safety-factor', name: 'Safety factor & max g', domain: 'Materials', scope: 'part',
+  formula: 'SF = strength / σ,   max g = n · SF',
+  explain: 'How many times stronger the part is than it needs to be right now. Below 1 it fails, 1–1.5 is marginal, 1.5–3 is OK, above 3 it is heavier than needed. (Aim for 2+ on 3D-printed parts — they are weaker between layers.) “Max g” is how many times gravity it could take before it bends for good, or snaps if brittle.',
+  concept: 'safety-factor', confidence: 'standard', toggleable: false,
+  produces: [{ key: 'sf', label: 'Safety factor', unit: '' }, { key: 'maxG', label: 'Max load before failure', unit: 'g' }, { key: 'verdict', label: 'Verdict', unit: '' }],
+  applies: (c, r) => num(r(c.part!.id, 'sigma')) > 0 && num(r(c.part!.id, 'strength')) > 0,
+  run: (c, r) => {
+    const sf = num(r(c.part!.id, 'strength')) / num(r(c.part!.id, 'sigma'));
+    const brittle = c.material?.yieldStrength == null;
+    const verdict = sf < 1 ? (brittle ? 'fails — breaks' : 'fails — bends permanently') : sf < 1.5 ? 'marginal' : sf < 3 ? 'OK' : 'heavy — could be lighter';
+    return { sf, maxG: num(r('world', 'n')) * sf, verdict };
+  },
+};
+
+const deflection: L = {
+  id: 'beam-deflection', name: 'How far it bends', domain: 'Materials', scope: 'part',
+  formula: 'δ ≈ M·L² / (3·E·I)', explain: 'A beam held at one end sags at the other. Stiffer material (E) and a deeper section (I) sag less; longer members sag a lot more — with the square of the length.',
+  concept: 'bending', confidence: 'estimate', toggleable: false,
+  produces: [{ key: 'deflect', label: 'Tip deflection', unit: 'm' }],
+  applies: (c, r) => num(r(c.part!.id, 'I')) > 0 && num(r(c.part!.id, 'E')) > 0,
+  run: (c, r) => ({ deflect: (num(r(c.part!.id, 'jMmag')) * num(r(c.part!.id, 'L')) ** 2) / (3 * num(r(c.part!.id, 'E')) * 1e9 * num(r(c.part!.id, 'I'))) }),
+};
+
 // ─── Assembly ──────────────────────────────────────────────────────────────
 
 const partIds = (p: Project) => Object.values(p.nodes).filter((n) => n.type === 'part').map((n) => n.id);
+
+const weakestLink: L = {
+  id: 'weakest-link', name: 'Weakest link', domain: 'Materials', scope: 'assembly',
+  formula: 'max g = min over parts (n · SF)', explain: 'A structure is only as strong as its weakest part. This is the part that gives way first, and the load at which it does.',
+  concept: 'safety-factor', confidence: 'standard', toggleable: false,
+  produces: [{ key: 'weakest', label: 'Weakest part', unit: '' }, { key: 'maxGAll', label: 'Whole model holds up to', unit: 'g' }],
+  applies: (c) => (c.project.joints ?? []).length > 0,
+  run: (c, r) => {
+    let best = Infinity, who = '';
+    for (const id of partIds(c.project)) {
+      const g = (() => { try { return num(r(id, 'maxG')); } catch { return Infinity; } })();
+      if (g < best) { best = g; who = c.project.nodes[id]?.name ?? id; }
+    }
+    return { weakest: who || 'nothing is loaded yet', maxGAll: best };
+  },
+};
 
 const totalMass: L = {
   id: 'total-mass', name: 'Total mass', domain: 'Mass', scope: 'assembly',
@@ -374,7 +498,8 @@ export const LAWS: L[] = [
   AIR, MARS, LAB, VACUUM, idealGas, speedOfSound, sutherland, dynamicPressure, machLaw, reynoldsLaw,
   geometry, ambientEquilibrium, thermalExpansion, rigidSize, hotVolume, knownMass, massFromDensity, effectiveDensity, weightLaw,
   phaseLaw, stiffnessDerate, stiffnessNominal, massDistribution,
-  totalMass, centreOfMass, parallelAxis, totalWeight, balance,
+  attachment, jointLoad, beamSectionLaw, bendingStress, safetyFactor, deflection,
+  totalMass, centreOfMass, parallelAxis, totalWeight, balance, weakestLink,
 ];
 
 export type { Reader };

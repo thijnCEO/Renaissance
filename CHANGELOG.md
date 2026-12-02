@@ -2,7 +2,21 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
-## [Unreleased] — 2026-12-01 (session 1, in progress at handoff)
+## [Unreleased] — 2026-12-01 (session 1)
+
+### Added — connections & structure check (general engineering, not just aircraft)
+- **Joints** (`Project.joints`): bonded / bolted (with M2–M6 fastener count) / hinge / press-fit, stored in part `a`'s local frame so they move with the part. **Support** flag per part (default: heaviest part of each body).
+- **Load path** (`src/core/structure.ts`): tree from each body's support through the joints; parts not linked to their support are **floating** ("grouping ≠ attaching").
+- **Contacts** (`src/viewport/contacts.ts`): BVH closest points between real surfaces → joint placement, "touching, not connected" suggestions, strut sizing.
+- **Kernel laws** (all explainable): `attachment`, `joint-load` (F = Σ m·g·n, M = Σ r × F over everything hanging beyond the joint), `beam-section` (rod/tube/N-gon/bar/box-tube/solid or skinned wing/cone), `bending-stress` (axial + biaxial bending), `safety-factor` (temperature-derated strength; bands fails / marginal / OK / heavy; max g = n·SF), `beam-deflection` (hidden when failed or > 10 % of length), `weakest-link` (whole-model max g).
+- **World tab → Structure test**: load factor with presets (resting 1 g, gentle 2.5, sport 4, aerobatic 8, bumpy landing 20, drop on floor ~100 g), weakest part, whole-model max g.
+- **Inspector**: Connections section (joints with type/fastener editing, remove, support toggle, floating warning, glue/bolt suggestions) and Strength section (force, moment, stress, strength now, SF, max g, sag, verdict).
+- **Multi-selection tools**: Align centres to the last-selected item (all axes or X/Y/Z — "centre the battery in the tube"), Glue/Bolt together, **Bridge with strut** (rod between the closest points, both ends connected).
+- **Views**: `J` connections (joint markers by type, floating parts glow rose), `T` structure (parts coloured by safety factor, joint chips "fails at 0.06 g", legend). `⌘J` connects two selected parts. Outliner shows a rose ring on floating parts.
+- Concept cards: connections & load paths, bending & stress (incl. "a cantilever is weakest at its root; large thin panels buckle"), safety factor & max g.
+- Demo glider now has real joints (spar = support; wing roots bonded, fuselage bolted to spar…).
+- Tests: 10 kg on a 1 m Ø6 mm 6061 rod → σ ≈ 4.6 GPa, SF ≈ 0.06, "fails — bends permanently" (matches the structures research); floating detection; tube alternative holds; load factor scaling; joints follow their parts. 52 tests.
+- Research: `research_notes/Structures and joints/notes.md` (beam theory, load factors, fasteners/inserts/adhesives, 3D-print anisotropy, result presentation, v1→v3 path).
 
 ### Fixed (latest round, from user screenshots)
 - **Keybinds silently dead** after using a slider, toggle or dropdown: shortcuts were ignored whenever any `<input>` had focus. Now only text-entry fields swallow keys; sliders/toggles/selects are blurred so shortcuts work again (`src/app/keymap.ts` `isTextEntry`). Verified: `S X 4 0 ⏎` with a slider focused extends a box 150 → 190 mm.

@@ -54,6 +54,27 @@ export const CONCEPTS: Record<string, Concept> = {
     matters: 'Above the Kármán line (100 km) there is too little air for wings to work; staying up requires orbital speed instead of lift.',
     tryIt: 'In the World tab, set the altitude to 400 km and look at gravity and orbital speed.',
   },
+  'load-path': {
+    id: 'load-path', title: 'Connections & load paths',
+    idea: 'Parts only hold each other up through real connections — glue, bolts, hinges, press-fits. Weight flows from part to part through those connections down to whatever supports the whole thing. Putting parts in the same group doesn’t attach them.',
+    analogy: 'A chandelier: the bulbs hang on arms, the arms on the centre post, the post on the chain, the chain on the ceiling hook. Every link carries everything below it.',
+    matters: 'The connection nearest the support carries the most. A part that isn’t connected to anything will simply fall off.',
+    tryIt: 'Press J to see every connection. Select two touching parts and press ⌘J to connect them.',
+  },
+  bending: {
+    id: 'bending', title: 'Bending & stress',
+    idea: 'Hang weight on the end of a rod and it bends: the top stretches, the bottom squashes. The “moment” is weight × distance — the same weight twice as far out is twice as hard on the connection. Stress is that load spread over the material; the outer surface feels it most.',
+    analogy: 'Holding a full bucket close to your body is easy; holding it at arm’s length is not — same weight, bigger moment.',
+    matters: 'Long, thin parts carrying weight at the end are where things break first — usually right at the connection. A tube resists bending almost as well as a solid rod, for far less weight. For a wing or any cantilever, the root carries the most; large thin unsupported panels are what dent or buckle.',
+    tryIt: 'Press T for the structure view, then make a strut longer or thinner and watch its safety factor drop.',
+  },
+  'safety-factor': {
+    id: 'safety-factor', title: 'Safety factor & max g',
+    idea: 'The safety factor is how much stronger a part is than what it is carrying right now. 1 means it is exactly at its limit; below 1 it fails. Engineers usually aim for 1.5 or more. Max g is how many times gravity it could take — handy for drops, turns and hard landings.',
+    analogy: 'A shelf rated for 30 kg holding 10 kg has a safety factor of 3.',
+    matters: 'Real loads are bigger than resting weight: a sharp turn may be 3 g, a hard landing 6–10 g. 3D-printed parts are weaker between layers, so give them extra margin.',
+    tryIt: 'In the World tab set the load factor to 6 g (hard landing) and see which parts turn rose.',
+  },
   'centre-of-mass': {
     id: 'centre-of-mass', title: 'Centre of mass',
     idea: 'The single point where an object balances perfectly. Gravity acts as if all the mass were there.',

@@ -37,6 +37,21 @@ Write the pin-in-bore accuracy probe as a real test first (`src/sim/contact-accu
 ## Status after session 2
 Steps 1a, 1b/c and 2 are **done** (see HANDOFF §0). A new blocker was found: **sliding in a bore**. A loose pin doesn't slide out of a sloped bore when physics says it should. This is a Rapier friction artefact, reproduced in bare Rapier. It is the next task, time-boxed. The ideas are listed in HANDOFF §0. One deviation from this plan: the Examples menu was **kept**, and now holds only scenes built from ordinary parts (the pin hinge). It is useful for learning and for checking in the browser.
 
+## Friction pairs (owner prompt #44, do right after "sliding in a bore")
+**Why:** real friction belongs to a *pair* of surfaces and their condition, not to one material. Steel on aluminium is ≈ 0.5 dry and ≈ 0.1 oiled, PTFE on steel is ≈ 0.05, rubber on concrete is ≈ 0.8. Today Play averages two single-material values. It also has one μ, with no difference between "starting to slide" (static) and "sliding" (kinetic). That difference is why a stuck drawer jerks loose.
+- **Data:** add `src/core/friction.ts` with a symmetric pair table `{ a, b, static, kinetic, lubricated?: {static, kinetic}, source }`.
+  - Look up by material id first, then by material category (metal / polymer / composite / wood / elastomer).
+  - Fall back to today's average, labelled "estimate".
+  - Start with about 15 common pairs: steel–steel, steel–aluminium, aluminium–aluminium, steel–PTFE, steel–brass/bronze, PLA–PLA, PETG–PLA, nylon–steel, wood–wood, wood–metal, rubber–concrete/ground, CFRP–aluminium. Cite a source for each (engineering handbook tables). Mark them all as estimates.
+- **Contact condition:** a per-part (later per-contact) setting: dry / lubricated (oil, grease) / PTFE-coated. In the inspector it reads as plain words, e.g. "Surface: dry".
+- **Kernel + Why?:** a `contact-friction` law (inputs: the two materials and the condition; output: μ static and μ kinetic; plain explanation; confidence "estimate"). Hovering a contact or the loupe shows "steel on aluminium, dry: starts sliding at μ ≈ 0.6, slides at ≈ 0.5 — Why?". Add a Learn concept card on friction: static vs kinetic, why lubrication matters, and why friction belongs to pairs.
+- **Engine constraint (checked):** Rapier JS can't set friction per *pair*. Each collider has one friction value plus a combine rule (Average / Min / Multiply / Max), and its JS `PhysicsHooks` only filter contacts; they can't modify solver contacts. Options:
+  - (a) Pick each collider's value and the combine rule so the common pairs come out close (approximate).
+  - (b) Split a part's colliders by the material they face (only for single-partner contacts, like a pin).
+  - (c) If the bore-sliding work moves to **Jolt** (idea 3 there), Jolt's contact listener sets the combined friction **per contact**, so the pair table maps exactly. Decide together with the bore-sliding outcome.
+  - Static vs kinetic: neither engine has it natively. Emulate it by switching a pair's μ when its relative sliding speed passes a small threshold. Measure whether that's stable before shipping it.
+- **Tests:** a block on a ramp sliding exactly at tan θ = μ_static (it holds just below and slides just above) and accelerating at g(sin θ − μ_k cos θ), for dry and lubricated pairs. The pin-in-bore test with "lubricated" must slide out.
+
 ## Step 1: physical mechanism tests (`src/sim/mechanisms.test.ts`)
 - **1a** Contact accuracy (see above). Add the probe test and pick solver settings. Settings go in `src/sim/runtime.ts` (`Simulation` constructor: `world.lengthUnit`, `numSolverIterations`, `STEP`) and collider building goes in `src/sim/simScene.ts` (`partHulls`, `primitiveCollider`, `SHRINK_MM`).
 - **1b** Port the spike into `mechanisms.test.ts` with real assertions:

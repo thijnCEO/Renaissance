@@ -52,6 +52,7 @@ Exact mass/CoM/inertia for all shapes (box with fillets, cylinder/tube/N-sided c
 ## Exactly where it stopped — do these in order (details in HANDOFF §0 and `docs/plan.md`)
 Done in session 2: contact accuracy (≈0.75 mm), the pin hinge built from parts (swings and rests at the geometric 36.6°, verified in the browser), preset hinges/sliders removed from sim + UI. Next:
 1. **Sliding in a bore** — a loose pin doesn't slide out of a sloped bore when physics says it should (Rapier friction artefact, reproduced in bare Rapier; `it.fails` in `src/sim/mechanisms.test.ts`). Time-box; ideas in HANDOFF §0.
+1b. **Friction pairs** (my prompt #44): real friction per pair of materials + dry/lubricated + static vs kinetic, with a Why? (spec in `docs/plan.md`).
 2. **Remove remaining eyebrows** (curved inset bars on toasts, callouts, messages, chips; mouse focus rings).
 3. **Collision report**: don't list deliberately joined parts as collisions.
 4. **Rigid-cluster editing**: dragging moves everything rigidly attached; a modifier detaches — update the keymap + `?` cheatsheet.

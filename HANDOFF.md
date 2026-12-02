@@ -25,7 +25,7 @@ Every owner prompt verbatim + interpretation: `docs/PROMPT_LOG.md` (#1–#42). S
 
 **Exactly where it stopped (do these next, in order — detail in `docs/plan.md`):**
 1. **Sliding in a bore** (limitation above) — time-box it (one session max); turn the `it.fails` into a passing `it`, or document + show the limitation in Play.
-2. ~~Remove preset mechanisms~~ done.
+2. ~~Remove preset mechanisms~~ done. **Then: friction pairs** (owner #44): pair table + dry/lubricated condition + static vs kinetic μ, with a Why? — full spec in `docs/plan.md` "Friction pairs" (note the Rapier per-pair limitation; decide together with step 1).
 3. **Eyebrows** (`src/styles.css`): remove the `inset 2px 0 0` / `inset 1px 0 0` accent bars at `.callout` (~175), `.toast.ok/.warn` (~353), `.gizmo-readout` (~365), `.msg.assistant`/`.msg.error` (~431), `.concept-item.active` (~479), `.quick-prompt` (~517), `.callout.danger` (~547), `.gizmo-tag.snap` (~567) → status dot + words; `:focus:not(:focus-visible){outline:none}`; screenshot both themes.
 4. **Collision report** ignores fused/glued/bolted/press-joined pairs ("N joined contacts (intended)") — `checkInterference` callers in `App.tsx` ~155 and `keymap.ts` ~153. The pin-hinge example is a good check (knuckles overlap their ears/leaves by design).
 5. **Rigid-cluster editing** (edit mode = free CAD placement; the cluster moves together). Owner: key choice is ours but **update `src/app/keymap.ts` + the `?` cheatsheet**. Default: ⌥ at drag start = detach, ⌥ during drag = fine.

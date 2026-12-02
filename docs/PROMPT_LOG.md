@@ -327,3 +327,12 @@
 **Interpretation:** a question. Do materials carry friction, and does Play use it? (Asked right after the "sliding in a bore" finding.)
 
 **Answer given:** yes. 43 of the 44 materials have a sliding-friction coefficient μ (`src/core/materials.ts`, e.g. aluminium 0.6, stainless 0.55, PLA 0.45, carbon fibre 0.35). Play gives each collider its material's μ and lets Rapier average the two touching parts (its default rule, not set explicitly). Honest limits: (1) real friction belongs to a *pair* of surfaces plus their condition (dry, oiled, rough), not one material, so averaging is an estimate; (2) there's one μ, with no separate "starting to slide" (static) vs "already sliding" (kinetic) value; (3) the bore-sliding problem is **not** caused by these values: at 60° the pin should slide unless μ > 1.73. Possible follow-ups (not started): a pair table for common combinations (steel–aluminium dry ≈ 0.5, lubricated ≈ 0.1, PTFE ≈ 0.05), and a "lubricated" toggle on contacts.
+
+### 44
+> yes add it to the plan
+>
+> [interrupted, then:] Next session running already?
+
+**Interpretation:** add the friction-pairs follow-up from #43 to the plan; then a question: has the next session been started yet?
+
+**Outcome:** answered that no other Renaissance session was running and `main` had no foreign commits. Added "Friction pairs" to `docs/plan.md`: pair table with sources, dry/lubricated condition, static vs kinetic, kernel law + Why? + Learn card, tests. Checked engine constraint: Rapier JS can't set friction per pair, only per collider + combine rule, so options are listed, decided together with bore sliding (Jolt could do per-contact friction). Pointers added in HANDOFF §0 step 2 and `docs/HANDOFF_PROMPT.md` (1b).

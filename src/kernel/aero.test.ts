@@ -110,5 +110,13 @@ describe('air on every face: coupled flow (faces that see each other)', () => {
   it('drilling holes through a wing lowers its lift', { timeout: 60000 }, () => {
     expect(CL(wing(null, 4, 3))).toBeLessThan(CL(wing(null, 4)) * 0.97);
     expect(CL(wing('2412', 4, 3))).toBeLessThan(CL(wing('2412', 4)) * 0.97);
+    expect(CL(wing(null, 4, 3))).toBeGreaterThan(CL(wing(null, 4)) * 0.4);
+  });
+
+  // KNOWN FAILING (session 6): three Ø80 holes take ~12 % of a 2412 wing's area; its lift should drop
+  // (old pipeline: 0.49 → 0.30), not vanish. With the simplified panels (5b) it gives CL ≈ 0.00.
+  // `it.fails` keeps the suite green while it fails and turns red when the air work fixes it — then make it `it`.
+  it.fails('a drilled 2412 keeps most of its lift (known failing: CL ≈ 0)', { timeout: 60000 }, () => {
+    expect(CL(wing('2412', 4, 3))).toBeGreaterThan(CL(wing('2412', 4)) * 0.4);
   });
 });

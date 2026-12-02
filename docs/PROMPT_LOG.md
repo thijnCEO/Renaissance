@@ -597,3 +597,32 @@ Attached brief (verbatim):
 
 ### — (session 5b start, no new owner words)
 Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-turbine-singular-mode.md`): fix the turbine rotor's near-singular panel mode so spiral wakes can be switched on, then plan step 1b (structures: bend/snap with bolts, glue, braces — owner #69/#70). **Outcome (step 1):** three causes found and fixed, the new panel pipeline is on (see HANDOFF §0). Flat blades stay still (were −4934 rpm); 30° blades match blade theory.
+
+### 74 (session 6)
+> Continue Renaissance (https://github.com/thijnCEO/Renaissance, main). Read docs/handoffs/2026-12-02-full-plan.md first. It lists everything open, in order, plus how to deploy to my Hostinger site. Check HANDOFF.md §0 for what session 5b already finished, then continue at the first open item. Everything must work because of physics, shapes and materials, never a preset. Measure every claim against a known answer. Log my prompts verbatim, update HANDOFF/CHANGELOG, test, commit, push to main and redeploy after every step. Explain in plain language.
+
+**Interpretation:** continue at the first open item. **Outcome:** started item 1 (turbine near-singular mode) because §0 had no 5b notes yet; found the same causes as 5b in parallel (shaft back end ringed by wakes, decimate one-sided, face-on blade as thin tail). 5b pushed first → session 6's duplicate code dropped. Kept: blade-element known answer (zero torque 850–880 rpm, scratchpad `bem.py`) and a new check that caught a regression: the drilled 2412 wing at 4° now gives CL ≈ 0 (was 0.30) — recorded as a known failing check (`it.fails`) for the air work.
+
+### 75
+> not quite sure how cutting works. also would be cool if i could copy in a radius so i get a circle of like 12 of these turbine blades around the cone. you know what i mean
+
+**Interpretation:** (1) explain cuts; the flow (switch to empty space → move into a part → tick it) is not obvious: the tick list is empty until the cut overlaps something. (2) a circular pattern around a chosen part (the cone), 12 copies. **Outcome:** explained; controls step below.
+
+### 76
+> also only offset 30mm in z axis why does x change
+
+**Interpretation:** ⌘D placed the first copy +20 mm in X and Z; after the owner set Z +30 the X nudge stayed, and repeat-duplicate repeated the full step (X included). **Outcome:** copies land in place (controls step).
+
+### 77
+> and i want 'warping'. so i can add a point on the edge of it, and then warp it and have my curve settings. being able to dig a hump or even grow something like that. a hill or nice curve
+
+**Interpretation:** a deform tool on a part: pick a point on a face/edge, push it out (hill) or in (dent) by a height, over a radius, with a falloff curve; it must change the real shape (mass, collisions, cuts, air), not just the picture.
+
+### 78
+> do the controls first
+
+### 79
+> i want warpin tools in this session too. and then later do the air rules
+
+**Interpretation (#78–79):** order: controls (copy in place, circle around a part, cut auto-tick) → warping, both this session → then air.
+

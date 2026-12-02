@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { useStore } from '../app/store';
 import { worldTransform, ROOT } from '../core/model';
 import { attitudeFromMatrix } from '../viewport/attitude';
+import { thinSection } from '../core/shapes';
 
 const K = 2.4;      // px per degree of pitch
 const BALL = 72;    // ball radius
@@ -25,13 +26,13 @@ export function AttitudeIndicator() {
   const selection = useStore((s) => s.selection);
   const bodyOf = useStore((s) => s.bodyOf);
   const sel = selection.length === 1 ? project.nodes[selection[0]] : undefined;
-  // wings show their own angles; anything else shows the attitude of the body it belongs to
-  const id = sel ? (sel.type === 'part' && sel.shape.kind === 'wing' ? sel.id : bodyOf(sel.id)) : (project.children[ROOT] ?? [])[0];
+  // thin surfaces (by shape: thinSection) show their own angles; anything else, the attitude of its body
+  const id = sel ? (sel.type === 'part' && thinSection(sel.shape) ? sel.id : bodyOf(sel.id)) : (project.children[ROOT] ?? [])[0];
   const node = id ? project.nodes[id] : undefined;
   const att = useMemo(() => (node ? attitudeFromMatrix(worldTransform(project.nodes, node.id).R) : null), [project, node]);
   if (!node || !att) return null;
   const { pitch, roll, heading } = att;
-  const isWing = node.type === 'part' && node.shape.kind === 'wing';
+  const isWing = node.type === 'part' && !!thinSection(node.shape);
 
   const rungs: number[] = [];
   for (let p = -90; p <= 90; p += 2.5) if (p !== 0 && Math.abs(p - pitch) <= 32) rungs.push(p);

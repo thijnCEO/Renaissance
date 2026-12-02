@@ -19,7 +19,7 @@ import Module, { type ManifoldToplevel, type Manifold, type Mat4 } from 'manifol
 import type { Part, Project, SceneNode } from './model';
 import { worldTransform } from './model';
 import type { GeomProps, Shape, Shell } from './shapes';
-import { sidesOf, wingSection } from './shapes';
+import { sidesOf, profileSection, sectionStats } from './shapes';
 import type { Mat3, Vec3 } from './math';
 import { m3 } from './math';
 import { getGeometry } from '../viewport/geometry';
@@ -61,12 +61,12 @@ export function shapeSolid(shape: Shape, shell: Shell): Manifold {
   const key = shapeKey(shape, shell);
   let m = solidCache.get(key);
   if (m) return m;
-  if (shape.kind === 'wing' && shell.hollow && shell.wall > 0) {
-    // A hollow wing is a skin of `wall` thickness, open at the tips (as in its exact mass, shapes.ts
-    // skinProps). The rendered wing mesh is solid, so build the skin here: airfoil minus its inset outline.
-    const outer = wasm.CrossSection.ofPolygons([wingSection(shape)], 'NonZero');
+  if (shape.kind === 'profile' && shell.hollow && shell.wall > 0) {
+    // A hollow profile is a skin of `wall` thickness, open at both ends (as in its exact mass, shapes.ts
+    // skinProps). The rendered mesh is solid, so build the skin here: the outline minus its inset outline.
+    const outer = wasm.CrossSection.ofPolygons([profileSection(shape)], 'NonZero');
     const inner = outer.offset(-shell.wall, 'Miter');
-    m = outer.extrude(shape.span, 0, 0, [1, 1], true).subtract(inner.extrude(shape.span + 2, 0, 0, [1, 1], true));
+    m = outer.extrude(shape.length, 0, 0, [1, 1], true).subtract(inner.extrude(shape.length + 2, 0, 0, [1, 1], true));
     outer.delete(); inner.delete();
     solidCache.set(key, m);
     return m;
@@ -175,6 +175,23 @@ export function cutResult(p: Project, part: Part): CutResult | null {
   return result;
 }
 
+/**
+ * What one cut takes away from one part, on its own (overlaps with other cuts ignored): volume m³.
+ * Shown as "−0.6 g" next to the cut, so it is clear that empty space removes mass.
+ */
+export function removedByCut(p: Project, cutId: string, targetId: string): number {
+  const only: Project = { ...p, nodes: Object.fromEntries(Object.entries(p.nodes).map(([k, n]) => [k, n.type === 'part' && n.cutFrom && k !== cutId ? { ...n, cutFrom: [] } : n])) };
+  const t = only.nodes[targetId];
+  return t?.type === 'part' ? cutResult(only, t)?.removed.volume ?? 0 : 0;
+}
+
+/** Mass (kg) a cut removes from all the parts it cuts. */
+export function massRemovedBy(p: Project, cutId: string, density: (partId: string) => number): number {
+  const c = p.nodes[cutId];
+  if (c?.type !== 'part' || !c.cutFrom) return 0;
+  return c.cutFrom.reduce((s, t) => s + removedByCut(p, cutId, t) * density(t), 0);
+}
+
 /** Triangle mesh of a cut part (local mm): positions + indices. */
 export function cutMesh(r: CutResult): { positions: Float32Array; indices: Uint32Array } {
   const mesh = r.solid.getMesh();
@@ -195,7 +212,7 @@ export function cutMesh(r: CutResult): { positions: Float32Array; indices: Uint3
  *    wall only as a thin arc; its convex hull bridges that arc with a straight chord that intrudes
  *    r·(1 − cos(π/WEDGES)) ≈ 0.014 mm into a 6 mm hole — far below contact accuracy (1 mm).
  *  • N-sided columns: planes through each corner → one flat face per wedge: exact.
- *  • wing: slices across the chord.
+ *  • profile: slices across its outline's length (X).
  */
 const WEDGES = 32;
 function cutPlanes(c: Part): [Vec3, number][] {
@@ -232,9 +249,12 @@ function cutPlanes(c: Part): [Vec3, number][] {
       radial(WEDGES, Math.PI / WEDGES);
       across([-0.7, 0, 0.7].map((f) => f * s.tube));
       break;
-    case 'wing':
-      for (let i = 1; i < 12; i++) out.push([[1, 0, 0], -0.25 * s.chord + (i / 12) * s.chord]);
+    case 'profile': {
+      const xs = profileSection(s).map((q) => q[0]), x0 = Math.min(...xs), c = sectionStats(s).chord;
+      for (let i = 1; i < 12; i++) out.push([[1, 0, 0], x0 + (i / 12) * c]);
+      for (const f of [-0.25, 0, 0.25]) out.push([[0, 1, 0], f * c * 0.3]);
       break;
+    }
   }
   return out;
 }

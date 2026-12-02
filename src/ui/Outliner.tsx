@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../app/store';
-import { useMass, useKernel } from '../app/derived';
+import { useMass, useKernel, useMaterials } from '../app/derived';
+import { massRemovedBy } from '../core/cuts';
 import { nodeMassProps } from '../core/massProperties';
 import { ROOT } from '../core/model';
 import { mass as fmtMass } from './format';
@@ -38,6 +39,7 @@ function Row({ id, depth, dragId, setDragId }: { id: string; depth: number; drag
   const { select, toggleSelect, updateNode, reparent, live, setHoverBody } = useStore.getState();
   const bodyHover = useStore((s) => s.hoverBody === id && depth === 0);
   const { parts } = useMass();
+  const materials = useMaterials();
   const kernel = useKernel();
   const floating = kernel.tryGet(id, 'attached') === false;
   const [editing, setEditing] = useState(false);
@@ -46,6 +48,7 @@ function Row({ id, depth, dragId, setDragId }: { id: string; depth: number; drag
   const isGroup = node.type === 'group';
   const kids = project.children[id] ?? [];
   const m = isGroup ? nodeMassProps(project, id, parts).mass : parts[id]?.mass ?? 0;
+  const cutLoss = node.type === 'part' && node.cutFrom ? massRemovedBy(project, id, (t) => { const n = project.nodes[t]; return n?.type === 'part' ? materials.get(n.materialId)?.density ?? 0 : 0; }) : null;
 
   return (
     <>
@@ -87,7 +90,7 @@ function Row({ id, depth, dragId, setDragId }: { id: string; depth: number; drag
         {Array.from({ length: depth }, (_, k) => <span key={k} className="guide" style={{ left: 15 + k * 14 }} />)}
         {clash && <span className="clash-dot" title="Overlaps another part" />}
         {!isGroup && floating && <span className="float-dot" title="Not attached to anything — it would fall off" />}
-        <span className="row-mass">{m > 0 ? fmtMass(m) : node.type === 'part' && node.cutFrom ? 'cut' : ''}</span>
+        <span className="row-mass" title={cutLoss != null ? 'Empty space: the mass it removes from the parts it cuts' : undefined}>{cutLoss != null ? `−${fmtMass(cutLoss)}` : m > 0 ? fmtMass(m) : ''}</span>
         <button
           className="eye"
           title={node.visible ? 'Hide' : 'Show'}

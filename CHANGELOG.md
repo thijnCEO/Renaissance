@@ -4,6 +4,11 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 3)
 
+### Changed — no Wing preset: a general Profile shape
+- The **Wing** shape is gone. A **Profile** is any closed outline stretched along a length: type the outline as points (an I-beam, a fin, a rail, an airfoil you drew) or generate it with a formula (NACA 4-digit is one formula). Old files convert automatically (same airfoil, same length). Concave outlines collide correctly in Play (cut into convex pieces); hollow profiles are a thin skin.
+- Cuts show the mass they **remove** in the Outliner (e.g. "−0.76 g").
+- Known stopgap, to be removed next (owner #56): the quick lift/balance estimates still pick "lifting surfaces" with a thickness rule. Real physics has no such rule — air pushes on every surface; that comes with the air layer.
+
 ### Added — friction belongs to pairs of surfaces
 - `src/core/friction.ts`: a table of **pairs** (steel–steel 0.74 / 0.57, steel–aluminium 0.61 / 0.47, aluminium–aluminium 1.05 / 1.0, steel–brass, steel–copper, steel–titanium, steel–nylon, steel–POM, steel–PEEK, PLA/PETG prints, wood, CFRP–aluminium, glass, rubber/metal/wood on the floor), each with **static** (to start sliding) and **kinetic** (while sliding) μ, dry and lubricated, and a source. No exact pair → typical values for the two kinds of material → the materials' own μ averaged, always marked "est." with a plain Why?.
 - Each part has a **Surface**: dry, oiled/greased, or PTFE-coated (Inspector → "Surface & friction", which lists the friction with every part it touches and explains each number). New Learn card: Friction.

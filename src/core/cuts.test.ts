@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { emptyProject, ROOT, type Part, type Project } from './model';
 import { partMassProps } from './massProperties';
-import { cutResult, cutsInto, isCut } from './cuts';
+import { cutResult, cutsInto, isCut, massRemovedBy } from './cuts';
 import { PRESET_MATERIALS } from './materials';
 import { partGeometry } from '../viewport/geometry';
 import { checkInterference } from '../viewport/interference';
@@ -88,13 +88,19 @@ describe('holes & cuts', () => {
 
   it('a hollow wing (thin skin) loses only skin where it is drilled, not its empty inside', () => {
     const p = emptyProject();
-    add(p, { id: 'wing', shape: { kind: 'wing', chord: 200, span: 400, naca: '0012' }, shell: { hollow: true, wall: 1, openEnds: false } });
+    add(p, { id: 'wing', shape: { kind: 'profile', length: 400, outline: { from: 'naca', code: '0012', chord: 200 } }, shell: { hollow: true, wall: 1, openEnds: false } });
     // a 10 mm hole straight down through the wing at 30 % chord: it crosses the top and bottom skin only
     add(p, { id: 'drill', shape: { kind: 'cylinder', radius: 5, length: 60 }, position: [10, 0, 0], cutFrom: ['wing'] });
     const removed = cutResult(p, p.nodes.wing as Part)!.removed.volume * 1e9; // mm³
     const twoSkins = 2 * Math.PI * 25 * 1;                                     // ≈ 157 mm³ (skins are ~1 mm, slightly sloped)
     expect(removed).toBeGreaterThan(twoSkins * 0.95);
     expect(removed).toBeLessThan(twoSkins * 1.15);
+  });
+
+  it('a cut shows the mass it takes away: drilling Ø6 through 10 mm of aluminium removes ≈ 0.76 g', () => {
+    const p = plateWithHole();
+    const removed = massRemovedBy(p, 'drill', () => al.density) * 1000; // g
+    expect(removed).toBeCloseTo(Math.PI * 9 * 10 * 1e-9 * al.density * 1000, 2);
   });
 
   it('a cut only removes material from the parts it was cut into', () => {

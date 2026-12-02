@@ -100,7 +100,7 @@ export const ADD_ITEMS: { kind: ShapeKind; label: string; key: string; hint: str
   { kind: 'sphere', label: 'Sphere', key: '4', hint: 'Tanks, domes, ball joints' },
   { kind: 'torus', label: 'Torus', key: '5', hint: 'Rings, O-rings, duct lips' },
   { kind: 'capsule', label: 'Capsule', key: '6', hint: 'Fuselages, pods, cells' },
-  { kind: 'wing', label: 'Wing', key: '7', hint: 'NACA airfoil lifting surfaces' },
+  { kind: 'profile', label: 'Profile', key: '7', hint: 'Any outline stretched along a length — an airfoil, an I-beam, a fin' },
 ];
 
 export const BINDINGS: Binding[] = [

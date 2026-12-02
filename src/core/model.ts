@@ -4,6 +4,7 @@
 import type { Vec3, Mat3 } from './math';
 import { m3, v3, rotationFromEulerDeg } from './math';
 import type { Shape, Shell } from './shapes';
+import { migrateShape } from './shapes';
 import type { Material } from './materials';
 
 export interface NodeBase {
@@ -98,6 +99,12 @@ export interface Project {
 }
 
 export const ROOT = 'root';
+
+/** Bring a project from an older version up to date (in place). Old 'wing' shapes become profiles. */
+export function migrateProject(p: Project): Project {
+  for (const n of Object.values(p.nodes)) if (n.type === 'part') n.shape = migrateShape(n.shape);
+  return p;
+}
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
 

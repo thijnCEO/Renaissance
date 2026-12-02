@@ -14,7 +14,7 @@ import type { SurfaceCondition } from '../core/friction';
 import { rigidRoots } from '../core/structure';
 import { partMassProps, combine, type MassProps } from '../core/massProperties';
 import { symmetricEigen, m3, type Vec3 } from '../core/math';
-import { sidesOf, insetRadius } from '../core/shapes';
+import { sidesOf, insetRadius, profileSection } from '../core/shapes';
 import { materialLookup } from '../app/store';
 import { getGeometry, partGeometry } from '../viewport/geometry';
 import { matterParts, cutPieces, cutsInto } from '../core/cuts';
@@ -175,11 +175,69 @@ function partHulls(part: Part): number[][][] {
     if (rT <= 0.01) pts.push([0, s.length / 2, 0]);
     return [pts];
   }
+  if (s.kind === 'profile') return profileHulls(profileSection(s), s.length, t);
   const all = uniquePoints(getGeometry(s, { hollow: false, wall: 0, openEnds: false }));
   // keep hulls small: an even subset is plenty for a convex outline
   const step = Math.max(1, Math.floor(all.length / 160));
   return [all.filter((_, i) => i % step === 0)];
 }
+
+/**
+ * Convex pieces of any outline stretched along Z (a profile). Physics engines collide convex shapes, so a
+ * concave outline (an I-beam, a C-channel, a cambered airfoil's underside) is cut into convex pieces:
+ * triangulate it, then merge neighbouring triangles while the result stays convex. A hollow profile
+ * (thin skin) becomes one four-sided piece per stretch of wall.
+ */
+export function profileHulls(poly: [number, number][], length: number, wall: number): number[][][] {
+  const h = length / 2;
+  const prism = (pts: [number, number][]) => pts.flatMap(([x, y]) => [[x, y, -h], [x, y, h]]);
+  if (wall > 0) {
+    // inner outline: each corner moved inward along the bisector of its two edges' normals (a miter)
+    const n = poly.length;
+    const inner = poly.map((p, i) => {
+      const a = poly[(i - 1 + n) % n], b = poly[(i + 1) % n];
+      const n1 = norm([-(p[1] - a[1]), p[0] - a[0]]), n2 = norm([-(b[1] - p[1]), b[0] - p[0]]); // left normals = inward (CCW)
+      const m = norm([n1[0] + n2[0], n1[1] + n2[1]]);
+      const k = wall / Math.max(0.3, m[0] * n1[0] + m[1] * n1[1]);
+      return [p[0] + m[0] * k, p[1] + m[1] * k] as [number, number];
+    });
+    return poly.map((p, i) => prism([p, poly[(i + 1) % n], inner[(i + 1) % n], inner[i]]));
+  }
+  const tris = THREE.ShapeUtils.triangulateShape(poly.map(([x, y]) => new THREE.Vector2(x, y)), []);
+  let parts: number[][] = tris.map((t) => [...t]);
+  const convex = (ids: number[]) => {
+    let sign = 0;
+    for (let i = 0; i < ids.length; i++) {
+      const a = poly[ids[i]], b = poly[ids[(i + 1) % ids.length]], c = poly[ids[(i + 2) % ids.length]];
+      const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+      if (Math.abs(cr) < 1e-9) continue;
+      if (sign === 0) sign = Math.sign(cr); else if (Math.sign(cr) !== sign) return false;
+    }
+    return true;
+  };
+  // greedy merge across shared edges
+  for (let merged = true; merged;) {
+    merged = false;
+    outer: for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+      const A = parts[i], B = parts[j];
+      for (let a = 0; a < A.length; a++) {
+        const u = A[a], v = A[(a + 1) % A.length];
+        const b = B.findIndex((x, k) => x === v && B[(k + 1) % B.length] === u);
+        if (b < 0) continue;
+        // walk A from v around to u, then B from u around to v (skipping the shared edge)
+        const ring: number[] = [];
+        for (let k = 0; k < A.length; k++) ring.push(A[(a + 1 + k) % A.length]);
+        for (let k = 2; k < B.length; k++) ring.push(B[(b + k) % B.length]);
+        if (!convex(ring)) continue;
+        parts = parts.filter((_, k) => k !== i && k !== j).concat([ring]);
+        merged = true;
+        break outer;
+      }
+    }
+  }
+  return parts.map((ids) => prism(ids.map((k) => poly[k])));
+}
+const norm = (v: [number, number]): [number, number] => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
 
 /** Exact engine primitives for solid round/box shapes (fast, robust, exactly round). */
 function primitiveCollider(part: Part): ColliderShape | null {

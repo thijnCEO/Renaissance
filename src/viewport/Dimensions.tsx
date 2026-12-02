@@ -25,7 +25,7 @@ function dimsFor(part: Part): Dim[] {
   const out: Dim[] = [];
   // X dimension, below the part, in front (+Z)
   const sides = (part.shape.kind === 'cylinder' || part.shape.kind === 'cone') ? part.shape.sides ?? 0 : 0;
-  const xLabel = k === 'box' ? fmt(w) : k === 'wing' ? `${fmt(w)} chord` : sides >= 3 ? `${fmt(w)} across corners` : `Ø ${fmt(w)}`;
+  const xLabel = k === 'box' ? fmt(w) : k === 'profile' ? fmt(w) : sides >= 3 ? `${fmt(w)} across corners` : `Ø ${fmt(w)}`;
   {
     const y = -h / 2 - off, z = d / 2;
     out.push({
@@ -34,7 +34,7 @@ function dimsFor(part: Part): Dim[] {
     });
   }
   // Y dimension, to the right (+X)
-  if (k !== 'sphere' && k !== 'wing' && k !== 'torus') {
+  if (k !== 'sphere' && k !== 'profile' && k !== 'torus') {
     const x = w / 2 + off, z = d / 2;
     out.push({
       from: [x, -h / 2, z], to: [x, h / 2, z], label: k === 'box' ? fmt(h) : `${fmt(h)} long`, tickNormal: [1, 0, 0],
@@ -42,10 +42,10 @@ function dimsFor(part: Part): Dim[] {
     });
   }
   // Z dimension, along the back-bottom edge
-  if (k === 'box' || k === 'wing') {
+  if (k === 'box' || k === 'profile') {
     const x = -w / 2 - off, y = -h / 2;
     out.push({
-      from: [x, y, -d / 2], to: [x, y, d / 2], label: k === 'wing' ? `${fmt(d)} span` : fmt(d), tickNormal: [1, 0, 0],
+      from: [x, y, -d / 2], to: [x, y, d / 2], label: k === 'profile' ? `${fmt(d)} long` : fmt(d), tickNormal: [1, 0, 0],
       ext: [[[-w / 2 - gap, y, -d / 2], [x - gap, y, -d / 2]], [[-w / 2 - gap, y, d / 2], [x - gap, y, d / 2]]],
     });
   }

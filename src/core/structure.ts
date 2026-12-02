@@ -8,7 +8,7 @@
 import type { Vec3, Mat3 } from './math';
 import { m3, v3 } from './math';
 import { ROOT, descendantParts, worldTransform, jointWorldPoint, isRigidJoint, type Joint, type Part, type Project } from './model';
-import { shapeProps, sectionFactors, sidesOf, insetRadius, wingSection } from './shapes';
+import { shapeProps, sectionFactors, sidesOf, insetRadius, profileSection } from './shapes';
 import { isCut, isMatter } from './cuts';
 
 export const jointsOf = (p: Project): Joint[] => p.joints ?? [];
@@ -145,8 +145,8 @@ export function beamSection(p: Project, part: Part): Section | null {
       const sec = rect(d[i2], d[i1], t);
       return { A: sec.A, Iu: sec.Iu, Iv: sec.Iv, cu: sec.cu, cv: sec.cv, axis: col(ax), u: col(i2), v: col(i1), L: d[ax], kind: t != null ? 'box tube' : 'bar' };
     }
-    case 'wing': {
-      const poly = wingSection(s).map(([x, y]) => [x * MM, y * MM] as [number, number]);
+    case 'profile': {
+      const poly = profileSection(s).map(([x, y]) => [x * MM, y * MM] as [number, number]);
       let A = 0, cx = 0, cy = 0;
       for (let i = 0; i < poly.length; i++) {
         const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length];
@@ -174,7 +174,7 @@ export function beamSection(p: Project, part: Part): Section | null {
       if (skin) { Ixx *= t!; Iyy *= t!; }
       const cu = Math.max(...poly.map(([, y]) => Math.abs(y - cy)));
       const cv = Math.max(...poly.map(([x]) => Math.abs(x - cx)));
-      return { A: area, Iu: Math.abs(Ixx), Iv: Math.abs(Iyy), cu, cv, axis: col(2), u: col(0), v: col(1), L: s.span * MM, kind: skin ? 'wing skin' : 'solid wing' };
+      return { A: area, Iu: Math.abs(Ixx), Iv: Math.abs(Iyy), cu, cv, axis: col(2), u: col(0), v: col(1), L: s.length * MM, kind: skin ? 'thin-walled profile' : 'solid profile' };
     }
     default:
       return null;

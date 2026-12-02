@@ -11,7 +11,7 @@ function scene(withJoints = true): Project {
     p.nodes[part.id] = { name: part.id, type: 'part', parentId: 'g', position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: null, ...part } as Part;
     p.children.g.push(part.id);
   };
-  add({ id: 'wing', shape: { kind: 'wing', chord: 300, span: 2000, naca: '2412' }, support: true, position: [-150, 0, 0] });
+  add({ id: 'wing', shape: { kind: 'profile', length: 2000, outline: { from: 'naca', code: '2412', chord: 300 } }, support: true, position: [-150, 0, 0] });
   // 1 m horizontal aluminium rod, Ø6 mm, from x = 0 to x = 1000
   add({ id: 'rod', shape: { kind: 'cylinder', radius: 3, length: 1000 }, rotation: [0, 0, 90], position: [500, 0, 0] });
   add({ id: 'ball', shape: { kind: 'sphere', radius: 50 }, position: [1000, 0, 0], massOverride: 10 });

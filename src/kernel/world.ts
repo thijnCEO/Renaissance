@@ -8,6 +8,7 @@ import { allMaterials } from '../app/store';
 import { loadPath } from '../core/structure';
 import { shapeProps } from '../core/shapes';
 import { isCut } from '../core/cuts';
+import { thinSection } from '../core/shapes';
 
 export type WorldPreset = 'earth' | 'mars' | 'moon' | 'orbit' | 'lab';
 export type AtmosphereKind = 'isa' | 'mars' | 'lab' | 'none';
@@ -42,7 +43,7 @@ export const worldOf = (p: Project): WorldSettings => ({ ...defaultWorld(), ...(
 
 function refLength(p: Project): number {
   let chord = 0;
-  for (const n of Object.values(p.nodes)) if (n.type === 'part' && n.shape.kind === 'wing') chord = Math.max(chord, n.shape.chord);
+  for (const n of Object.values(p.nodes)) if (n.type === 'part') { const ts = thinSection(n.shape); if (ts) chord = Math.max(chord, ts.chord); }
   return (chord || 1000) / 1000;
 }
 
@@ -64,7 +65,7 @@ export function buildKernel(project: Project): Kernel<Ctx> {
   seed('world', 'atmo', 'Atmosphere model', '', world.atmosphere);
   seed('world', 'labT', world.atmosphere === 'none' ? 'Surroundings temperature' : 'Chamber temperature', '°C', world.labT);
   seed('world', 'labP', 'Chamber pressure', 'Pa', world.labP);
-  seed('world', 'L', 'Reference length (wing chord)', 'm', refLength(project));
+  seed('world', 'L', 'Reference length (chord of the longest thin surface)', 'm', refLength(project));
   seed('world', 'n', 'Load factor', 'g', env.loadFactor ?? 1);
   seed('world', 'aoa', 'Angle of attack', '°', env.angleOfAttack ?? 4);
 

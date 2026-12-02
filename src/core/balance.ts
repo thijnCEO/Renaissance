@@ -5,6 +5,7 @@ import type { Vec3 } from './math';
 import { m3, v3 } from './math';
 import type { Project } from './model';
 import { worldTransform } from './model';
+import { thinSection } from './shapes';
 
 export interface WingBalance {
   /** CG position along the mean chord, 0 = leading edge, 1 = trailing edge */
@@ -22,13 +23,14 @@ export const CG_RANGE: [number, number] = [0.25, 0.35];
 export function wingBalance(project: Project, com: Vec3): WingBalance | null {
   let area = 0, frac = 0, chordSum = 0;
   for (const n of Object.values(project.nodes)) {
-    if (n.type !== 'part' || n.shape.kind !== 'wing') continue;
-    const { chord, span } = n.shape;
+    const ts = n.type === 'part' ? thinSection(n.shape) : null;
+    if (!ts || n.type !== 'part') continue;
+    const { chord, length: span } = ts;
     const { R, t } = worldTransform(project.nodes, n.id);
     const toWorld = (x: number): Vec3 => v3.scale(v3.add(m3.mulVec(R, [x, 0, 0]), t), 1e-3);
-    // local frame: leading edge at x = −c/4, trailing edge at +3c/4
-    const le = toWorld(-chord / 4);
-    const te = toWorld((3 * chord) / 4);
+    // front and back edges of its outline (local X)
+    const le = toWorld(ts.front);
+    const te = toWorld(ts.back);
     const c = chord / 1000;
     const dir = v3.scale(v3.sub(te, le), 1 / c);
     const f = v3.dot(v3.sub(com, le), dir) / c;

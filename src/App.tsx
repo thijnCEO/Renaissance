@@ -29,7 +29,7 @@ const SHAPES: { kind: ShapeKind; label: string }[] = [
   { kind: 'cylinder', label: 'Cylinder' },
   { kind: 'cone', label: 'Cone' },
   { kind: 'sphere', label: 'Sphere' },
-  { kind: 'wing', label: 'Wing' },
+  { kind: 'profile', label: 'Profile' },
 ];
 
 export default function App() {

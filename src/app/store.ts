@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import type { Vec3 } from '../core/math';
 import * as THREE from 'three';
 import {
-  emptyProject, newId, ROOT, isAncestor, worldTransform, worldToLocal,
+  emptyProject, newId, ROOT, isAncestor, worldTransform, worldToLocal, migrateProject,
   type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
 } from '../core/model';
 import { findContact } from '../viewport/contacts';
@@ -446,7 +446,7 @@ export const useStore = create<State>((set, get) => ({
 
   setEnvironment: (e) => get().commit((p) => { p.environment = { ...p.environment, ...e }; }),
   addCustomMaterial: (m) => get().commit((p) => { p.customMaterials.push({ ...m, custom: true }); }),
-  loadProject: (p, path = null) => set({ project: p, past: [], future: [], selection: [], interference: null, filePath: path, dirty: false }),
+  loadProject: (p, path = null) => set({ project: migrateProject(p), past: [], future: [], selection: [], interference: null, filePath: path, dirty: false }),
   newProject: () => set({ project: emptyProject(), past: [], future: [], selection: [], interference: null, filePath: null, dirty: false }),
   markSaved: (path) => set({ filePath: path, dirty: false }),
 }));
@@ -569,9 +569,9 @@ function demoProject(): Project {
   // Airfoils have their leading edge toward local −X; turn the wing so it faces the nose (+X).
   add({ id: 'wing', name: 'Main wing', type: 'group', parentId: 'glider', position: [60, 50, 0], rotation: [0, 180, 0], visible: true, collapsed: false });
   add({ ...base, id: 'wingL', name: 'Wing panel L', type: 'part', parentId: 'wing', position: [0, 0, -400],
-    shape: { kind: 'wing', chord: 220, span: 700, naca: '2412' }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps' });
+    shape: { kind: 'profile', length: 700, outline: { from: 'naca', code: '2412', chord: 220 } }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps' });
   add({ ...base, id: 'wingR', name: 'Wing panel R', type: 'part', parentId: 'wing', position: [0, 0, 400],
-    shape: { kind: 'wing', chord: 220, span: 700, naca: '2412' }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps' });
+    shape: { kind: 'profile', length: 700, outline: { from: 'naca', code: '2412', chord: 220 } }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps' });
   add({ ...base, id: 'spar', name: 'Wing spar', type: 'part', parentId: 'wing', position: [0, 4, 0], rotation: [90, 0, 0],
     shape: { kind: 'cylinder', radius: 5, length: 1400 }, shell: { hollow: true, wall: 1, openEnds: true }, materialId: 'cfrp-ud', support: true });
   // real connections: the wing spar carries everything (it is where lift acts)

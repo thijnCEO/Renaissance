@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import type { Shape, Shell } from '../core/shapes';
-import { wingSection, sidesOf, insetRadius } from '../core/shapes';
+import { profileSection, sidesOf, insetRadius } from '../core/shapes';
 import type { Project, Part } from '../core/model';
 import { cutResult, cutMesh } from '../core/cuts';
 
@@ -112,11 +112,11 @@ export function buildGeometry(shape: Shape, shell: Shell): THREE.BufferGeometry 
       g = t > 0 && R > t ? lathe([...arc(R), ...arc(R - t, 48, true)]) : lathe(arc(R));
       break;
     }
-    case 'wing': {
-      const pts = wingSection(shape).map(([x, y]) => new THREE.Vector2(x, y));
+    case 'profile': {
+      const pts = profileSection(shape).map(([x, y]) => new THREE.Vector2(x, y));
       const s = new THREE.Shape(pts);
-      const e = new THREE.ExtrudeGeometry(s, { depth: shape.span, bevelEnabled: false, curveSegments: 1 });
-      e.translate(0, 0, -shape.span / 2);
+      const e = new THREE.ExtrudeGeometry(s, { depth: shape.length, bevelEnabled: false, curveSegments: 1 });
+      e.translate(0, 0, -shape.length / 2);
       g = toCreasedNormals(e, CREASE);
       e.dispose();
       break;

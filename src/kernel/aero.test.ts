@@ -9,8 +9,8 @@ function glider(): Project {
     p.nodes[part.id] = { name: part.id, type: 'part', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps', massOverride: null, ...part } as Part;
     p.children[ROOT].push(part.id);
   };
-  add({ id: 'wL', shape: { kind: 'wing', chord: 220, span: 700, naca: '2412' }, massOverride: 0.1, position: [0, 0, 400] });
-  add({ id: 'wR', shape: { kind: 'wing', chord: 220, span: 700, naca: '2412' }, massOverride: 0.1, position: [0, 0, -400] });
+  add({ id: 'wL', shape: { kind: 'profile', length: 700, outline: { from: 'naca', code: '2412', chord: 220 } }, massOverride: 0.1, position: [0, 0, 400] });
+  add({ id: 'wR', shape: { kind: 'profile', length: 700, outline: { from: 'naca', code: '2412', chord: 220 } }, massOverride: 0.1, position: [0, 0, -400] });
   add({ id: 'body', shape: { kind: 'capsule', radius: 45, length: 1000 }, rotation: [0, 0, 90], massOverride: 1.484 });
   p.environment.airspeed = 20;
   p.environment.angleOfAttack = 4;

@@ -19,8 +19,8 @@ export const SYSTEM = `You are the modelling engine inside Renaissance, an aeros
 
 How the model works:
 - Units are millimetres, grams and degrees. +Y is up. For aircraft, +X points to the nose, Z is the span direction.
-- Parts are primitives: box (width X, height Y, depth Z, fillet = rounded edge radius), cylinder (radius, length along local Y, sides: 0 = round or 3–64 for a faceted column such as a hexagonal standoff), cone (radiusBottom at −Y, radiusTop at +Y, length, sides for pyramids), sphere (radius), torus (ring in the XZ plane: radius to the tube centre, tube radius), capsule (pill along Y: radius, tip-to-tip length), wing (NACA 4-digit airfoil; chord along local X with the LEADING EDGE toward local −X, quarter-chord at the origin, span along local Z, centred).
-- A cylinder lying along X needs rotation z = 90. A wing whose leading edge faces +X needs rotation y = 180.
+- Parts are primitives: box (width X, height Y, depth Z, fillet = rounded edge radius), cylinder (radius, length along local Y, sides: 0 = round or 3–64 for a faceted column such as a hexagonal standoff), cone (radiusBottom at −Y, radiusTop at +Y, length, sides for pyramids), sphere (radius), torus (ring in the XZ plane: radius to the tube centre, tube radius), capsule (pill along Y: radius, tip-to-tip length), profile (any closed cross-section in the local XY plane stretched along local Z by "length", centred: give "outline" points for any section — an I-beam, a fin, a rail — or "naca" + "chord" to generate an airfoil, whose front edge faces local −X with the quarter-chord at the origin). There is no wing type: a wing is a thin profile; it lifts because of its shape.
+- A cylinder lying along X needs rotation z = 90. An airfoil profile whose front edge faces +X needs rotation y = 180.
 - Any part can be hollow with a wall thickness; cylinders and cones with openEnds are tubes.
 - Groups hold parts and other groups. Positions and rotations are relative to the parent group (Euler XYZ degrees). Use groups for sub-assemblies (fuselage, wing, landing gear).
 - Bought components (batteries, motors, electronics) should get massGrams from typical datasheet values, with a realistic box/cylinder shape so the centre of mass is right.
@@ -29,7 +29,7 @@ How the model works:
 Where each shape's origin sits (position = this point, in the parent's frame):
 - box, sphere, torus, capsule, cylinder: the geometric centre. Cylinders/capsules/cones run along local Y, so a vertical cylinder needs no rotation; a horizontal one along X needs rotation z = 90 (or along Z: x = 90).
 - cone: the middle of its length; radiusBottom is at −Y. A cone pointing up therefore sits with its centre at (base height + length/2).
-- wing: the quarter-chord point at mid-span.
+- profile: the outline's origin at mid-length (for a NACA outline, the quarter-chord point).
 - To stack parts, add half-heights: a 40 mm tall box sitting on a part whose top is at y = 100 has its centre at y = 120.
 
 Building multi-part objects (follow this recipe):

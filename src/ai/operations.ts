@@ -19,9 +19,9 @@ const Dims = z.object({
   radiusTop: z.number().nullable(),
   tube: z.number().nullable().describe('torus tube radius'),
   sides: z.number().nullable().describe('cylinder/cone: number of flat sides (3–64) for columns and pyramids; 0 = round'),
-  chord: z.number().nullable(),
-  span: z.number().nullable(),
-  naca: z.string().nullable(),
+  chord: z.number().nullable().describe('profile with a NACA outline: its chord (length along local X)'),
+  naca: z.string().nullable().describe('profile: generate the outline as a NACA 4-digit airfoil, e.g. "2412"'),
+  outline: z.array(z.object({ x: z.number(), y: z.number() })).nullable().describe('profile: the cross-section as a closed list of points in the local XY plane, mm (instead of naca)'),
 });
 
 export const OperationSchema = z.object({
@@ -29,7 +29,7 @@ export const OperationSchema = z.object({
   ref: z.string().describe('add_*: a new short reference name you choose. update/delete: the id of an existing node.'),
   name: z.string().nullable(),
   parent: z.string().nullable().describe('Group id or a ref added earlier in this list. "root" = top level. null = top level for adds, unchanged for updates.'),
-  shape: z.enum(['box', 'cylinder', 'cone', 'sphere', 'torus', 'capsule', 'wing']).nullable(),
+  shape: z.enum(['box', 'cylinder', 'cone', 'sphere', 'torus', 'capsule', 'profile']).nullable(),
   dims: Dims.nullable().describe('Millimetres. Only fields relevant to the shape; null = unchanged/default.'),
   hollow: z.boolean().nullable(),
   wall: z.number().nullable().describe('Wall thickness in mm when hollow'),
@@ -55,16 +55,23 @@ const SHAPE_KEYS: Record<ShapeKind, string[]> = {
   sphere: ['radius'],
   torus: ['radius', 'tube'],
   capsule: ['radius', 'length'],
-  wing: ['chord', 'span', 'naca'],
+  profile: ['length'],
 };
 
 function mergeShape(base: Shape, dims: Operation['dims']): Shape {
   if (!dims) return base;
+  if (base.kind === 'profile') {
+    // a cross-section stretched along Z: from points, or generated as a NACA airfoil
+    let outline = base.outline;
+    if (dims.outline && dims.outline.length >= 3) outline = { from: 'points', points: dims.outline.map((q) => [q.x, q.y] as [number, number]) };
+    else if (dims.naca && /^\d{4}$/.test(dims.naca)) outline = { from: 'naca', code: dims.naca, chord: dims.chord && dims.chord > 0 ? dims.chord : outline.from === 'naca' ? outline.chord : 200 };
+    else if (dims.chord && dims.chord > 0 && outline.from === 'naca') outline = { ...outline, chord: dims.chord };
+    return { ...base, length: dims.length && dims.length > 0 ? dims.length : base.length, outline };
+  }
   const out: Record<string, unknown> = { ...base };
   for (const k of SHAPE_KEYS[base.kind]) {
     const v = (dims as Record<string, unknown>)[k];
     if (v == null) continue;
-    if (k === 'naca') { if (/^\d{4}$/.test(String(v))) out[k] = String(v); continue; }
     if (k === 'sides') { if (typeof v === 'number' && isFinite(v)) out[k] = v >= 3 ? Math.min(64, Math.round(v)) : 0; continue; }
     if (typeof v === 'number' && isFinite(v) && (v > 0 || (k === 'fillet' && v >= 0) || (k === 'radiusTop' && v >= 0))) out[k] = v;
   }

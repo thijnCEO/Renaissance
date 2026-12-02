@@ -424,3 +424,12 @@
 **Interpretation (one line per point):** (1) a cut should visibly *take* mass away — show the mass it removes, not just "cut"; (2–3) "Pin" and "Top knuckle" in the cut's checklist look like preset options — they are only names typed into the example scene (the system never reads names), but it must never look like the app knows what a pin or knuckle is; (4) the **Wing shape is a preset** and breaks the philosophy: an airfoil is just a cross-section (profile) extruded along a length — build it from a general "profile" shape (NACA as one way to *generate* a profile, alongside drawn ones), and lift must later come from air on surfaces (layer 2), never from a part being labelled "wing"; (5) keep working and keep HANDOFF current in case the session stops.
 
 **Outcome (#55, partly):** friction pairs finished first (they were half-wired): pair table with static/kinetic, dry/oiled/PTFE, per-contact μ in Play, Inspector + Learn card, ramp tests. Material card eyebrow removed. Answered: cuts *do* remove mass (the drilled knuckle is 0.955 g vs ~1.6 g solid) — they'll now show it; "Pin"/"Top knuckle" are only names typed into the example; Wing is a real preset and will become a general profile shape (next).
+
+### 56 — "Everything has lift"
+> Well bro everything has lift. It's just that a giant steel cube doesn't have enough surface area lol.
+>
+> Same principal. We build the physics engine that makes a wing possible. Not a preset of rules of what defines a wing. Add this to handoff, end gracefully and give me prompt
+
+**Interpretation:** the stopgap I had just written (`thinSection`: "a profile counts as a lifting surface if its outline is ≤ 30 % thick") is still a preset — a rule that defines what a wing is. In reality air pushes on **every** surface; a steel cube "lifts" too, the force is just tiny next to its weight. The fix is the physics, not a better rule: per-surface air forces (layer 2) on every face of every part, and lift/drag/balance read off that. Record this as the top priority in HANDOFF, wrap up session 3 cleanly, and hand over a paste-ready prompt.
+
+**Outcome:** session 3 ends here. Committed: the Wing shape is gone, replaced by a general **profile** (any outline × length; NACA is one outline generator; points for any section; old files convert; concave outlines get convex Play pieces). Flagged in HANDOFF as the first next step: delete `thinSection` and the label-like estimates that use it, and build layer 2 air on every surface.

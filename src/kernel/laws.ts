@@ -4,7 +4,7 @@
 import type { Law, Reader } from './kernel';
 import type { Part, Project } from '../core/model';
 import type { Material } from '../core/materials';
-import { shapeProps, surfaceArea, shapeExtents, nacaParams } from '../core/shapes';
+import { shapeProps, surfaceArea, shapeExtents, thinSection } from '../core/shapes';
 import { atmosphere as isa, geopotential } from '../core/atmosphere';
 import { worldTransform } from '../core/model';
 import { m3, v3, type Mat3, type Vec3 } from '../core/math';
@@ -440,14 +440,15 @@ const partDrag: L = {
     r(c.part!.id, 'shape');
     const Swet = surfaceArea(s) * 1e-6;
     const ext = shapeExtents(s);
-    const len = (s.kind === 'wing' ? s.chord : Math.max(...ext)) * 1e-3;
+    const thin = thinSection(s);
+    const len = (thin ? thin.chord : Math.max(...ext)) * 1e-3;
     const Re = (num(r('world', 'rho')) * num(r('world', 'v')) * len) / num(r('world', 'mu'));
     // laminar below transition; Schlichting's mixed laminar/turbulent plate above it (no jump at 5×10⁵)
     const lam = 1.328 / Math.sqrt(Math.max(Re, 1));
     const Cf = Re < 5e5 ? lam : Math.max(lam, 0.455 / Math.log10(Re) ** 2.58 - 1700 / Re);
     let FF: number;
-    if (s.kind === 'wing') {
-      const t = nacaParams(s.naca).thickness;
+    if (thin) {
+      const t = thin.thickness;
       FF = 1 + (0.6 / 0.3) * t + 100 * t ** 4;
     } else {
       const sorted = [...ext].sort((a, b) => b - a);
@@ -458,30 +459,32 @@ const partDrag: L = {
   },
 };
 
-const wingIds = (p: Project) => Object.values(p.nodes).filter((n) => n.type === 'part' && n.shape.kind === 'wing').map((n) => n.id);
+/** Parts that are thin surfaces by their geometry (core/shapes.ts thinSection) — no part is a "wing" by name.
+ *  Until the air layer computes forces on every surface, the quick lift estimate uses these. */
+const wingIds = (p: Project) => Object.values(p.nodes).filter((n) => n.type === 'part' && !n.cutFrom && thinSection(n.shape)).map((n) => n.id);
 
 const wingLift: L = {
-  id: 'wing-lift', name: 'Lift from the wings', domain: 'Flow', scope: 'assembly',
+  id: 'wing-lift', name: 'Lift from thin surfaces', domain: 'Flow', scope: 'assembly',
   formula: 'C_L = 2π·(α − α₀) / (1 + 2/AR),  L = q·S·C_L  (capped at C_L,max ≈ 1.3)',
-  explain: 'Wings turn moving air downward and get pushed up. More speed, more wing area or a steeper angle gives more lift — until the airflow tears away from the wing (stall). Long, narrow wings (high aspect ratio) are more efficient.',
+  explain: 'A thin surface moving through air at an angle turns the air downward and gets pushed up — that is what a wing is, whatever you call it. Every part whose outline is thin compared with its length counts here. More speed, more area or a steeper angle gives more lift — until the airflow tears away (stall). Long, narrow surfaces (high aspect ratio) are more efficient. This is a quick estimate; the air layer will compute the push on every surface.',
   concept: 'lift', confidence: 'estimate', toggleable: true,
   produces: [
-    { key: 'S', label: 'Wing area', unit: 'm²' }, { key: 'AR', label: 'Aspect ratio', unit: '' }, { key: 'CL', label: 'Lift coefficient', unit: '' },
+    { key: 'S', label: 'Lifting area', unit: 'm²' }, { key: 'AR', label: 'Aspect ratio', unit: '' }, { key: 'CL', label: 'Lift coefficient', unit: '' },
     { key: 'lift', label: 'Lift', unit: 'N' }, { key: 'stalled', label: 'Stalled', unit: '' },
   ],
   applies: (c, r) => flowing(r) && wingIds(c.project).length > 0,
   run: (c, r) => {
     let S = 0, b = 0, camber = 0;
     for (const id of wingIds(c.project)) {
-      const w = c.project.nodes[id] as Part;
-      if (w.shape.kind !== 'wing') continue;
+      const ts = thinSection((c.project.nodes[id] as Part).shape);
+      if (!ts) continue;
       r(id, 'shape');
-      S += (w.shape.chord * w.shape.span) / 1e6;
-      b += w.shape.span / 1000;
-      camber = Math.max(camber, nacaParams(w.shape.naca).camber);
+      S += (ts.chord * ts.length) / 1e6;
+      b += ts.length / 1000;
+      camber = Math.max(camber, ts.camber);
     }
     const AR = (b * b) / S;
-    const alpha0 = -camber * 100 * 1.05; // ≈ zero-lift angle of a NACA 4-digit section, degrees
+    const alpha0 = -camber * 100 * 1.05; // ≈ zero-lift angle of a thin cambered section (thin-airfoil theory), degrees
     const a = (2 * Math.PI) / (1 + 2 / AR);
     const raw = a * ((num(r('world', 'aoa')) - alpha0) * Math.PI) / 180;
     const CLmax = 1.3;
@@ -591,11 +594,11 @@ const totalWeight: L = {
   run: (_, r) => ({ W: num(r('model', 'M')) * num(r('world', 'g')) }),
 };
 const balance: L = {
-  id: 'wing-balance', name: 'Balance along the wing chord', domain: 'Mass', scope: 'assembly',
+  id: 'wing-balance', name: 'Balance along the lifting surfaces', domain: 'Mass', scope: 'assembly',
   formula: 'x_cg / c̄  (rule of thumb: 25–35 %)', explain: 'Where the centre of gravity sits under the wing. Too far back and the aircraft is unstable; too far forward and it is sluggish.',
   concept: 'balance', confidence: 'standard', toggleable: false,
   produces: [{ key: 'cgChord', label: 'CG along mean chord', unit: '' }],
-  applies: (c) => Object.values(c.project.nodes).some((n) => n.type === 'part' && n.shape.kind === 'wing'),
+  applies: (c) => Object.values(c.project.nodes).some((n) => n.type === 'part' && !n.cutFrom && thinSection(n.shape)),
   run: (c, r) => ({ cgChord: wingBalance(c.project, r('model', 'cg') as Vec3)?.cgFraction ?? 0 }),
 };
 

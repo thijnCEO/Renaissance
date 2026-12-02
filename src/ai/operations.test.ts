@@ -64,7 +64,7 @@ describe('wing balance', () => {
   it('reports CG as a fraction of chord', () => {
     const p = emptyProject();
     applyOperations(p, [
-      { ...blank, op: 'add_part', ref: 'w', shape: 'wing', dims: { ...nullDims(), chord: 200, span: 1000, naca: '0012' }, materialId: 'eps' },
+      { ...blank, op: 'add_part', ref: 'w', shape: 'profile', dims: { ...nullDims(), chord: 200, length: 1000, naca: '0012' }, materialId: 'eps' },
       // a heavy point mass placed exactly at the leading edge + 30 % chord
       { ...blank, op: 'add_part', ref: 'ballast', shape: 'sphere', dims: { ...nullDims(), radius: 5 }, massGrams: 100000, position: { x: -50 + 60, y: 0, z: 0 } },
     ], valid);
@@ -77,5 +77,5 @@ describe('wing balance', () => {
 });
 
 function nullDims() {
-  return { width: null, height: null, depth: null, fillet: null, radius: null, length: null, radiusBottom: null, radiusTop: null, tube: null, sides: null, chord: null, span: null, naca: null };
+  return { width: null, height: null, depth: null, fillet: null, radius: null, length: null, radiusBottom: null, radiusTop: null, tube: null, sides: null, chord: null, naca: null, outline: null };
 }

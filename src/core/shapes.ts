@@ -5,7 +5,7 @@
 import type { Vec3, Mat3 } from './math';
 import { m3 } from './math';
 
-export type ShapeKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'capsule' | 'wing';
+export type ShapeKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'capsule' | 'profile';
 
 /** Number of flat sides for columns / pyramids. 0 (or undefined) = perfectly round. */
 export const MAX_SIDES = 64;
@@ -21,10 +21,18 @@ export interface SphereShape { kind: 'sphere'; radius: number }
 export interface TorusShape { kind: 'torus'; radius: number; tube: number }
 /** Pill along local Y; length is tip to tip. */
 export interface CapsuleShape { kind: 'capsule'; radius: number; length: number }
-/** NACA 4-digit airfoil extruded along local Z. Chord along X, origin at quarter chord. */
-export interface WingShape { kind: 'wing'; chord: number; span: number; naca: string }
+/**
+ * Any closed outline (a cross-section, drawn in the local XY plane, mm) stretched along local Z by `length`.
+ * An airfoil, an I-beam, a rail, a fin — the app doesn't know which: only the outline and length matter.
+ * The outline is a list of points, or comes from a generator formula: NACA 4-digit (chord along X, the
+ * quarter-chord point at the origin) is one generator.
+ */
+export interface ProfileShape { kind: 'profile'; length: number; outline: ProfileOutline }
+export type ProfileOutline =
+  | { from: 'points'; points: [number, number][] }
+  | { from: 'naca'; code: string; chord: number };
 
-export type Shape = BoxShape | CylinderShape | ConeShape | SphereShape | TorusShape | CapsuleShape | WingShape;
+export type Shape = BoxShape | CylinderShape | ConeShape | SphereShape | TorusShape | CapsuleShape | ProfileShape;
 
 export interface Shell {
   hollow: boolean;
@@ -54,7 +62,7 @@ export const defaultShape = (kind: ShapeKind): Shape => {
     case 'sphere': return { kind, radius: 40 };
     case 'torus': return { kind, radius: 60, tube: 12 };
     case 'capsule': return { kind, radius: 20, length: 140 };
-    case 'wing': return { kind, chord: 200, span: 800, naca: '2412' };
+    case 'profile': return { kind, length: 800, outline: { from: 'naca', code: '2412', chord: 200 } };
   }
 };
 
@@ -181,9 +189,41 @@ export function nacaPolygon(code: string, n = 60): [number, number][] {
   return poly;
 }
 
-/** Airfoil polygon in the wing's local frame (mm): chord along X with the quarter chord at the origin. */
-export function wingSection(s: WingShape): [number, number][] {
-  return nacaPolygon(s.naca).map(([x, y]) => [(x - 0.25) * s.chord, y * s.chord]);
+/** The profile's outline in its local frame (mm), counter-clockwise. */
+export function profileSection(s: ProfileShape): [number, number][] {
+  const o = s.outline;
+  if (o.from === 'naca') return nacaPolygon(o.code).map(([x, y]) => [(x - 0.25) * o.chord, y * o.chord]);
+  const pts = o.points.length >= 3 ? o.points : [[-10, -5], [10, -5], [10, 5], [-10, 5]] as [number, number][];
+  // make it counter-clockwise (positive area) whatever order the points were typed in
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length]; a += x0 * y1 - x1 * y0; }
+  return a >= 0 ? pts : [...pts].reverse();
+}
+
+/**
+ * Plain measurements of any outline, read from its shape (not from a label): chord = its length along X
+ * (the direction air flows over it when it points into the wind), thickness and camber as fractions of the
+ * chord. Camber = how far the middle line between top and bottom bows up (0 for symmetric shapes).
+ */
+export function sectionStats(s: ProfileShape): { chord: number; thickness: number; camber: number } {
+  if (s.outline.from === 'naca') { const n = nacaParams(s.outline.code); return { chord: s.outline.chord, thickness: n.thickness, camber: n.camber }; }
+  const poly = profileSection(s);
+  const xs = poly.map((p) => p[0]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), chord = Math.max(1e-6, x1 - x0);
+  let tMax = 0, cMax = 0;
+  for (let k = 1; k < 20; k++) {
+    const x = x0 + (k / 20) * chord;
+    const ys: number[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+      if ((ax - x) * (bx - x) <= 0 && ax !== bx) ys.push(ay + ((x - ax) / (bx - ax)) * (by - ay));
+    }
+    if (ys.length < 2) continue;
+    const top = Math.max(...ys), bot = Math.min(...ys);
+    tMax = Math.max(tMax, top - bot);
+    if (Math.abs((top + bot) / 2) > Math.abs(cMax)) cMax = (top + bot) / 2;
+  }
+  return { chord, thickness: tMax / chord, camber: cMax / chord };
 }
 
 /** Solid prism of a polygon (metres) extruded symmetrically along Z by length L. */
@@ -287,9 +327,9 @@ export function shapeProps(shape: Shape, shell?: Shell): GeomProps {
       if (!hollow) return outer;
       return subtract(outer, sphereProps(Math.max(0, R - t)));
     }
-    case 'wing': {
-      const poly = wingSection(shape).map(([x, y]) => [x * MM, y * MM] as [number, number]);
-      const L = shape.span * MM;
+    case 'profile': {
+      const poly = profileSection(shape).map(([x, y]) => [x * MM, y * MM] as [number, number]);
+      const L = shape.length * MM;
       return hollow ? skinProps(poly, t, L) : prismProps(poly, L);
     }
   }
@@ -304,7 +344,7 @@ export function shapeExtents(shape: Shape): Vec3 {
     case 'sphere': return [shape.radius * 2, shape.radius * 2, shape.radius * 2];
     case 'torus': { const o = 2 * (shape.radius + shape.tube); return [o, shape.tube * 2, o]; }
     case 'capsule': return [shape.radius * 2, Math.max(shape.length, 2 * shape.radius), shape.radius * 2];
-    case 'wing': return [shape.chord, shape.chord * 0.15, shape.span];
+    case 'profile': { const p = profileSection(shape); const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), shape.length]; }
   }
 }
 
@@ -320,13 +360,36 @@ export function surfaceArea(shape: Shape): number {
     case 'sphere': return 4 * Math.PI * shape.radius ** 2;
     case 'torus': return 4 * Math.PI ** 2 * shape.radius * shape.tube;
     case 'capsule': return 2 * Math.PI * shape.radius * Math.max(0, shape.length - 2 * shape.radius) + 4 * Math.PI * shape.radius ** 2;
-    case 'wing': {
-      const poly = wingSection(shape);
+    case 'profile': {
+      const poly = profileSection(shape);
       let P = 0;
       for (let i = 0; i < poly.length; i++) { const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length]; P += Math.hypot(x1 - x0, y1 - y0); }
-      return P * shape.span;
+      return P * shape.length;
     }
   }
+}
+
+/**
+ * Is this shape a thin surface that air can lift — decided by its geometry, not by a name? A profile whose
+ * outline is at most 30 % as thick as it is long (airfoils are 6–20 %, a flat plate ~2 %). Returns where its
+ * front and back edges are (local X, mm) plus its measurements, or null. Until the air layer computes forces
+ * on every surface (layer 2), the quick lift/balance estimates use this.
+ */
+export function thinSection(shape: Shape): { front: number; back: number; chord: number; thickness: number; camber: number; length: number } | null {
+  if (shape.kind !== 'profile') return null;
+  const st = sectionStats(shape);
+  if (st.thickness > 0.3) return null;
+  const xs = profileSection(shape).map((q) => q[0]);
+  return { front: Math.min(...xs), back: Math.max(...xs), length: shape.length, ...st };
+}
+
+/**
+ * Old files had a 'wing' shape (a preset). It is now an ordinary profile: the same airfoil outline
+ * (NACA generator) stretched by the old span. Called on every loaded project.
+ */
+export function migrateShape(shape: Shape | { kind: 'wing'; chord: number; span: number; naca: string }): Shape {
+  if (shape.kind === 'wing') return { kind: 'profile', length: shape.span, outline: { from: 'naca', code: shape.naca, chord: shape.chord } };
+  return shape;
 }
 
 /** Thickness-to-chord and camber of a NACA 4-digit code. */

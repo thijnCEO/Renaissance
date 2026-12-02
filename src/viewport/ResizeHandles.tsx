@@ -76,16 +76,17 @@ export function handlesFor(shape: Shape): HandleDef[] {
       radial('Ring radius', 'radius', [shape.radius + shape.tube, 0, 0], [1, 0, 0]);
       radial('Tube radius', 'tube', [shape.radius, shape.tube, 0], [0, 1, 0]);
       break;
-    case 'wing': {
-      // chord grows at the trailing edge, keeping the leading edge fixed
-      out.push({
-        label: 'Chord', at: [(3 * shape.chord) / 4, 0, 0], dir: [1, 0, 0], value: (s) => (s as typeof shape).chord,
+    case 'profile': {
+      // a generated airfoil outline grows at its back edge, keeping the front edge fixed
+      const o = shape.outline;
+      if (o.from === 'naca') out.push({
+        label: 'Chord', at: [(3 * o.chord) / 4, 0, 0], dir: [1, 0, 0], value: (s) => ((s as typeof shape).outline as typeof o).chord,
         apply: (s, d) => {
-          const c = (s as typeof shape).chord, next = Math.max(MIN, c + d);
-          return { shape: { ...s, chord: next } as Shape, shift: (next - c) / 4 };
+          const so = (s as typeof shape).outline as typeof o, next = Math.max(MIN, so.chord + d);
+          return { shape: { ...s, outline: { ...so, chord: next } } as Shape, shift: (next - so.chord) / 4 };
         },
       });
-      face('Span', 'span', 2, 1, shape.span); face('Span', 'span', 2, -1, shape.span);
+      face('Length', 'length', 2, 1, shape.length); face('Length', 'length', 2, -1, shape.length);
       break;
     }
   }

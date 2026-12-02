@@ -100,4 +100,38 @@ describe('pin hinge built from parts', () => {
     const b = splitJoined(bad, checkInterference(bad));
     expect(b.overlaps.some(([x, y]) => x === 'pin' || y === 'pin')).toBe(true);
   });
+
+  // The hand (Play / pause): pull with a spring; how the part moves is up to contact physics.
+  const pullFor = (p: Project, part: string, at: (sim: Simulation) => THREE.Vector3, to: (from: THREE.Vector3) => THREE.Vector3, seconds = 2) => {
+    const sim = new Simulation(buildSimScene(p), { gravity: 9.80665, ground: true });
+    const from = at(sim);
+    expect(sim.grab(part, [from.x, from.y, from.z])).toBe(true);
+    const target = to(from);
+    sim.pull([target.x, target.y, target.z]);
+    for (let i = 0; i < seconds * 60; i++) sim.advance(1 / 60);
+    return sim;
+  };
+
+  it('hand: pulling the top leaf sideways swings it about the pin — it stays on', () => {
+    const sim = pullFor(pinHingeExample({ stopPost: false }), 'top', (s) => pos(s, 'top'), (f) => f.clone().add(new THREE.Vector3(80, -20, 0)));
+    expect(leafAngle(sim)).toBeLessThan(-10);                                   // swung to the right
+    expect(fromAxis(pos(sim, 'knuckleTop'))).toBeLessThan(2 * (0.5 + 2 * CONTACT_ACCURACY_MM)); // still on the pin
+    sim.dispose();
+  });
+
+  it('hand: pulling the pin out along its axis — stoppers stop it; without them it comes out', () => {
+    const along = (f: THREE.Vector3) => f.clone().add(new THREE.Vector3(0, 0, 80));
+    const withStops = pullFor(pinHingeExample(), 'pin', (s) => pos(s, 'pin'), along);
+    expect(pos(withStops, 'pin').z).toBeLessThan(2.5 + 0.5 + 3 * CONTACT_ACCURACY_MM);
+    withStops.dispose();
+    const without = pullFor(pinHingeExample({ stoppers: false }), 'pin', (s) => pos(s, 'pin'), along);
+    expect(pos(without, 'pin').z).toBeGreaterThan(30);
+    without.dispose();
+  });
+
+  it('hand: parts fixed in place cannot be grabbed', () => {
+    const sim = new Simulation(buildSimScene(pinHingeExample()), { gravity: 9.80665, ground: true });
+    expect(sim.grab('bottom', [0, 50, 0])).toBe(false);
+    sim.dispose();
+  });
 });

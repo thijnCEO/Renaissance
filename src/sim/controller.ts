@@ -3,7 +3,6 @@
 // changed by playing — Reset returns everything to how you built it.
 
 import { create } from 'zustand';
-import * as THREE from 'three';
 import { useStore } from '../app/store';
 import { buildKernel } from '../kernel/world';
 import { buildSimScene } from './simScene';
@@ -16,13 +15,15 @@ interface PlayState {
   speed: number;
   ground: boolean;
   time: number;
+  /** force the hand is pulling with right now, N (null when not holding) */
+  pull: number | null;
   error: string | null;
   setSpeed: (s: number) => void;
   setGround: (g: boolean) => void;
 }
 
 export const usePlay = create<PlayState>((set) => ({
-  status: 'stopped', speed: 1, ground: true, time: 0, error: null,
+  status: 'stopped', speed: 1, ground: true, time: 0, pull: null, error: null,
   setSpeed: (speed) => set({ speed }),
   setGround: (ground) => set({ ground }),
 }));
@@ -66,20 +67,24 @@ export function stepOnce() {
 let lastPublish = 0;
 /** Called every rendered frame by the viewport. */
 export function tick(dt: number) {
-  if (!sim || usePlay.getState().status !== 'playing') return;
+  const status = usePlay.getState().status;
+  if (!sim || (status !== 'playing' && !(status === 'paused' && holding))) return;
   sim.advance(Math.min(dt, 1 / 20), usePlay.getState().speed);
   const now = performance.now();
-  if (now - lastPublish > 100) { lastPublish = now; usePlay.setState({ time: sim.time }); }
+  if (now - lastPublish > 100) { lastPublish = now; usePlay.setState({ time: sim.time, pull: sim.hand ? sim.hand.force : null }); }
 }
 
-/** A shove away from the camera, sized to the body's mass (about 0.6 m/s). */
-export function pushPart(partId: string, from: THREE.Vector3) {
-  if (!sim) return;
-  const bid = sim.scene.bodyOfPart.get(partId);
-  const body = bid ? sim.scene.bodies.find((b) => b.id === bid) : undefined;
-  if (!bid || !body || body.anchored) return;
-  const m = sim.partMatrix(partId);
-  if (!m) return;
-  const dir = new THREE.Vector3().setFromMatrixPosition(m).sub(from).normalize();
-  sim.push(bid, [dir.x * body.mass * 0.6, (dir.y + 0.3) * body.mass * 0.6, dir.z * body.mass * 0.6]);
+// ─── The hand (Play and pause only) ─────────────────────────────────────
+// Grab a part and pull it with a spring; physics decides how it moves. While paused, holding a part
+// runs the world so you can pose things (it stops again when you let go).
+let holding = false;
+/** Start pulling `partId` at a world point (mm). Returns false if it is fixed in place. */
+export function grabPart(partId: string, pointMm: [number, number, number]): boolean {
+  if (!sim) return false;
+  holding = sim.grab(partId, pointMm);
+  return holding;
 }
+export const pullTo = (targetMm: [number, number, number]) => sim?.pull(targetMm);
+export function releasePart() { sim?.release(); holding = false; usePlay.setState({ pull: null }); }
+export const handInfo = () => (sim?.hand ? { from: sim.handPoint(), to: sim.hand.target.clone().multiplyScalar(1000), force: sim.hand.force } : null);
+export const isHolding = () => holding;

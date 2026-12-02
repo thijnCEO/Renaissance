@@ -15,7 +15,7 @@ import { useMass, useMaterials, useKernel } from '../app/derived';
 import { worldTransform, jointWorldPoint, isRigidJoint, type Part, type Project } from '../core/model';
 import { rigidClusterOf, rigidRiders } from '../core/structure';
 import { explodeOffsets, nodeBounds } from './explode';
-import { usePlay, activeSim, tick, pushPart } from '../sim/controller';
+import { usePlay, activeSim, tick, grabPart, pullTo, releasePart, handInfo, isHolding } from '../sim/controller';
 import { m3, v3, type Vec3, type Mat3 } from '../core/math';
 import { getGeometry } from './geometry';
 import { worldMatrix } from './interference';
@@ -82,6 +82,47 @@ function useExplodeOffset(id: string | null): THREE.Vector3 {
 }
 
 /** Radial graphite (or parchment) backdrop drawn by the scene, so post-processing stays exact. */
+// ─── The hand (Play / pause): pull a grabbed part towards the cursor ───────
+let handStart: (point: THREE.Vector3, camera: THREE.Camera) => void = () => {};
+
+function HandController() {
+  const { camera, gl, controls } = useThree();
+  const line = useRef<THREE.Line>(null);
+  useEffect(() => {
+    let plane: THREE.Plane | null = null;
+    const ray = new THREE.Raycaster();
+    const setOrbit = (on: boolean) => { if (controls) (controls as unknown as { enabled: boolean }).enabled = on; };
+    const move = (ev: PointerEvent) => {
+      if (!plane || !isHolding()) return;
+      const r = gl.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), camera);
+      const hit = ray.ray.intersectPlane(plane, new THREE.Vector3());
+      if (hit) pullTo([hit.x, hit.y, hit.z]);
+    };
+    const up = () => { if (isHolding()) { releasePart(); setOrbit(true); } plane = null; };
+    handStart = (point, cam) => {
+      // the hand moves on a plane facing the camera through the grab point
+      plane = new THREE.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new THREE.Vector3()).negate(), point);
+      setOrbit(false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+  }, [camera, gl, controls]);
+  useFrame(() => {
+    const h = handInfo();
+    if (line.current) line.current.visible = !!h?.from;
+    if (!h?.from) return;
+    const g = line.current!.geometry as THREE.BufferGeometry;
+    g.setFromPoints([h.from, h.to]);
+  });
+  return (
+    <>
+      <primitive object={new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: theme3d.text1, transparent: true, opacity: 0.7, depthTest: false }))} ref={line} renderOrder={1003} />
+    </>
+  );
+}
+
 /** Dev only: exposes the camera so browser checks can find on-screen positions. */
 function DevExpose() {
   const { camera, size } = useThree();
@@ -223,9 +264,16 @@ function Scene() {
             onPointerOver={(e) => { e.stopPropagation(); useStore.getState().setHoverBody(bodyOf(p.id)); }}
             onPointerOut={() => useStore.getState().setHoverBody(null)}
             onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().select([p.id]); useStore.getState().requestCamera({ kind: 'frame' }); }}
+            onPointerDown={(e) => {
+              if (!playing || e.button !== 0) return;
+              e.stopPropagation();
+              // grab with a spring hand; parts fixed in place can't be pulled
+              if (grabPart(p.id, [e.point.x, e.point.y, e.point.z])) handStart(e.point.clone(), e.camera);
+              else useStore.getState().setNotice(`${p.name} is fixed in place while playing.`);
+            }}
             onClick={(e) => {
               e.stopPropagation();
-              if (playing) { pushPart(p.id, e.camera.position); return; }
+              if (playing) return;
               const st = useStore.getState();
               if (e.metaKey || e.shiftKey) st.toggleSelect(p.id);
               else st.select([p.id]);
@@ -529,6 +577,7 @@ export function Viewport() {
     >
       <Backdrop />
       <DevExpose />
+      <HandController />
       <Selection>
         <Scene />
         <EffectComposer autoClear={false} multisampling={4}>

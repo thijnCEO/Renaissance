@@ -24,3 +24,4 @@ Taken in the in-app browser while testing. Roughly in order: the first v0.1 rend
 | 24a/24b | "Pin hinge, no stoppers, tilted 60°": the leaf swings down; the pin is part-way out after 2 s, slowed by the friction from the leaf's weight. |
 | 25 / 26 | Collision report on the pin hinge in Codex (light) / Atelier (dark): "No unintended overlaps · 9 joined contacts (intended)". The status is a dot plus words, with no curved accent bar. |
 | 27 | ⌥-drag on the pin hinge's top leaf: "Detached from Top knuckle — ⌘Z to reattach." |
+| 28 | The hand while paused: grabbing the leaf that rests on the post and pulling it right. It swings about the pin (thin ink line to the cursor); the clock runs only while holding. |

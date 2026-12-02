@@ -211,7 +211,7 @@ function ViewOverlay() {
 }
 
 function PlayBar() {
-  const { status, speed, ground, time, error, setSpeed, setGround } = usePlay();
+  const { status, speed, ground, time, pull, error, setSpeed, setGround } = usePlay();
   const active = status !== 'stopped';
   return (
     <div className={`playbar ${active ? 'active' : ''}`} role="toolbar" aria-label="Simulation">
@@ -235,7 +235,7 @@ function PlayBar() {
           <input type="checkbox" checked={ground} onChange={(e) => setGround(e.target.checked)} /> Floor
         </label>
       )}
-      {active && <span className="play-hint">Click a part to push it</span>}
+      {active && <span className="play-hint" title="Why? The hand is a spring: it pulls harder the further the part lags behind your cursor, like a rubber band, up to 5 × the part's weight (at least 2 N). Physics decides how the part moves.">{pull != null ? `Pulling with ${pull < 10 ? pull.toFixed(2) : pull.toFixed(1)} N` : 'Drag a part to pull it'}</span>}
       {error && <span className="play-error">{error}</span>}
     </div>
   );

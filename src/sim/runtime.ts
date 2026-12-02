@@ -11,9 +11,10 @@ import type { Vec3 } from '../core/math';
 let ready: Promise<void> | null = null;
 export const initPhysics = () => (ready ??= RAPIER.init());
 
-/** Fixed physics step. 1/480 s: at mm-scale parts this keeps a pin resting in its hole to within
- *  ~0.3 mm of where geometry says it should (1/240 s was measured at up to ~1 mm off). */
-export const STEP = 1 / 480;
+/** Fixed physics step. 1/960 s: lets contacts be stiff enough (240 Hz) that a hinge leaf levered against
+ *  its neighbour can't push a 1.5 mm knuckle wall through the pin (at 1/480 s + 120 Hz it could when
+ *  pulled hard). Costs ~2× the CPU of 1/480 s — fine for desk-sized models (session 2, measured). */
+export const STEP = 1 / 960;
 /** Rapier's tolerances (allowed overlap, contact prediction) assume objects about this many metres
  *  big. Its default (1 m) allows 1 mm of overlap — as big as a hinge's clearance. 0.05 m → 0.05 mm. */
 export const LENGTH_UNIT = 0.05;
@@ -22,12 +23,28 @@ export const LENGTH_UNIT = 0.05;
  *  puts it for small pins with ≤ 0.5 mm clearance, within ~0.1 mm for 1–2 mm clearances. Owner accepted
  *  ≈1 mm (prompt #42). Round pins collide as exact capsules so they can also slide (see simScene). */
 export const CONTACT_ACCURACY_MM = 1.0;
+/** How stiff contacts are, as a spring frequency (Rapier default 30 Hz). At 30 Hz a hinge leaf landing on
+ *  its stop levers the knuckle ~7 mm through its 1.5 mm wall; at STEP 1/960 s, 240 Hz keeps knuckle and pin
+ *  within ~1.6 mm under every tested pull; higher becomes unstable (measured, session 2). */
+export const CONTACT_FREQUENCY_HZ = 240;
+/** The hand (grab while playing). Why these: a 1.5 Hz spring, critically damped (ζ = 1: follows without
+ *  wobbling), pulling at most 5 × the part's weight — enough to lift and swing it briskly, not enough to
+ *  lever thin walls through each other (stronger hands tore a hinge leaf off its pin in tests). */
+export let HAND_HZ = 1.0, HAND_DAMPING = 1, HAND_MAX_WEIGHTS = 5;
+export const HAND_MIN_KG = 0.1, HAND_MIN_N = 2;
+export const setHand = (hz: number, damping: number, maxWeights: number) => { HAND_HZ = hz; HAND_DAMPING = damping; HAND_MAX_WEIGHTS = maxWeights; };
 
 export interface SimOptions {
   /** m/s², downward */
   gravity: number;
   /** a floor under the model */
   ground: boolean;
+  /** fixed physics step, s (default STEP) */
+  step?: number;
+  /** contact stiffness, Hz (default CONTACT_FREQUENCY_HZ) */
+  contactHz?: number;
+  /** solver iterations per step (Rapier default 4) */
+  iterations?: number;
 }
 
 export class Simulation {
@@ -35,13 +52,17 @@ export class Simulation {
   readonly bodies = new Map<string, RAPIER.RigidBody>();
   readonly joints = new Map<string, RAPIER.ImpulseJoint>();
   time = 0;
+  readonly step: number;
   readonly warnings: string[] = [];
   private acc = 0;
 
   constructor(readonly scene: SimScene, opts: SimOptions) {
     this.world = new RAPIER.World({ x: 0, y: -opts.gravity, z: 0 });
-    this.world.timestep = STEP;
+    this.step = opts.step ?? STEP;
+    this.world.timestep = this.step;
+    if (opts.iterations) this.world.numSolverIterations = opts.iterations;
     this.world.lengthUnit = LENGTH_UNIT;
+    (this.world.integrationParameters as unknown as { contact_natural_frequency: number }).contact_natural_frequency = opts.contactHz ?? CONTACT_FREQUENCY_HZ;
     if (opts.ground) {
       const g = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, scene.groundY - 0.05, 0));
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(200, 0.05, 200).setFriction(0.8).setRestitution(0.2), g);
@@ -106,13 +127,66 @@ export class Simulation {
     return joint;
   }
 
+  // ─── The hand: grab a part while playing and pull it with a spring ────────
+  // Physics decides how it moves: the hand only pulls at the grab point; contacts, gravity and the
+  // part's connections decide the rest (a hinge leaf swings about its pin, a loose pin slides out).
+  hand: { bodyId: string; local: THREE.Vector3; target: THREE.Vector3; k: number; c: number; maxF: number; force: number } | null = null;
+
+  /** Grab `partId` at a world point (mm). Returns false for parts fixed in place. */
+  grab(partId: string, pointMm: Vec3): boolean {
+    const bid = this.scene.bodyOfPart.get(partId);
+    const sb = bid ? this.scene.bodies.find((b) => b.id === bid) : undefined;
+    const rb = bid ? this.bodies.get(bid) : undefined;
+    if (!bid || !sb || !rb || sb.anchored) return false;
+    const p = new THREE.Vector3(pointMm[0] / 1000, pointMm[1] / 1000, pointMm[2] / 1000);
+    const t = rb.translation(), r = rb.rotation();
+    const local = p.clone().sub(new THREE.Vector3(t.x, t.y, t.z)).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w).invert());
+    const w = 2 * Math.PI * HAND_HZ;
+    // A hand's strength doesn't depend on what it holds: light parts get the spring of a 100 g part and
+    // at least 2 N (about lifting a cup), so a small pin can still be pulled against friction.
+    const M = Math.max(sb.mass, HAND_MIN_KG);
+    this.hand = { bodyId: bid, local, target: p, k: M * w * w, c: 2 * HAND_DAMPING * M * w, maxF: Math.max(HAND_MAX_WEIGHTS * sb.mass * 9.80665, HAND_MIN_N), force: 0 };
+    rb.setAngularDamping(2);
+    rb.wakeUp();
+    return true;
+  }
+  /** Move the hand's target (world mm). */
+  pull(targetMm: Vec3) { if (this.hand) this.hand.target.set(targetMm[0] / 1000, targetMm[1] / 1000, targetMm[2] / 1000); }
+  release() {
+    if (!this.hand) return;
+    const rb = this.bodies.get(this.hand.bodyId);
+    rb?.resetForces(true); rb?.setAngularDamping(0);
+    this.hand = null;
+  }
+  /** Where the hand holds the body now (world, mm). */
+  handPoint(): THREE.Vector3 | null {
+    const h = this.hand; const rb = h ? this.bodies.get(h.bodyId) : undefined;
+    if (!h || !rb) return null;
+    const t = rb.translation(), r = rb.rotation();
+    return h.local.clone().applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w)).add(new THREE.Vector3(t.x, t.y, t.z)).multiplyScalar(1000);
+  }
+  private applyHand() {
+    const h = this.hand; const rb = h ? this.bodies.get(h.bodyId) : undefined;
+    if (!h || !rb) return;
+    const t = rb.translation(), r = rb.rotation(), lv = rb.linvel(), av = rb.angvel();
+    const arm = h.local.clone().applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w));
+    const p = arm.clone().add(new THREE.Vector3(t.x, t.y, t.z));
+    const v = new THREE.Vector3(lv.x, lv.y, lv.z).add(new THREE.Vector3(av.x, av.y, av.z).cross(arm));
+    const F = h.target.clone().sub(p).multiplyScalar(h.k).sub(v.multiplyScalar(h.c));
+    if (F.length() > h.maxF) F.setLength(h.maxF);
+    h.force = F.length();
+    rb.resetForces(true);
+    rb.addForceAtPoint({ x: F.x, y: F.y, z: F.z }, { x: p.x, y: p.y, z: p.z }, true);
+  }
+
   /** Advance by real time dt (s), at the given speed; fixed internal steps keep it stable and repeatable. */
   advance(dt: number, speed = 1) {
-    this.acc = Math.min(this.acc + dt * speed, STEP * 128);
-    while (this.acc >= STEP) {
+    this.acc = Math.min(this.acc + dt * speed, this.step * 256);
+    while (this.acc >= this.step) {
+      this.applyHand();
       this.world.step();
-      this.acc -= STEP;
-      this.time += STEP;
+      this.acc -= this.step;
+      this.time += this.step;
     }
   }
 

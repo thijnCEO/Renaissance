@@ -4,6 +4,10 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 2)
 
+### Added — the hand: grab and pull parts while playing (or paused)
+- Press on a part in Play and drag: a spring "hand" pulls it toward the cursor and physics decides how it moves. A hinge leaf swings about its pin; a pin without stoppers can be pulled out; with stoppers it can't. While paused, holding a part runs the world so you can pose things. The Play bar shows "Pulling with X N" with a Why?. Parts fixed in place can't be grabbed. Replaces "click to push".
+- Physics: 1/960 s step and 240 Hz contact stiffness, so levered parts don't push thin walls through each other (Rapier's default 30 Hz let a hinge knuckle slide 7 mm through its pin). Known limitation: very hard levering can still do it; see HANDOFF §0.
+
 ### Added — editing respects real connections
 - Moving a part (gizmo drag, typed move, arrow nudge, turn) moves everything **fused, glued, bolted or press-fit** to it: one solid thing. Parts held only by contact, like a loose pin, stay where they are.
 - **⌥ held as a drag starts detaches** the part from what it's joined to, with the toast "Detached from X — ⌘Z to reattach". One undo brings back both the position and the connection. ⌥ pressed during a drag still means fine steps. The cheatsheet (`?`) lists both.

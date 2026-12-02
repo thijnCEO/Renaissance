@@ -131,6 +131,7 @@ export const BINDINGS: Binding[] = [
   { group: 'Transform', keys: ['[', ']'], label: 'Turn 15° about vertical (⇧ 5°)', match: (e) => !cmd(e) && (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}'), run: (e) => turn(1, (e.key === ']' || e.key === '}' ? -1 : 1) * (e.shiftKey ? 5 : 15)) },
   { group: 'Transform', keys: ['Drag ⇧'], label: 'Coarse steps while dragging (10 mm / 15°)', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Drag ⌥'], label: 'Fine steps — press ⌥ once the drag has started (0.1 mm)', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Drag while playing'], label: 'Pull a part with a spring hand (also while paused) — physics decides how it moves', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['⌥ + drag'], label: 'Detach: hold ⌥ as you start dragging to pull a part off the parts it is fused, glued, bolted or press-fit to (⌘Z reattaches)', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Drag'], label: 'Joined parts move together (fused, glued, bolted, press-fit = one solid thing)', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Drag ⌘'], label: 'No snapping at all while dragging', match: () => false, run: () => {} },

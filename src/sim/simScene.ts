@@ -338,7 +338,7 @@ export function buildSimScene(project: Project): SimScene {
       const ext = partGeometry(project, part).boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5 / 1000);
       const fallbackHalf: Vec3 = [ext.x, ext.y, ext.z];
       // holes / grooves: convex pieces split around each cut, so a hole stays a hole (core/cuts.ts)
-      const pieces = cutsInto(project, id).length ? cutPieces(project, part, partHulls(part)) : null;
+      const pieces = cutsInto(project, id).length || part.warps?.length ? cutPieces(project, part, partHulls(part)) : null;
       const prim = pieces ? null : primitiveCollider(part);
       const rod = pieces ? null : roundRodColliders(part);
       if (pieces) {

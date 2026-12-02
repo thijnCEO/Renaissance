@@ -16,6 +16,7 @@
 // (main.tsx and the test setup do this). Until then cuts are ignored — nothing crashes.
 
 import Module, { type ManifoldToplevel, type Manifold, type Mat4 } from 'manifold-3d';
+import { warpPoint, warpEdgeLength } from './warp';
 import type { Part, Project, SceneNode } from './model';
 import { worldTransform } from './model';
 import type { GeomProps, Shape, Shell } from './shapes';
@@ -95,6 +96,49 @@ export function shapeSolid(shape: Shape, shell: Shell): Manifold {
   return m;
 }
 
+/** The part's own solid before cuts: its shape, warped if it has warps (core/warp.ts). Cached. */
+const warpCache = new Map<string, Manifold>();
+/** A surface-only warp moves corners whose surface faces within ~70° of the picked surface's normal. */
+const FACING_COS = 0.34;
+export function partSolid(part: Part): Manifold {
+  const base = shapeSolid(part.shape, part.shell);
+  const warps = part.warps?.filter((w) => Math.hypot(...w.move) > 0);
+  if (!warps?.length) return base;
+  const key = JSON.stringify([shapeKey(part.shape, part.shell), warps.map((w) => [w.at, w.normal, w.move, w.radius, w.curve, w.through])]);
+  let m = warpCache.get(key);
+  if (m) return m;
+  const bb = base.boundingBox() as { min: Vec3; max: Vec3 };
+  const size = Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]);
+  const L = warpEdgeLength(warps, size);
+  const fine = L ? base.refineToLength(L) : base;
+  // each corner moves by the warps that reach it; a surface-only warp reaches only the surface that faces
+  // the way the picked surface does (otherwise a thin block's underside would rise with its top)
+  const mesh = fine.getMesh(), np = mesh.numProp, P = mesh.vertProperties, T = mesh.triVerts;
+  const nV = P.length / np, vn = new Float64Array(nV * 3);
+  for (let t = 0; t < T.length; t += 3) {
+    const a = T[t] * np, b = T[t + 1] * np, c = T[t + 2] * np;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], wx = P[c] - P[a], wy = P[c + 1] - P[a + 1], wz = P[c + 2] - P[a + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;   // area-weighted
+    for (const i of [T[t], T[t + 1], T[t + 2]]) { vn[3 * i] += nx; vn[3 * i + 1] += ny; vn[3 * i + 2] += nz; }
+  }
+  const out = new Float32Array(P.length);
+  out.set(P);
+  for (let i = 0; i < nV; i++) {
+    const p0: Vec3 = [P[i * np], P[i * np + 1], P[i * np + 2]];
+    const nl = Math.hypot(vn[3 * i], vn[3 * i + 1], vn[3 * i + 2]) || 1;
+    const reach = warps.filter((w) => w.through || (vn[3 * i] * w.normal[0] + vn[3 * i + 1] * w.normal[1] + vn[3 * i + 2] * w.normal[2]) / nl > FACING_COS);
+    if (!reach.length) continue;
+    const q = warpPoint(reach, p0);
+    out[i * np] = q[0]; out[i * np + 1] = q[1]; out[i * np + 2] = q[2];
+  }
+  m = new wasm!.Manifold(new wasm!.Mesh({ numProp: np, vertProperties: out, triVerts: T, mergeFromVert: mesh.mergeFromVert, mergeToVert: mesh.mergeToVert }));
+  if (fine !== base) fine.delete();
+  warpCache.set(key, m);
+  if (warpCache.size > 100) { const [k0, m0] = warpCache.entries().next().value!; m0.delete(); warpCache.delete(k0); }
+  return m;
+}
+const warpKey = (part: Part) => (part.warps?.length ? JSON.stringify(part.warps.map((w) => [w.at, w.normal, w.move, w.radius, w.curve, w.through])) : '');
+
 /** Column-major 4×4 for manifold from a row-major rotation + translation (mm). */
 const mat4 = (R: Mat3, t: Vec3): Mat4 => [R[0], R[3], R[6], 0, R[1], R[4], R[7], 0, R[2], R[5], R[8], 0, t[0], t[1], t[2], 1];
 
@@ -147,6 +191,9 @@ export interface CutResult {
   removed: GeomProps;
   /** the cuts, placed in the part's frame (mm), with their shapes — for collider splitting */
   cuts: { part: Part; solid: Manifold; R: Mat3; t: Vec3 }[];
+  /** a warped part: volume, centroid and second moment of the whole final solid (SI, local frame) —
+   *  used instead of exact shape − removed, since the warp changed the shape itself */
+  own?: GeomProps;
 }
 
 const resultCache = new Map<string, CutResult>();
@@ -155,17 +202,25 @@ const resultCache = new Map<string, CutResult>();
 export function cutResult(p: Project, part: Part): CutResult | null {
   if (!wasm || isCut(part)) return null;
   const cuts = cutsInto(p, part.id);
-  if (!cuts.length) return null;
+  const wk = warpKey(part);
+  if (!cuts.length && !wk) return null;
   const poses = cuts.map((c) => ({ part: c, ...relativePose(p, part.id, c.id) }));
-  const key = JSON.stringify([shapeKey(part.shape, part.shell), poses.map((c) => [shapeKey(c.part.shape, c.part.shell), c.R.map((v) => +v.toFixed(9)), c.t.map((v) => +v.toFixed(6))])]);
+  const key = JSON.stringify([shapeKey(part.shape, part.shell), wk, poses.map((c) => [shapeKey(c.part.shape, c.part.shell), warpKey(c.part), c.R.map((v) => +v.toFixed(9)), c.t.map((v) => +v.toFixed(6))])]);
   const hit = resultCache.get(key);
   if (hit) return hit;
-  const base = shapeSolid(part.shape, part.shell);
-  const placed = poses.map((c) => ({ ...c, solid: shapeSolid(c.part.shape, c.part.shell).transform(mat4(c.R, c.t)) }));
-  const union = placed.length === 1 ? placed[0].solid : wasm.Manifold.union(placed.map((c) => c.solid));
-  const removedSolid = base.intersect(union);
-  const result: CutResult = { key, solid: base.subtract(union), removed: manifoldProps(removedSolid), cuts: placed };
-  removedSolid.delete();
+  const base = partSolid(part);
+  let result: CutResult;
+  if (!cuts.length) {
+    const solid = base.translate([0, 0, 0]);
+    result = { key, solid, removed: { volume: 0, centroid: [0, 0, 0], second: m3.zero() }, cuts: [], own: manifoldProps(solid) };
+  } else {
+    const placed = poses.map((c) => ({ ...c, solid: partSolid(c.part).transform(mat4(c.R, c.t)) }));
+    const union = placed.length === 1 ? placed[0].solid : wasm.Manifold.union(placed.map((c) => c.solid));
+    const removedSolid = base.intersect(union);
+    const solid = base.subtract(union);
+    result = { key, solid, removed: manifoldProps(removedSolid), cuts: placed, own: wk ? manifoldProps(solid) : undefined };
+    removedSolid.delete();
+  }
   resultCache.set(key, result);
   if (resultCache.size > 200) {
     const [k0, r0] = resultCache.entries().next().value!;
@@ -275,13 +330,44 @@ const vertsOf = (m: Manifold): number[][] => {
  * each remaining lump becomes its own convex hull. Pieces a cut doesn't reach stay as they are.
  */
 const pieceCache = new Map<string, number[][][]>();
+/**
+ * Convex pieces of a warped solid: split it on a grid of planes (cells about a sixth of its size, at most
+ * 6 per direction, none across a direction thinner than a cell) and wrap each lump in its convex hull. A
+ * dent narrower than a cell is bridged by its piece's hull — the collider is then up to that much fuller
+ * than the shape (the drawing, mass and air use the exact warped shape).
+ */
+function warpPieces(solid: Manifold): Manifold[] {
+  const M = wasm!.Manifold;
+  const bb = solid.boundingBox() as { min: Vec3; max: Vec3 };
+  const ext = [0, 1, 2].map((k) => bb.max[k] - bb.min[k]);
+  const cell = Math.max(...ext) / 6;
+  let cells: Manifold[] = [solid.translate([0, 0, 0])];
+  for (let k = 0; k < 3; k++) {
+    const n = Math.min(6, Math.floor(ext[k] / cell));
+    for (let i = 1; i < n; i++) {
+      const nrm: Vec3 = [0, 0, 0]; nrm[k] = 1;
+      const d = bb.min[k] + (i * ext[k]) / n;
+      const next: Manifold[] = [];
+      for (const c of cells) {
+        const [a, b] = c.splitByPlane(nrm, d);
+        c.delete();
+        for (const x of [a, b]) if (!x.isEmpty() && x.volume() > 1e-6) next.push(x); else x.delete();
+      }
+      cells = next;
+    }
+  }
+  const out: Manifold[] = [];
+  for (const c of cells) { for (const lump of c.decompose()) { if (lump.volume() > 1e-4) out.push(M.hull([lump])); lump.delete(); } c.delete(); }
+  return out;
+}
+
 export function cutPieces(p: Project, part: Part, hulls: number[][][]): number[][][] | null {
   const r = cutResult(p, part);
   if (!r || !wasm) return null;
   const cached = pieceCache.get(r.key);
   if (cached) return cached;
   const M = wasm.Manifold;
-  let pieces: Manifold[] = hulls.map((h) => M.hull(h as Vec3[]));
+  let pieces: Manifold[] = part.warps?.length ? warpPieces(partSolid(part)) : hulls.map((h) => M.hull(h as Vec3[]));
   for (const c of r.cuts) {
     const cb = c.solid.boundingBox() as { min: Vec3; max: Vec3 };
     const planes = cutPlanes(c.part).map(([n, d]): [Vec3, number] => {
@@ -329,7 +415,7 @@ export function unionSkin(p: Project, parts: Part[], pose: (part: Part) => numbe
   const made: Manifold[] = [];
   try {
     for (const part of parts) {
-      const own = cutResult(p, part)?.solid ?? shapeSolid(part.shape, part.shell);
+      const own = cutResult(p, part)?.solid ?? partSolid(part);
       made.push(own.transform(pose(part) as Mat4));
     }
     const all = made.length === 1 ? made[0] : wasm.Manifold.union(made);

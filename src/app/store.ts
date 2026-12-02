@@ -105,6 +105,9 @@ interface State {
   pattern: (ids: string[], count: number, mode: { kind: 'linear'; step: Vec3 } | { kind: 'circular'; axis: 0 | 1 | 2; totalDeg: number; about?: string }) => void;
   clipboard: Snapshot | null;
   lastDuplicate: { source: string[]; created: string[] } | null;
+  /** warping (core/warp.ts): the part waiting for a click to place a warp point, and the warp being edited */
+  warpPick: string | null;
+  activeWarp: { part: string; id: string } | null;
   reparent: (id: string, parentId: string | null) => void;
   groupSelection: () => void;
   ungroup: (ids: string[]) => void;
@@ -148,6 +151,8 @@ export const useStore = create<State>((set, get) => ({
   overlay: null,
   clipboard: null,
   lastDuplicate: null,
+  warpPick: null,
+  activeWarp: null,
   why: null,
   concept: null,
 

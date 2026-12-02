@@ -15,6 +15,7 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 - **Copy around any part:** Repeat → Around a circle → Around: pick a part (e.g. a cone) — copies turn about that part's own axis, wherever it is and however it's tilted. Twelve blades round a hub in one click.
 - **Cuts tick themselves:** an empty-space shape that isn't cutting anything yet starts cutting the part you move it into. After that, the ticks are yours.
 - **Overall size:** with several parts (or a group) selected, D shows the size of everything together.
+- **Warping:** Inspector → Warp → "Add a warp point", click the part (snaps to corners and edge middles), drag the handle out (a hill) or in (a dent). Shift slides it along the surface (snaps to corners, edge middles and the face centre); Shift+Alt moves it freely. Spread radius 0 moves only that corner — drag a pane's corner to its middle and you have a triangle. Slopes: smooth, round, sharp, straight, flat. The warped shape is the real part: mass, balance point, collisions, cuts and air all use it.
 - Found a regression for the air work: a NACA 2412 wing with three Ø80 mm holes now gets almost no lift (it should keep most of it). Marked as a known failing check.
 
 ## [Unreleased] — 2026-12-02 (session 5)

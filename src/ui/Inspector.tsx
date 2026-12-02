@@ -4,6 +4,7 @@ import { useMass, useMaterials, useKernel } from '../app/derived';
 import { KStat } from './Why';
 import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
 import { PatternSection } from './Pattern';
+import { WarpSection } from './WarpSection';
 import { nodeMassProps } from '../core/massProperties';
 import { MATERIAL_CATEGORIES, specificStiffness, specificStrength, type Material } from '../core/materials';
 import type { Part, Group, SceneNode } from '../core/model';
@@ -339,6 +340,7 @@ function PartInspector({ part }: { part: Part }) {
       </Section>
 
       <CutSection part={part} />
+      {!part.cutFrom && <WarpSection part={part} />}
 
       {!part.cutFrom && <Section title="Material" right={<><button className="link" onClick={() => setDialog(true)}><Icon name="plus" size={12} /> Custom</button><ResetButton title="Reset material" onClick={() => updateNode(part.id, { materialId: 'al-6061-t6', massOverride: null })} /></>}>
         <label className="field">

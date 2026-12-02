@@ -34,6 +34,8 @@ export interface Part extends NodeBase {
    * (a drilled hole, a groove, a cut-out). It has no mass and doesn't collide. See core/cuts.ts.
    */
   cutFrom?: string[];
+  /** pushes and pulls on its surface (core/warp.ts): the warped shape is the real shape */
+  warps?: import('./warp').Warp[];
   /** how its surface is prepared: dry (default), oiled/greased, PTFE-coated — sets friction with what it touches */
   surface?: import('./friction').SurfaceCondition;
 }

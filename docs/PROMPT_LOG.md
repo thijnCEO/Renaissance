@@ -636,3 +636,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation:** warping = pick a point (snaps to corners/edges/centre), drag along the surface normal by default, Shift = free direction, grid snap; radius 0 moves only that point (straight edges stay straight → a pane's corner dragged to the middle gives a triangle); curve shapes for the falloff; "through the part" so a thin pane's front and back move together. Must change the real shape (mass, collisions, cuts, air).
 
+### 82
+> after this is done (controls) continue with the air work. i just want to build abit now. but after its done, let me know if its in deploy branch so i can deploy to hostinger again
+
+**Interpretation:** finish the controls (+ warping, asked for this session in #79), deploy, tell the owner it's on the `deploy` branch, then go back to the air work. **Outcome:** controls deployed (fd12fce) and announced; warping built, tested, deployed.
+

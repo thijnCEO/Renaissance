@@ -32,7 +32,7 @@ export function partMassProps(project: Project, part: Part, material: Material |
   let g = shapeProps(part.shape, part.shell);
   // holes / grooves: the exact shape minus the material the cuts removed
   const cut = cutResult(project, part);
-  if (cut) g = subtract(g, cut.removed);
+  if (cut) g = cut.own ?? subtract(g, cut.removed);
   if (g.volume <= 0) return { ...EMPTY_MASS };
   const density = part.massOverride != null ? part.massOverride / g.volume : material?.density ?? 0;
   const mass = density * g.volume;

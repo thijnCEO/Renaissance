@@ -7,6 +7,7 @@ import { ArmillaryGizmo } from './ArmillaryGizmo';
 import { theme3d } from './theme3d';
 import { ResizeHandles } from './ResizeHandles';
 import { Dimensions } from './Dimensions';
+import { WarpHandle, warpAt, DevCamera, warpDragEnd } from './WarpTool';
 import { OrientationArmillary } from './OrientationArmillary';
 import { CameraRig } from './CameraRig';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -277,6 +278,14 @@ function Scene() {
               e.stopPropagation();
               if (playing) return;
               const st = useStore.getState();
+              if (st.warpPick === p.id && e.face) {
+                // place a warp point here (core/warp.ts); it snaps to corners and edge middles
+                const { warp, snapped } = warpAt(st.project, p, e.point.clone(), e.face.normal.clone());
+                st.updateNode(p.id, { warps: [...(p.warps ?? []), warp] });
+                useStore.setState({ warpPick: null, activeWarp: { part: p.id, id: warp.id } });
+                st.setNotice(`Warp point placed${snapped ? ` on a ${snapped}` : ''}. Drag the handle out or in; ⇧ slides it along the surface (snaps to corners, edge middles, the centre); ⇧⌥ moves it freely.`);
+                return;
+              }
               if (e.metaKey || e.shiftKey) st.toggleSelect(p.id);
               else st.select([p.id]);
             }}
@@ -326,6 +335,8 @@ function Scene() {
 
       {!playing && <Gizmo />}
       {!playing && <SelectedDimensions />}
+      {!playing && <WarpHandle />}
+      {import.meta.env.DEV && <DevCamera />}
       {(view.connections || view.structure) && !playing && <JointMarkers explodeMap={explodeMap} />}
 
       {view.grid && (
@@ -600,7 +611,7 @@ export function Viewport() {
       camera={{ position: [900, 650, 1300], fov: 40, near: 1, far: 200000 }}
       gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping }}
       dpr={[1, 2]}
-      onPointerMissed={(e) => { if (e.type === 'click') select([]); }}
+      onPointerMissed={(e) => { if (e.type === 'click' && performance.now() - warpDragEnd.at > 400) select([]); }}
     >
       <Backdrop />
       <DevExpose />

@@ -12,6 +12,7 @@ import { shapeProps, sectionFactors, sidesOf, insetRadius, profileSection } from
 import { isCut, isMatter } from './cuts';
 import { jointTouches } from '../viewport/contacts';
 import { turnedLength } from './turned';
+import { acrossAxes } from './stacked';
 
 export const jointsOf = (p: Project): Joint[] => p.joints ?? [];
 
@@ -149,6 +150,11 @@ export function beamSection(p: Project, part: Part): Section | null {
       // w along axis i2 (bending about u = i1), h along i1
       const sec = rect(d[i2], d[i1], t);
       return { A: sec.A, Iu: sec.Iu, Iv: sec.Iv, cu: sec.cu, cv: sec.cv, axis: col(ax), u: col(i2), v: col(i1), L: d[ax], kind: t != null ? 'box tube' : 'bar' };
+    }
+    case 'stacked': {
+      // judged by its thinnest place, like a turned part
+      const E = s.sections.flatMap((x) => [x.bottom, x.top]), w = Math.max(0.01, Math.min(...E.map((x) => x.w))) * MM, d = Math.max(0.01, Math.min(...E.map((x) => x.d))) * MM, [a, c] = acrossAxes(s.axis), sec = rect(d, w, t);
+      return { A: sec.A, Iu: sec.Iu, Iv: sec.Iv, cu: sec.cu, cv: sec.cv, axis: col(s.axis), u: col(c), v: col(a), L: turnedLength(s) * MM, kind: t != null ? 'box tube' : 'bar' };
     }
     case 'profile': {
       const poly = profileSection(s).map(([x, y]) => [x * MM, y * MM] as [number, number]);

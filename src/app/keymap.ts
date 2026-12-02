@@ -103,6 +103,7 @@ export const ADD_ITEMS: { kind: ShapeKind; label: string; key: string; hint: str
   { kind: 'capsule', label: 'Capsule', key: '6', hint: 'Fuselages, pods, cells' },
   { kind: 'profile', label: 'Profile', key: '7', hint: 'Any outline stretched along a length — an airfoil, an I-beam, a fin' },
   { kind: 'turned', label: 'Turned part', key: '8', hint: 'Round, with sections of their own width: a flared foot, a stepped shaft' },
+  { kind: 'stacked', label: 'Stepped block', key: '9', hint: 'Square, with sections of their own size: a step, a wedge, a tapered post' },
 ];
 
 export const BINDINGS: Binding[] = [
@@ -149,7 +150,7 @@ export const BINDINGS: Binding[] = [
   { group: 'Select & edit', keys: ['⌘', 'A'], label: 'Select all', match: (e) => cmd(e) && k(e) === 'a', run: () => st().select(Object.keys(st().project.nodes)) },
   { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { if (st().splitPick || st().warpPick) { useStore.setState({ splitPick: null, warpPick: null }); return; } st().setOverlay(null); if (!st().selection.length && st().focus) st().setFocus(null); st().select([]); } },
   { group: 'Select & edit', keys: ['⌫'], label: 'Delete', match: (e) => !cmd(e) && (e.key === 'Backspace' || e.key === 'Delete'), run: () => st().selection.length && st().deleteNodes(st().selection) },
-  { group: 'Select & edit', keys: ['H'], label: 'Hide selected', match: (e) => plain(e) && !e.shiftKey && k(e) === 'h', run: () => st().selection.forEach((id) => st().updateNode(id, { visible: false })) },
+  { group: 'Select & edit', keys: ['⇧', 'H'], label: 'Hide selected', match: (e) => plain(e) && e.shiftKey && k(e) === 'h', run: () => st().selection.forEach((id) => st().updateNode(id, { visible: false })) },
   { group: 'Select & edit', keys: ['⌥', 'H'], label: 'Show everything', match: (e) => e.altKey && !cmd(e) && (k(e) === 'h' || e.code === 'KeyH'), run: () => st().commit((p) => Object.values(p.nodes).forEach((n) => { n.visible = true; })) },
   { group: 'Select & edit', keys: ['⌘', 'Z'], label: 'Undo', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'z', run: () => st().undo() },
   { group: 'Select & edit', keys: ['⇧', '⌘', 'Z'], label: 'Redo', match: (e) => cmd(e) && e.shiftKey && k(e) === 'z', run: () => st().redo() },
@@ -166,6 +167,7 @@ export const BINDINGS: Binding[] = [
   { group: 'View', keys: ['L'], label: 'Part list: hide / show', match: (e) => plain(e) && !e.shiftKey && k(e) === 'l', run: () => togglePanel('left') },
   { group: 'View', keys: ['P'], label: 'Details panel: hide / show', match: (e) => plain(e) && !e.shiftKey && k(e) === 'p', run: () => togglePanel('right') },
   { group: 'View', keys: ['\\'], label: 'Only the model: hide / show both panels', match: (e) => plain(e) && e.key === '\\', run: () => toggleAllPanels() },
+  { group: 'View', keys: ['H'], label: 'Home: back to the whole model', match: (e) => (plain(e) && !e.shiftKey && k(e) === 'h') || e.key === 'Home', run: () => st().requestCamera({ kind: 'home' }) },
   { group: 'View', keys: ['F'], label: 'Frame selection (or everything)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'f', run: () => st().requestCamera({ kind: 'frame' }) },
   { group: 'View', keys: ['1'], label: 'Front view (from the nose)', match: (e) => plain(e) && e.key === '1', run: () => st().requestCamera({ kind: 'view', dir: [1, 0, 0] }) },
   { group: 'View', keys: ['3'], label: 'Side view (right wing)', match: (e) => plain(e) && e.key === '3', run: () => st().requestCamera({ kind: 'view', dir: [0, 0, 1] }) },

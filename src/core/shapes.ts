@@ -6,9 +6,12 @@ import type { Vec3, Mat3 } from './math';
 import { m3 } from './math';
 import { bands, turnedLength, turnedRadius, type TurnedShape } from './turned';
 
-export type { TurnedShape } from './turned';
+import { acrossAxes, cavity, outerSlabs, slabProps, type StackedShape } from './stacked';
 
-export type ShapeKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'capsule' | 'profile' | 'turned';
+export type { TurnedShape } from './turned';
+export type { StackedShape } from './stacked';
+
+export type ShapeKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'capsule' | 'profile' | 'turned' | 'stacked';
 
 /** Number of flat sides for columns / pyramids. 0 (or undefined) = perfectly round. */
 export const MAX_SIDES = 64;
@@ -35,7 +38,7 @@ export type ProfileOutline =
   | { from: 'points'; points: [number, number][] }
   | { from: 'naca'; code: string; chord: number };
 
-export type Shape = BoxShape | CylinderShape | ConeShape | SphereShape | TorusShape | CapsuleShape | ProfileShape | TurnedShape;
+export type Shape = BoxShape | CylinderShape | ConeShape | SphereShape | TorusShape | CapsuleShape | ProfileShape | TurnedShape | StackedShape;
 
 export interface Shell {
   hollow: boolean;
@@ -65,6 +68,7 @@ export const defaultShape = (kind: ShapeKind): Shape => {
     case 'sphere': return { kind, radius: 40 };
     case 'torus': return { kind, radius: 60, tube: 12 };
     case 'capsule': return { kind, radius: 20, length: 140 };
+    case 'stacked': return { kind, axis: 1, sections: [{ length: 15, bottom: { w: 80, d: 60, u: 0, v: 0 }, top: { w: 80, d: 60, u: 0, v: 0 } }, { length: 60, bottom: { w: 30, d: 30, u: 0, v: 0 }, top: { w: 30, d: 30, u: 0, v: 0 } }] };
     case 'turned': return { kind, sections: [{ length: 30, bottom: 45, top: 25 }, { length: 120, bottom: 25, top: 25 }] };
     case 'profile': return { kind, length: 800, outline: { from: 'naca', code: '2412', chord: 200 } };
   }
@@ -321,6 +325,10 @@ export function shapeProps(shape: Shape, shell?: Shell): GeomProps {
       const rAt = (y: number) => insetRadius(r0 + slope * (y + h / 2), t, n);
       return subtract(outer, frustumProps(Math.max(0, rAt(-ih)), Math.max(0, rAt(ih)), -ih, ih, n));
     }
+    case 'stacked': {
+      const o = slabProps(shape.axis, outerSlabs(shape)), h = slabProps(shape.axis, cavity(shape, shell).flat()), V = o.V - h.V;
+      return { volume: V, centroid: V > 0 ? (o.m.map((x, i) => (x - h.m[i]) / V) as Vec3) : [0, 0, 0], second: m3.sub(o.S, h.S) };
+    }
     case 'turned': {
       const n = sidesOf(shape.sides);
       let all: GeomProps = { volume: 0, centroid: [0, 0, 0], second: m3.zero() };
@@ -360,6 +368,11 @@ export function shapeExtents(shape: Shape): Vec3 {
     case 'box': return [shape.width, shape.height, shape.depth];
     case 'cylinder': return [shape.radius * 2, shape.length, shape.radius * 2];
     case 'cone': { const r = Math.max(shape.radiusBottom, shape.radiusTop); return [r * 2, shape.length, r * 2]; }
+    case 'stacked': {
+      const b = outerSlabs(shape).flatMap((x) => [x.r0, x.r1]), [a, c] = acrossAxes(shape.axis), out: Vec3 = [0, 0, 0];
+      out[shape.axis] = turnedLength(shape); out[a] = Math.max(...b.map((r) => r.u1)) - Math.min(...b.map((r) => r.u0)); out[c] = Math.max(...b.map((r) => r.v1)) - Math.min(...b.map((r) => r.v0));
+      return out;
+    }
     case 'turned': { const r = turnedRadius(shape); return [r * 2, turnedLength(shape), r * 2]; }
     case 'sphere': return [shape.radius * 2, shape.radius * 2, shape.radius * 2];
     case 'torus': { const o = 2 * (shape.radius + shape.tube); return [o, shape.tube * 2, o]; }
@@ -376,6 +389,12 @@ export function surfaceArea(shape: Shape): number {
     case 'cone': {
       const { radiusBottom: a, radiusTop: b, length: L } = shape;
       return Math.PI * (a + b) * Math.hypot(a - b, L) + Math.PI * (a * a + b * b);
+    }
+    case 'stacked': {
+      const b = outerSlabs(shape), area = (r: { u0: number; u1: number; v0: number; v1: number }) => (r.u1 - r.u0) * (r.v1 - r.v0);
+      let A = area(b[0].r0) + area(b[b.length - 1].r1);
+      b.forEach((x, i) => { const h = x.y1 - x.y0, per = (r: typeof x.r0) => 2 * (r.u1 - r.u0 + r.v1 - r.v0); A += ((per(x.r0) + per(x.r1)) / 2) * h; if (i) A += Math.abs(area(x.r0) - area(b[i - 1].r1)); });
+      return A;
     }
     case 'turned': {
       const x = shape.sections;

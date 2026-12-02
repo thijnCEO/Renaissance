@@ -15,6 +15,7 @@ import { rigidRoots } from '../core/structure';
 import { brokenJoints } from '../viewport/contacts';
 import { partMassProps, combine, type MassProps } from '../core/massProperties';
 import { bands, lineY } from '../core/turned';
+import { stackedHulls } from '../core/stacked';
 import { symmetricEigen, m3, type Vec3 } from '../core/math';
 import { sidesOf, insetRadius, profileSection } from '../core/shapes';
 import { materialLookup } from '../app/store';
@@ -173,6 +174,7 @@ function partHulls(part: Part): number[][][] {
     }
     return hulls;
   }
+  if (s.kind === 'stacked') return stackedHulls(s, part.shell);
   if (s.kind === 'turned') {
     // each band on its own: a solid one is one convex piece, a hollow one a ring of wall pieces
     const n = sidesOf(s.sides), seg = n || ROUND_SIDES, out: number[][][] = [];

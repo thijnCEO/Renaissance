@@ -26,7 +26,7 @@ import { BrokenLines, settleAlone, useBroken } from './BrokenLines';
 import { CloseUp, Fly } from './Fly';
 import { SectionLines, lineHeight, useSplitHover } from './SectionLines';
 import { placeLine } from '../ui/Sections';
-import { sectionAt } from '../core/turned';
+import { axisOf, isSectioned, sectionAt } from '../core/sections';
 import { ContactStop } from './contactStop';
 
 /** Live meshes by part id — Play mode writes their matrices every frame. */
@@ -255,8 +255,8 @@ const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, ro
           if (st().splitPick === id && p?.type === 'part') { placeLine(id, lineHeight(st().project, p, e.point.clone()).y); useSplitHover.setState({ at: null }); return; }
           if (e.metaKey || e.shiftKey) { st().toggleSelect(id); return; }
           // a second click on a part made of sections picks the section
-          if (p?.type === 'part' && p.shape.kind === 'turned' && st().selection.length === 1 && st().selection[0] === id)
-            useStore.setState({ activeSection: { part: id, i: sectionAt(p.shape, e.point.clone().applyMatrix4(worldMatrix(st().project, id).invert()).y) } });
+          if (p?.type === 'part' && isSectioned(p.shape) && st().selection.length === 1 && st().selection[0] === id)
+            useStore.setState({ activeSection: { part: id, i: sectionAt(p.shape, e.point.clone().applyMatrix4(worldMatrix(st().project, id).invert()).getComponent(axisOf(p.shape))) } });
           else st().select([id]);
         }}
         onPointerMove={picking ? (e) => { const p = st().project.nodes[id]; if (p?.type === 'part') { useSplitHover.setState({ at: { part: id, ...lineHeight(st().project, p, e.point.clone()) } }); invalidate(); } } : undefined}

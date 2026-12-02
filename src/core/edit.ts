@@ -13,6 +13,7 @@ export const DIMS: Record<ShapeKind, Dim[]> = {
   torus: [{ key: 'radius', label: 'Ring radius' }, { key: 'tube', label: 'Tube radius' }],
   capsule: [{ key: 'radius', label: 'Radius' }, { key: 'length', label: 'Length', axis: 1 }],
   profile: [{ key: 'length', label: 'Length', axis: 2 }],
+  stacked: [],
   turned: [],   // each section has its own sizes (ui/Sections.tsx)
 };
 export const dimValue = (s: Shape, key: string) => (s as unknown as Record<string, number>)[key];

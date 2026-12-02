@@ -204,6 +204,7 @@ function ViewOverlay() {
     return () => clearTimeout(t);
   }, [notice, setNotice]);
   const project = useStore((s) => s.project);
+  const lost = useStore((s) => s.lost);
   const hasCutters = useStore((s) => Object.values(s.project.nodes).some((n) => n.type === 'part' && !!n.cutFrom));
   const [checking, setChecking] = useState(false);
   // Section cut reaches the whole model, including parts flung out by the exploded view.
@@ -228,6 +229,8 @@ function ViewOverlay() {
   return (
     <div className="view-overlay">
       <div className="hud">
+        <button className="hud-button" title="Home: back to the whole model (H)" onClick={() => useStore.getState().requestCamera({ kind: 'home' })}><Icon name="home" size={15} /></button>
+        <span className="hud-sep" />
         <label className="hud-slider" title="Exploded view">
           <Icon name="explode" size={15} />
           <input type="range" min={0} max={1.2} step={0.01} value={view.explode} onChange={(e) => setView({ explode: Number(e.target.value) })} />
@@ -247,6 +250,7 @@ function ViewOverlay() {
         </button>
       </div>
       <FocusBar />
+      {lost && <button className="lost" onClick={() => useStore.getState().requestCamera({ kind: 'home' })}><Icon name="home" size={14} /> Back to the model <kbd>H</kbd></button>}
       {notice && (
         <div className="toast ok">
           {notice}

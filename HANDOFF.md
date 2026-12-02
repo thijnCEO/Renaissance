@@ -1,7 +1,7 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: session 7, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (197 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
+> Last updated: session 7, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (202 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
 
 ## 0. Work in progress right now — READ FIRST
 
@@ -31,7 +31,8 @@
   - **The turbine gets into attached flow by itself** (full-plan step 2's goal, without a new separation model): 8 m/s, oiled: 399 rpm at 6 s, 790 at 9 s, 838 steady (theory 850–880). Dry: 629 rpm at 16 s, then dry whirl in the 0.5 mm bushing → 118 rpm: that was the "bearing rattle", real for a dry loose bearing. A ball bearing component comes next.
 - **Done: quarter turns and focus (#99).** Store `turnSelection` (world axis, round the selection's middle, riders come along), `straighten` (`nearestRightAngles`), `focus` {ids, hide} + `inFocus`; ghosts in `PartMesh`. `core/focus` tests in `app/focus.test.ts`, browser `docs/bench/ui-focus.mjs`, `verification/46`.
 - **Done: navigation (#102).** `viewport/Fly.tsx` (held WASD/QE, speed ∝ distance to the orbit target, `CloseUp` near/far), OrbitControls zoomToCursor. Shortcuts moved in `app/keymap.ts` (`FLY` keys never reach tools). Browser `docs/bench/ui-fly.mjs`.
-- **Next:** sections on boxes (#102), then components (owner #99): `docs/specs/components.md`.
+- **Done: sections on boxes (#102), home (#103).** Shape kind `stacked` (`core/stacked.ts`: slabs along an axis, rectangles at both ends with their own place; mass = `slabProps` minus `cavity`; `slabMesh` closed surface; hulls per section), shared tools in `core/sections.ts` (`asSectioned`, `splitSections`, `joinSections`, `simplestShape`, `outlineAt`) used by `ui/Sections.tsx`, `viewport/SectionLines.tsx`, store `sawOff`. Tests `core/stacked.test.ts`; browser `docs/bench/ui-boxsections.mjs`, `verification/47`. Camera `home` request, store `lost` (`viewport/Fly.tsx`).
+- **Next:** components (owner #99): `docs/specs/components.md`.
 
 **Session 6.** Owner #74–79: controls first (copy in place, circle copies around a part, cut auto-tick), then warping — both this session; air later.
 - **Done (controls, owner #75/#76/#80):** ⌘D copies land in place (`store.duplicate`; the old +20/0/+20 nudge leaked into the repeated step). Repeat → Around a circle → **Around: any part** (`pattern` mode `about`): turns copies about the line through that part's centre along its own X/Y/Z (Rodrigues `axisAngle`, world space, then back into the copy's parent frame). **Cut auto-tick:** `store.settleCuts(ids)` — an empty-space part with an empty tick list starts cutting whatever it overlaps when moved (Inspector fields via `updateNode`, gizmo drags via `onEnd`); once it cuts something the ticks are the owner's. **D with several parts or a group:** overall dimensions (`selectionBox` in `Viewport.tsx`: every vertex of each part's real geometry, world axes). Tests in `app/store.test.ts` (in place; 12 around a cone tilted 90°: one plane, equal radius, 0/30/…/330°, same pose relative to it; cut auto-tick and keeping ticks). Browser: `docs/screenshots/verification/37-circle-around-cone.png` (12 blades round a cone via the Repeat panel; overall 207 × 6 × 207 mm = 2 × (70 + 30 cos 20° + 15 sin 20°)).

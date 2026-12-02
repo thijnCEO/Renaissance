@@ -20,6 +20,7 @@
 
 import Module, { type ManifoldToplevel, type Manifold, type Mat4 } from 'manifold-3d';
 import { lineY } from './turned';
+import { stackedPlanes } from './stacked';
 import { warpPoint, warpEdgeLength } from './warp';
 import type { Hole, Part, Project, SceneNode } from './model';
 import { worldTransform } from './model';
@@ -335,6 +336,7 @@ function cutPlanes(c: Part): [Vec3, number][] {
       across(s.kind === 'turned' ? Array.from({ length: s.sections.length + 1 }, (_, i) => lineY(s, i)) : [-s.length / 2, s.length / 2]);
       break;
     }
+    case 'stacked': out.push(...stackedPlanes(s)); break;
     case 'capsule': {
       radial(WEDGES, Math.PI / WEDGES);
       const h = Math.max(0, s.length / 2 - s.radius);

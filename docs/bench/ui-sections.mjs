@@ -16,5 +16,5 @@ export default async ({ pg, ev, wait, ok, toScreen, out }) => {
   await pg.keyboard.press('Escape'); await wait(50); await pg.locator('.row-name', { hasText: /^Pipe$/ }).click(); await pg.mouse.move(1000, 600); await pg.keyboard.press('v'); await pg.keyboard.press('Escape'); await wait(250); await pg.screenshot({ path: `${out}/s3.png` });
   // click the upper section in 3D
   await g((s) => { s.setView({ gizmo: 'none' }); s.select(['pipe']); }); await wait(100); const t = await toScreen([0, 150, 25]); await pg.mouse.click(t[0], t[1]); await wait(120); ok('second click picks the section', await ev(() => window.__renaissance.store.getState().activeSection?.i) === 1);
-  await pg.locator('button', { hasText: 'Cut off below it' }).click(); await wait(250); ok('cut off: cone foot + plain cylinder', await g((s) => s.project.nodes.pipe.shape.kind === 'cone' && s.project.nodes[s.selection[0]].shape.kind === 'cylinder')); await pg.screenshot({ path: `${out}/s4.png` });
+  await pg.locator('button', { hasText: 'Cut off before it' }).click(); await wait(250); ok('cut off: cone foot + plain cylinder', await g((s) => s.project.nodes.pipe.shape.kind === 'cone' && s.project.nodes[s.selection[0]].shape.kind === 'cylinder')); await pg.screenshot({ path: `${out}/s4.png` });
 };

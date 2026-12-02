@@ -754,3 +754,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation:** sections on boxes too, not only round parts; fly with WASD; faster navigation. **Outcome:** WASD/EQ flying, speed by distance, zoom to the cursor; the tools on those keys moved (G, R, V, N, M, U). Sections on boxes: next.
 
+### 103
+> and a reset for camrea to go back to build
+
+**Outcome:** H / house button = home; "Back to the model" appears when the model is out of sight.
+

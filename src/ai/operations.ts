@@ -57,6 +57,7 @@ const SHAPE_KEYS: Record<ShapeKind, string[]> = {
   capsule: ['radius', 'length'],
   profile: ['length'],
   turned: [],
+  stacked: [],
 };
 
 function mergeShape(base: Shape, dims: Operation['dims']): Shape {

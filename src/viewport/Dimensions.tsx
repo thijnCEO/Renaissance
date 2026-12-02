@@ -19,7 +19,7 @@ function fmt(mm: number) {
 
 function dimsFor(part: Part): Dim[] {
   const [w, h, d] = shapeExtents(part.shape);
-  const k = part.shape.kind;
+  const k = part.shape.kind === 'stacked' ? 'box' : part.shape.kind;
   const off = Math.max(6, 0.14 * Math.max(w, h, d));
   const gap = off * 0.18;
   const out: Dim[] = [];

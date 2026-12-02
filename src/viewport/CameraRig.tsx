@@ -23,7 +23,7 @@ export function CameraRig() {
     const ids = new Set<string>();
     const visit = (id: string) => { ids.add(id); (project.children[id] ?? []).forEach(visit); };
     // nothing selected: what you are working on, else everything
-    (selection.length ? selection : useStore.getState().focus?.ids ?? []).forEach(visit);
+    (selection.length && req.kind !== 'home' ? selection : useStore.getState().focus?.ids ?? []).forEach(visit);
     const box = new THREE.Box3();
     for (const n of Object.values(project.nodes)) {
       if (n.type !== 'part' || !n.visible || (ids.size && !ids.has(n.id))) continue;
@@ -34,7 +34,7 @@ export function CameraRig() {
     const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
     const cam = camera as THREE.PerspectiveCamera;
     const dist = (radius / Math.sin(THREE.MathUtils.degToRad(cam.fov) / 2)) * 1.15;
-    const dir = req.kind === 'view'
+    const dir = req.kind === 'home' ? new THREE.Vector3(0.6, 0.45, 0.66).normalize() : req.kind === 'view'
       ? new THREE.Vector3(...req.dir).normalize()
       : camera.position.clone().sub(ctl.target).normalize();
     // avoid a degenerate up vector when looking straight down

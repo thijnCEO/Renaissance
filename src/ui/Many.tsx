@@ -12,7 +12,7 @@ import { touchingPairs } from '../viewport/contacts';
 import { NumberField, Section, Toggle } from './fields';
 import { Icon } from './icons';
 
-const ONE: Record<ShapeKind, [string, string]> = { box: ['box', 'boxes'], cylinder: ['cylinder', 'cylinders'], cone: ['cone', 'cones'], sphere: ['ball', 'balls'], torus: ['ring', 'rings'], capsule: ['capsule', 'capsules'], profile: ['profile', 'profiles'], turned: ['turned part', 'turned parts'] };
+const ONE: Record<ShapeKind, [string, string]> = { box: ['box', 'boxes'], cylinder: ['cylinder', 'cylinders'], cone: ['cone', 'cones'], sphere: ['ball', 'balls'], torus: ['ring', 'rings'], capsule: ['capsule', 'capsules'], profile: ['profile', 'profiles'], turned: ['turned part', 'turned parts'], stacked: ['block with sections', 'blocks with sections'] };
 const count = (n: number, k: ShapeKind) => `${n} ${ONE[k][n === 1 ? 0 : 1]}`;
 
 function byKind(parts: Part[]) {

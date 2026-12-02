@@ -16,7 +16,7 @@ import { pairFriction, SURFACE_LABEL, type SurfaceCondition } from '../core/fric
 import { touchingPairs } from '../viewport/contacts';
 import { isRigidJoint } from '../core/model';
 import { overlapsOf } from '../viewport/interference';
-import { defaultShape, profileSection, sectionStats, type Shape, type ProfileShape } from '../core/shapes';
+import { defaultShape, shapeExtents, profileSection, sectionStats, type Shape, type ProfileShape } from '../core/shapes';
 import { NumberField, Vec3Field, Toggle, Section, Stat } from './fields';
 import { mass as fmtMass, volume as fmtVol, fixed } from './format';
 import { MaterialDialog } from './MaterialDialog';
@@ -231,11 +231,12 @@ function ShapeFields({ part }: { part: Part }) {
     case 'torus': return <>{n('Ring radius', 'radius', s.radius, 'Centre of the ring to the centre of the tube')}{n('Tube radius', 'tube', s.tube)}</>;
     case 'capsule': return <>{n('Radius', 'radius', s.radius)}{n('Length', 'length', s.length, 'Tip to tip')}</>;
     case 'profile': return <ProfileFields part={part} shape={s} />;
+    case 'stacked': return <><Stat label="Overall" value={shapeExtents(s).map((v) => +v.toFixed(2)).join(' × ') + ' mm'} /></>;
     case 'turned': return <><Stat label="Length" value={`${+turnedLength(s).toFixed(2)} mm`} /><Stat label="Widest" value={`Ø ${+(2 * turnedRadius(s)).toFixed(2)} mm`} /><SidesField part={part} /></>;
   }
 }
 
-const SHAPE_LABEL: Record<string, string> = { box: 'Box', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', torus: 'Torus', capsule: 'Capsule', profile: 'Profile', turned: 'Turned, with sections' };
+const SHAPE_LABEL: Record<string, string> = { box: 'Box', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', torus: 'Torus', capsule: 'Capsule', profile: 'Profile', turned: 'Turned, with sections', stacked: 'Block with sections' };
 
 const SIDE_PRESETS = [0, 3, 4, 5, 6, 8, 12];
 

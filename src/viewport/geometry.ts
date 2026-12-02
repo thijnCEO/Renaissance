@@ -9,6 +9,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import type { Shape, Shell } from '../core/shapes';
 import { profileSection, sidesOf, insetRadius } from '../core/shapes';
 import { bands, outline } from '../core/turned';
+import { cavity, outerSlabs, place, slabMesh } from '../core/stacked';
 import type { Project, Part } from '../core/model';
 import { cutResult, cutMesh } from '../core/cuts';
 
@@ -84,6 +85,12 @@ export function buildGeometry(shape: Shape, shell: Shell): THREE.BufferGeometry 
           g = lathe([[0, y0], [r0, y0], [r1, y1], [0, y1], [0, iy1], [rin(iy1), iy1], [rin(iy0), iy0], [0, iy0]], segs);
         }
       }
+      break;
+    }
+    case 'stacked': {
+      const soup = (chain: Parameters<typeof slabMesh>[0]) => { const m = slabMesh(chain), p = new Float32Array(m.length); for (let i = 0; i < m.length; i += 3) p.set(place(shape.axis, m[i], m[i + 1], m[i + 2]), i); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(p, 3)); q.computeVertexNormals(); return q; };
+      g = soup(outerSlabs(shape));
+      for (const c of cavity(shape, shell)) g = combine(g, soup(c));
       break;
     }
     case 'turned': {

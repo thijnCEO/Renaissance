@@ -14,16 +14,18 @@ export interface TurnedShape { kind: 'turned'; sections: TurnedSection[]; sides?
 /** A stretch of height: outside radius o0→o1; inside (empty) radius i0→i1, or null where it is solid. mm. */
 export interface Band { y0: number; y1: number; o0: number; o1: number; inner: [number, number] | null; section: number }
 
-export const turnedLength = (s: TurnedShape) => s.sections.reduce((a, x) => a + x.length, 0);
+/** anything made of sections one after another */
+type Row = { sections: { length: number }[] };
+export const turnedLength = (s: Row) => s.sections.reduce((a, x) => a + x.length, 0);
 export const turnedRadius = (s: TurnedShape) => Math.max(...s.sections.flatMap((x) => [x.bottom, x.top]));
 /** Height (part frame) where section i starts; i = number of sections gives the top. */
-export function lineY(s: TurnedShape, i: number): number {
+export function lineY(s: Row, i: number): number {
   let y = -turnedLength(s) / 2;
   for (let k = 0; k < i; k++) y += s.sections[k].length;
   return y;
 }
 /** Which section height y is in. */
-export function sectionAt(s: TurnedShape, y: number): number {
+export function sectionAt(s: Row, y: number): number {
   for (let i = 0; i < s.sections.length; i++) if (y < lineY(s, i + 1)) return i;
   return s.sections.length - 1;
 }

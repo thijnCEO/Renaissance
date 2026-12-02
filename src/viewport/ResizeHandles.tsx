@@ -7,6 +7,7 @@ import { Html, Line } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import type { Part } from '../core/model';
 import type { Shape } from '../core/shapes';
+import { acrossAxes, place, type StackedShape, type StackEnd, type StackSection } from '../core/stacked';
 import { lineY, turnedLength, type TurnedSection, type TurnedShape } from '../core/turned';
 import { rotationFromEulerDeg, m3, v3, type Vec3 } from '../core/math';
 import { theme3d } from './theme3d';
@@ -88,6 +89,32 @@ export function handlesFor(shape: Shape): HandleDef[] {
         // the line itself slides along the part
         if (low && up) out.push({ label: 'Line, from the bottom', at: [0, y, Math.max(low.top, up.bottom)], dir: [0, 1, 0], value: (s) => lineY(s as TurnedShape, i) + turnedLength(s as TurnedShape) / 2,
           apply: (s, d) => { const a = get(s)[i - 1].length, b = get(s)[i].length, m = Math.min(b - MIN, Math.max(MIN - a, d)); return { shape: edit(s, (x) => { x[i - 1].length = a + m; x[i].length = b - m; }), shift: 0 }; } });
+      }
+      break;
+    }
+    case 'stacked': {
+      const n = shape.sections.length, L = (s: Shape) => (s as StackedShape).sections, [aw, ad] = acrossAxes(shape.axis);
+      const edit = (s: Shape, f: (x: StackSection[]) => void): Shape => { const x = structuredClone(L(s)); f(x); return { ...(s as StackedShape), sections: x }; };
+      const unit = (ax: number, k = 1): P3 => { const v: P3 = [0, 0, 0]; v[ax] = k; return v; };
+      for (const sign of [1, -1] as const) {
+        const i = sign > 0 ? n - 1 : 0, e = sign > 0 ? shape.sections[i].top : shape.sections[0].bottom;
+        out.push({ label: 'Length of the end section', at: place(shape.axis, e.u, (sign * turnedLength(shape)) / 2, e.v), dir: unit(shape.axis, sign), value: (s) => L(s)[i].length,
+          apply: (s, d) => { const next = Math.max(MIN, L(s)[i].length + d); return { shape: edit(s, (x) => { x[i].length = next; }), shift: (next - L(s)[i].length) / 2 }; } });
+      }
+      for (let i = 0; i <= n; i++) {
+        const y = lineY(shape, i), low = shape.sections[i - 1]?.top, up = shape.sections[i]?.bottom, even = low && up && Math.abs(low.w - up.w) + Math.abs(low.d - up.d) + Math.abs(low.u - up.u) + Math.abs(low.v - up.v) < 1e-6;
+        // each side of the outline at a line: the side you pull moves, the opposite one stays
+        for (const [end, which] of [[low, 'low'], [up, 'up']] as const) {
+          if (!end || (which === 'up' && even)) continue;
+          for (const [size, mid, ax] of [['w', 'u', aw], ['d', 'v', ad]] as const) {
+            const sign = which === 'low' ? 1 : -1, hit = (x: StackSection[]) => [...(which === 'low' || even ? [x[i - 1]?.top] : []), ...(which === 'up' || even ? [x[i]?.bottom] : [])].filter((q): q is StackEnd => !!q);
+            const at = place(shape.axis, end.u + (size === 'w' ? (sign * end.w) / 2 : 0), y, end.v + (size === 'd' ? (sign * end.d) / 2 : 0));
+            out.push({ label: size === 'w' ? `${'XYZ'[ax]} size` : `${'XYZ'[ax]} size`, at, dir: unit(ax, sign), value: (s) => hit(L(s))[0][size],
+              apply: (s, d, sym) => ({ shape: edit(s, (x) => { for (const q of hit(x)) { const next = Math.max(0, q[size] + (sym ? 2 * d : d)); if (!sym) q[mid] += (sign * (next - q[size])) / 2; q[size] = next; } }), shift: 0 }) });
+          }
+        }
+        if (low && up) { const b = low.w * low.d > up.w * up.d ? low : up; out.push({ label: 'Line, from the start', at: place(shape.axis, b.u + b.w / 2, y, b.v + b.d / 2), dir: unit(shape.axis), value: (s) => lineY(s as StackedShape, i) + turnedLength(s as StackedShape) / 2,
+          apply: (s, d) => { const a = L(s)[i - 1].length, c = L(s)[i].length, m = Math.min(c - MIN, Math.max(MIN - a, d)); return { shape: edit(s, (x) => { x[i - 1].length = a + m; x[i].length = c - m; }), shift: 0 }; } }); }
       }
       break;
     }

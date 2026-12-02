@@ -356,3 +356,4 @@
 
 **Outcome (#46, step 1):** sliding in a bore fixed. Round pins collide as exact capsules; the pin slides out at 60° and friction holds it at 20°, as in real life. Verified in tests and in the browser. Next: step 3 (eyebrows).
 **Outcome (#46, steps 3–4):** eyebrows removed (dot + words, no mouse focus rings) and the collision report ignores intended joins. Both verified in both themes. Next: step 5 (rigid-cluster editing).
+**Outcome (#46, step 5):** rigid-cluster editing plus ⌥-detach, with keymap/cheatsheet updated; verified with real mouse drags in the browser. Next: step 6 (grab-and-drag in Play/pause).

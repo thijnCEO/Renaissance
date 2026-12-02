@@ -42,7 +42,8 @@ export function ArmillaryGizmo({
   mode: GizmoMode;
   /** centres of other parts: moving items softly snap into line with them */
   snapTargets?: SnapTarget[];
-  onStart: () => void;
+  /** altKey: ⌥ held when the drag started (detach from rigidly joined parts) */
+  onStart: (mods: { altKey: boolean }) => void;
   onDrag: (d: GizmoDelta) => void;
   onEnd: () => void;
 }) {
@@ -86,7 +87,7 @@ export function ArmillaryGizmo({
     if (!start) return;
     setDrag({ handle: h, plane, center, start, lastAngle: 0, total: 0 });
     setOrbit(false);
-    onStart();
+    onStart({ altKey: !!e.nativeEvent?.altKey });
   };
 
   const move = (e: ThreeEvent<PointerEvent>) => {

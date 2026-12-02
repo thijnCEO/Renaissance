@@ -7,7 +7,7 @@
 
 import type { Vec3, Mat3 } from './math';
 import { m3, v3 } from './math';
-import { ROOT, descendantParts, worldTransform, jointWorldPoint, type Joint, type Part, type Project } from './model';
+import { ROOT, descendantParts, worldTransform, jointWorldPoint, isRigidJoint, type Joint, type Part, type Project } from './model';
 import { shapeProps, sectionFactors, sidesOf, insetRadius, wingSection } from './shapes';
 
 export const jointsOf = (p: Project): Joint[] => p.joints ?? [];
@@ -193,3 +193,41 @@ export const sectionBending = (sec: Section, M: Vec3) => ({
 
 export type { Mat3 };
 export { m3, shapeProps };
+
+// ─── Rigid clusters ───────────────────────────────────────────────────────
+// Parts joined by rigid connections (fused / glued / bolted / press-fit) are one solid thing: they move
+// together when edited and become one rigid body in Play. One definition, shared by both (session 2).
+
+
+/** Union-find over rigid connections: returns a function giving each part's cluster root. */
+export function rigidRoots(p: Project): (id: string) => string {
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    if (!parent.has(x)) parent.set(x, x);
+    while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x)!)!); x = parent.get(x)!; }
+    return x;
+  };
+  for (const j of p.joints ?? []) if (p.nodes[j.a] && p.nodes[j.b] && isRigidJoint(j.kind)) parent.set(find(j.a), find(j.b));
+  return find;
+}
+
+/** Every part rigidly connected (directly or through others) to any of the given parts, including them. */
+export function rigidClusterOf(p: Project, partIds: string[]): string[] {
+  const find = rigidRoots(p);
+  const roots = new Set(partIds.map(find));
+  return Object.values(p.nodes).filter((n) => n.type === 'part' && roots.has(find(n.id))).map((n) => n.id);
+}
+
+/**
+ * What moves when the user moves `ids` (parts or groups): `moving` = the nodes and their descendants;
+ * `riders` = parts outside that set that are rigidly joined to a moving part (they must come along —
+ * one solid thing), excluding parts that already move because an ancestor group moves.
+ */
+export function rigidRiders(p: Project, ids: string[]): { moving: Set<string>; riders: string[] } {
+  const moving = new Set<string>();
+  const visit = (id: string) => { moving.add(id); (p.children[id] ?? []).forEach(visit); };
+  ids.forEach(visit);
+  const movingParts = [...moving].filter((id) => p.nodes[id]?.type === 'part');
+  const movesWithAncestor = (id: string) => { for (let n = p.nodes[id]; n?.parentId; n = p.nodes[n.parentId]) if (moving.has(n.parentId)) return true; return false; };
+  return { moving, riders: rigidClusterOf(p, movingParts).filter((id) => !moving.has(id) && !movesWithAncestor(id)) };
+}

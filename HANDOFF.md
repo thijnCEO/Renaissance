@@ -1,13 +1,13 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: end of session 2 (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (78 tests, build OK).
+> Last updated: end of session 2 (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (81 tests, build OK).
 
 ## 0. Work in progress right now — READ FIRST
 
 **Who did what:** `docs/SESSIONS.md` (session ledger — add your row when you start). `main` = latest; session 2 worked on `claude/inspiring-sagan-e9zyf6` and merged into `main` after each step.
 
-**State (end of session 2):** green — typecheck clean, **78 tests pass**, build OK. Verified in the browser: Examples → "Pin hinge, built from parts" → Space → the top leaf swings down onto the stop post and stays on its pin (`docs/screenshots/verification/21–22`).
+**State (end of session 2):** green — typecheck clean, **81 tests pass**, build OK. Verified in the browser: Examples → "Pin hinge, built from parts" → Space → the top leaf swings down onto the stop post and stays on its pin (`docs/screenshots/verification/21–22`).
 
 **Done in session 2:**
 - Planning: `docs/plan.md` (steps 1–7 with files, tests, risks). Owner answered the open questions (#42, below).
@@ -28,7 +28,7 @@ Every owner prompt verbatim + interpretation: `docs/PROMPT_LOG.md` (#1–#42). S
 2. ~~Remove preset mechanisms~~ done. **Then: friction pairs** (owner #44): pair table + dry/lubricated condition + static vs kinetic μ, with a Why? — full spec in `docs/plan.md` "Friction pairs" (note the Rapier per-pair limitation; decide together with step 1).
 3. ~~Eyebrows~~ done: every inset accent bar is removed (toasts, callouts, gizmo readout, assistant messages, concept items, quick prompt, snap tag). Status is now a 6 px dot plus words. `:focus:not(:focus-visible)` removes mouse-click focus rings; keyboard focus keeps its outline. Verified in both themes (`verification/25–26`).
 4. ~~Collision report~~ done: `splitJoined()` in `src/viewport/interference.ts`. Pairs joined by fused/glued/bolted/press are listed as "N joined contacts (intended)"; only real overlaps are listed. Tested on the pin hinge (0 overlaps, 9 joined) and on the wrong-way pin (pin overlaps reported).
-5. **Rigid-cluster editing** (edit mode = free CAD placement; the cluster moves together). Owner: key choice is ours but **update `src/app/keymap.ts` + the `?` cheatsheet**. Default: ⌥ at drag start = detach, ⌥ during drag = fine.
+5. ~~Rigid-cluster editing~~ done. One definition of "one solid thing": `rigidRoots` / `rigidClusterOf` / `rigidRiders` in `src/core/structure.ts`, also used by `buildSimScene`. Gizmo drags, typed moves (`G X 20 ⏎`), arrow nudges and turns carry every part that is fused/glued/bolted/press-fit to the selection; parts only held by contact (a loose pin) stay. Holding **⌥ as the drag starts** detaches: the rigid joints to the riders are removed in the same undo step, with the toast "Detached from X — ⌘Z to reattach". ⌥ pressed *during* a drag still means fine steps. Keymap + cheatsheet updated. Turns with riders rotate everything about the selection's centre. Verified in the browser with real mouse drags (store values: leaf and knuckle +17 mm, pin stays; ⌥-drag → 9→8 joints + notice; ⌘Z → 9 again). Dev-only hook: `window.__renaissance = { store, camera, size }` (`src/main.tsx`, `Viewport.tsx` `DevExpose`) for browser checks. Tests: `src/app/rigid-edit.test.ts`.
 6. **Grab-and-drag only in Play / pause** (owner #42) — spring hand replacing `pushPart` (`src/sim/controller.ts` ~76, `Viewport.tsx` ~220); the Play bar still says "Click a part to push it".
 7. Then holes & cuts (manifold-3d; Rapier 0.21 has `convexDecomposition`/`voxels` for colliders), clearance measurement, pull-out tool, loop cuts, air layer, heat layer, flight paths, live AI test (owner adds the key later).
 - Small follow-up: Play could warn when it starts with unjoined parts overlapping ("real parts can't overlap") instead of letting the solver push them apart.

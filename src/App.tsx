@@ -136,6 +136,8 @@ function ViewOverlay() {
   const setView = useStore((s) => s.setView);
   const interference = useStore((s) => s.interference);
   const setInterference = useStore((s) => s.setInterference);
+  const notice = useStore((s) => s.notice);
+  const setNotice = useStore((s) => s.setNotice);
   const project = useStore((s) => s.project);
   const [checking, setChecking] = useState(false);
   // Section cut reaches the whole model, including parts flung out by the exploded view.
@@ -176,6 +178,12 @@ function ViewOverlay() {
           <Icon name="clash" size={15} /> {checking ? 'Checking…' : 'Check collisions'}
         </button>
       </div>
+      {notice && (
+        <div className="toast ok">
+          {notice}
+          <button className="toast-close" onClick={() => setNotice(null)}><Icon name="close" size={10} /></button>
+        </div>
+      )}
       {interference && (() => {
         const { overlaps, joined } = splitJoined(project, interference);
         const joinedNote = joined.length ? `${joined.length} joined contact${joined.length > 1 ? 's' : ''} (fused, glued, bolted or press-fit — intended).` : '';

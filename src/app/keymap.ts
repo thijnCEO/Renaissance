@@ -5,6 +5,7 @@
 import { useStore, type GizmoMode } from './store';
 import { saveProject, openProject, exportSTL } from './files';
 import { checkInterference } from '../viewport/interference';
+import { rigidRiders } from '../core/structure';
 import { rotationFromEulerDeg, m3, v3, type Vec3 } from '../core/math';
 import { worldTransform } from '../core/model';
 import { eulerFromMatrix } from './store';
@@ -36,10 +37,12 @@ function startQuick(op: 'move' | 'rotate' | 'size', gizmo: GizmoMode) {
 export function nudge(axis: 0 | 1 | 2, mm: number) {
   const { selection, commit, project } = st();
   if (!selection.length) return;
+  // parts rigidly joined to the selection come along (one solid thing)
+  const nodes = [...selection, ...rigidRiders(project, selection).riders];
   commit((p) => {
-    for (const id of selection) {
+    for (const id of nodes) {
       const n = p.nodes[id];
-      if (!n || (n.parentId && selection.includes(n.parentId))) continue;
+      if (!n || (n.parentId && nodes.includes(n.parentId))) continue;
       const parentR = n.parentId ? worldTransform(project.nodes, n.parentId).R : m3.identity();
       const d: Vec3 = [0, 0, 0]; d[axis] = mm;
       n.position = v3.add(n.position, m3.mulVec(m3.transpose(parentR), d)).map((x) => Math.round(x * 1000) / 1000) as Vec3;
@@ -47,19 +50,28 @@ export function nudge(axis: 0 | 1 | 2, mm: number) {
   });
 }
 
-/** Rotate selected nodes about a world axis through their own origin. */
 export function turn(axis: 0 | 1 | 2, deg: number) {
   const { selection, commit, project } = st();
   if (!selection.length) return;
   const e: Vec3 = [0, 0, 0]; e[axis] = deg;
   const Rw = rotationFromEulerDeg(e);
+  const riders = rigidRiders(project, selection).riders;
+  // with joined parts, everything turns rigidly about the selection's centre; otherwise each turns in place
+  const pivot: Vec3 | null = riders.length
+    ? v3.scale(selection.reduce((a, id) => v3.add(a, worldTransform(project.nodes, id).t), [0, 0, 0] as Vec3), 1 / selection.length)
+    : null;
+  const nodes = [...selection, ...riders];
   commit((p) => {
-    for (const id of selection) {
+    for (const id of nodes) {
       const n = p.nodes[id];
-      if (!n) continue;
-      const parentR = n.parentId ? worldTransform(project.nodes, n.parentId).R : m3.identity();
-      const world = m3.mul(parentR, rotationFromEulerDeg(n.rotation));
-      n.rotation = eulerFromMatrix(m3.mul(m3.transpose(parentR), m3.mul(Rw, world))).map((x) => Math.round(x * 1000) / 1000) as Vec3;
+      if (!n || (n.parentId && nodes.includes(n.parentId))) continue;
+      const parent = n.parentId ? worldTransform(project.nodes, n.parentId) : { R: m3.identity(), t: [0, 0, 0] as Vec3 };
+      const w = worldTransform(project.nodes, id);
+      n.rotation = eulerFromMatrix(m3.mul(m3.transpose(parent.R), m3.mul(Rw, w.R))).map((x) => Math.round(x * 1000) / 1000) as Vec3;
+      if (pivot) {
+        const wt = v3.add(pivot, m3.mulVec(Rw, v3.sub(w.t, pivot)));
+        n.position = m3.mulVec(m3.transpose(parent.R), v3.sub(wt, parent.t)).map((x) => Math.round(x * 1000) / 1000) as Vec3;
+      }
     }
   });
 }
@@ -118,7 +130,9 @@ export const BINDINGS: Binding[] = [
   { group: 'Transform', keys: ['PgUp', 'PgDn'], label: 'Nudge up / down (Y)', match: (e) => e.key === 'PageUp' || e.key === 'PageDown', run: (e) => nudge(1, (e.key === 'PageUp' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['[', ']'], label: 'Turn 15° about vertical (⇧ 5°)', match: (e) => !cmd(e) && (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}'), run: (e) => turn(1, (e.key === ']' || e.key === '}' ? -1 : 1) * (e.shiftKey ? 5 : 15)) },
   { group: 'Transform', keys: ['Drag ⇧'], label: 'Coarse steps while dragging (10 mm / 15°)', match: () => false, run: () => {} },
-  { group: 'Transform', keys: ['Drag ⌥'], label: 'Fine steps while dragging (0.1 mm)', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Drag ⌥'], label: 'Fine steps — press ⌥ once the drag has started (0.1 mm)', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['⌥ + drag'], label: 'Detach: hold ⌥ as you start dragging to pull a part off the parts it is fused, glued, bolted or press-fit to (⌘Z reattaches)', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Drag'], label: 'Joined parts move together (fused, glued, bolted, press-fit = one solid thing)', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Drag ⌘'], label: 'No snapping at all while dragging', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Smart guides'], label: 'Moving parts snap into line with other parts’ centres', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Resize ⌥'], label: 'Resize symmetrically (push/pull handles)', match: () => false, run: () => {} },

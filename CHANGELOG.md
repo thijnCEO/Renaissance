@@ -4,6 +4,12 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 2)
 
+### Added — editing respects real connections
+- Moving a part (gizmo drag, typed move, arrow nudge, turn) moves everything **fused, glued, bolted or press-fit** to it: one solid thing. Parts held only by contact, like a loose pin, stay where they are.
+- **⌥ held as a drag starts detaches** the part from what it's joined to, with the toast "Detached from X — ⌘Z to reattach". One undo brings back both the position and the connection. ⌥ pressed during a drag still means fine steps. The cheatsheet (`?`) lists both.
+- Edit mode and Play share one definition of rigid clusters (`src/core/structure.ts`).
+- A dev-only browser hook (`window.__renaissance`) is used by Playwright checks.
+
 ### Changed — design and collision report
 - **Eyebrows removed**: no more curved inset accent bars on toasts, callouts, assistant messages, concept items, gizmo readouts, the quick prompt or snap tags. Status is shown as a small dot plus words, and the active concept card gets a quiet fill. No focus rings after mouse clicks; keyboard focus keeps a visible outline.
 - **Collision report** separates real overlaps from intended ones: parts joined by fused / glued / bolted / press-fit connections appear as "N joined contacts (intended)". Only overlaps that couldn't exist in real life are listed.

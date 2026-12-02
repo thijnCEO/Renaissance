@@ -55,6 +55,9 @@ interface State {
   assistantOpen: boolean;
   /** pairs of overlapping part ids from the last interference check */
   interference: [string, string][] | null;
+  /** a short message shown as a toast (e.g. "Detached from …") */
+  notice: string | null;
+  setNotice: (msg: string | null) => void;
   /** While set, consecutive commits with the same token merge into one undo step (scrubbing, nudging). */
   mergeToken: string | null;
   lastMergeToken: string | null;
@@ -131,6 +134,8 @@ export const useStore = create<State>((set, get) => ({
   rightTab: 'inspector',
   assistantOpen: false,
   interference: null,
+  notice: null,
+  setNotice: (msg) => set({ notice: msg }),
   mergeToken: null,
   lastMergeToken: null,
   filePath: null,

@@ -12,7 +12,8 @@ import { CameraRig } from './CameraRig';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { useStore, eulerFromMatrix } from '../app/store';
 import { useMass, useMaterials, useKernel } from '../app/derived';
-import { worldTransform, jointWorldPoint, type Part, type Project } from '../core/model';
+import { worldTransform, jointWorldPoint, isRigidJoint, type Part, type Project } from '../core/model';
+import { rigidClusterOf, rigidRiders } from '../core/structure';
 import { explodeOffsets, nodeBounds } from './explode';
 import { usePlay, activeSim, tick, pushPart } from '../sim/controller';
 import { m3, v3, type Vec3, type Mat3 } from '../core/math';
@@ -81,6 +82,13 @@ function useExplodeOffset(id: string | null): THREE.Vector3 {
 }
 
 /** Radial graphite (or parchment) backdrop drawn by the scene, so post-processing stays exact. */
+/** Dev only: exposes the camera so browser checks can find on-screen positions. */
+function DevExpose() {
+  const { camera, size } = useThree();
+  if (import.meta.env.DEV) Object.assign((window as unknown as { __renaissance?: Record<string, unknown> }).__renaissance ?? {}, { camera, size });
+  return null;
+}
+
 function Backdrop() {
   const { scene } = useThree();
   const theme = useStore((s) => s.view.theme);
@@ -418,6 +426,8 @@ function Gizmo() {
     const moving = new Set<string>();
     const visit = (id: string) => { moving.add(id); (project.children[id] ?? []).forEach(visit); };
     ids.forEach(visit);
+    // parts rigidly joined to the selection move with it, so they aren't guides either
+    rigidClusterOf(project, [...moving].filter((id) => project.nodes[id]?.type === 'part')).forEach((id) => moving.add(id));
     const cache = new Map<string, THREE.Box3>();
     return Object.values(project.nodes)
       .filter((n) => n.type === 'part' && !moving.has(n.id))
@@ -441,6 +451,10 @@ function Gizmo() {
     );
   }
 
+  // Parts rigidly joined (fused / glued / bolted / press-fit) to what is being moved ride along — they
+  // are one solid thing. ⌥ held when the drag starts detaches the selection from them instead.
+  const ridersOf = (p: typeof project) => rigidRiders(p, ids);
+
   const pivot = worlds.reduce((a, w) => a.add(w.pos), new THREE.Vector3()).multiplyScalar(1 / worlds.length);
   const shown = pivot.clone().add(offset);
 
@@ -463,9 +477,26 @@ function Gizmo() {
       position={shown}
       mode={mode}
       snapTargets={snapTargets}
-      onStart={() => {
-        start.current = { pivot: pivot.clone(), items: worlds.map((w) => ({ id: w.id, pos: w.pos.clone(), quat: w.quat.clone() })) };
-        useStore.getState().beginLive();
+      onStart={({ altKey }) => {
+        const st = useStore.getState();
+        st.beginLive();
+        const { moving, riders } = ridersOf(st.project);
+        let carried = riders;
+        if (altKey && riders.length) {
+          // detach: remove the rigid connections between the selection and the parts it was joined to
+          const riderSet = new Set(riders);
+          const cut = (st.project.joints ?? []).filter((j) => isRigidJoint(j.kind) && ((moving.has(j.a) && riderSet.has(j.b)) || (moving.has(j.b) && riderSet.has(j.a))));
+          st.live((p) => { const gone = new Set(cut.map((j) => j.id)); p.joints = (p.joints ?? []).filter((j) => !gone.has(j.id)); });
+          const names = [...new Set(cut.map((j) => st.project.nodes[moving.has(j.a) ? j.b : j.a]?.name))].join(', ');
+          st.setNotice(cut.length ? `Detached from ${names} — ⌘Z to reattach.` : null);
+          carried = ridersOf(useStore.getState().project).riders;
+        }
+        const riderWorlds = carried.map((id) => {
+          const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+          worldMatrix(useStore.getState().project, id).decompose(pos, quat, scl);
+          return { id, pos, quat };
+        });
+        start.current = { pivot: pivot.clone(), items: [...worlds, ...riderWorlds].map((w) => ({ id: w.id, pos: w.pos.clone(), quat: w.quat.clone() })) };
       }}
       onDrag={(d) => {
         const s0 = start.current;
@@ -497,6 +528,7 @@ export function Viewport() {
       onPointerMissed={(e) => { if (e.type === 'click') select([]); }}
     >
       <Backdrop />
+      <DevExpose />
       <Selection>
         <Scene />
         <EffectComposer autoClear={false} multisampling={4}>

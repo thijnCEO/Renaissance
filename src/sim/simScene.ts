@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import type { Project, Part } from '../core/model';
-import { isRigidJoint } from '../core/model';
+import { rigidRoots } from '../core/structure';
 import { partMassProps, combine, type MassProps } from '../core/massProperties';
 import { symmetricEigen, m3, type Vec3 } from '../core/math';
 import { sidesOf, insetRadius } from '../core/shapes';
@@ -232,11 +232,9 @@ export function buildSimScene(project: Project): SimScene {
   const lookup = materialLookup(project);
   const parts = Object.values(project.nodes).filter((n): n is Part => n.type === 'part');
 
-  // union-find over rigid connections
-  const parent = new Map(parts.map((p) => [p.id, p.id]));
-  const find = (x: string): string => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x)!)!); x = parent.get(x)!; } return x; };
+  // rigid clusters: the same definition edit mode uses (core/structure.ts)
+  const find = rigidRoots(project);
   const joints = (project.joints ?? []).filter((j) => project.nodes[j.a] && project.nodes[j.b]);
-  for (const j of joints) if (isRigidJoint(j.kind)) parent.set(find(j.a), find(j.b));
 
   const clusters = new Map<string, string[]>();
   for (const p of parts) (clusters.get(find(p.id)) ?? clusters.set(find(p.id), []).get(find(p.id))!).push(p.id);

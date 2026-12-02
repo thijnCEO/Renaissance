@@ -358,3 +358,8 @@
 **Outcome (#46, steps 3–4):** eyebrows removed (dot + words, no mouse focus rings) and the collision report ignores intended joins. Both verified in both themes. Next: step 5 (rigid-cluster editing).
 **Outcome (#46, step 5):** rigid-cluster editing plus ⌥-detach, with keymap/cheatsheet updated; verified with real mouse drags in the browser. Next: step 6 (grab-and-drag in Play/pause).
 **Outcome (#46, step 6):** the spring hand in Play/pause, verified in the browser. Stiffer contacts were needed (1/960 s, 240 Hz). Found a second Rapier contact weakness, thin walls under hard levering; documented, and evaluating Jolt is now the top idea. Next: step 7 (holes & cuts).
+
+### 47
+> Am I crazy or is this not a new session?
+
+**Answer given:** correct, it is the same session (session 2). The #46 brief was pasted into this session, and I read it as "continue here", so steps 1 and 3–6 were all done in session 2. A new session only starts when the owner opens one in the Claude app, or asks me to start one for them.

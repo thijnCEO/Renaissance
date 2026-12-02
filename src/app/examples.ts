@@ -306,8 +306,10 @@ export function bladedRotorExample(o: { blades?: number; wind?: number; joined?:
  * reads lift, drag and whether the nose returns into the wind — from the shape alone.
  * Not in it yet: a motor for the fan (and the shared airflow that would turn its push into thrust).
  */
-export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'folded' | 'out'; cargo?: boolean } = {}): Project {
-  const { airspeed = 40, aoa = 4, wings = 'out', cargo = true } = o;
+export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'folded' | 'out'; cargo?: boolean; build?: 'plastic' | 'foam' } = {}): Project {
+  const { airspeed = 40, aoa = 4, wings = 'out', cargo = true, build = 'plastic' } = o;
+  // wing thickness, mm: a hollow printed wing needs room inside for its ribs (owner #108); foam is solid
+  const WT = build === 'plastic' ? 14 : 8, HW = WT / 2;
   const p = emptyProject();
   p.name = 'The Humboldt — diamond-wing drone (concept #2)';
   const Y = 400;
@@ -315,11 +317,11 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
   const fuse = (a: string, b: string, w: [number, number, number]) => (p.joints ??= []).push({ id: `j${n++}`, a, b, kind: 'fused', point: worldToLocal(p.nodes, a, w) });
   // fuselage: sections along its own Y, turned so +Y points down the tail (+X); first section = the nose
   part(p, {
-    id: 'body', name: 'Fuselage (carbon monocoque)', materialId: 'cfrp-qi', position: [0, Y, 0], rotation: [0, 0, -90],
+    id: 'body', name: 'Fuselage (LW-PLA shell)', materialId: 'lw-pla', position: [0, Y, 0], rotation: [0, 0, -90],
     shape: { kind: 'turned', sections: [{ length: 320, bottom: 2, top: 55 }, { length: 600, bottom: 55, top: 55 }, { length: 880, bottom: 55, top: 8 }] },
-    shell: { hollow: true, wall: 0.8, openEnds: false },   // 0.8 mm carbon skin: light (owner #106)
+    shell: { hollow: true, wall: 0.8, openEnds: false },   // 0.8 mm printed LW-PLA shell (owner #106, #109)
   });
-  part(p, { id: 'pitot', name: 'Pitot probe', materialId: 'ss-304', shape: { kind: 'cylinder', radius: 2, length: 70 }, position: [-925, Y, 0], rotation: [0, 0, 90] });
+  part(p, { id: 'pitot', name: 'Pitot probe', materialId: 'pla', shape: { kind: 'cylinder', radius: 2, length: 70 }, position: [-925, Y, 0], rotation: [0, 0, 90] });
   fuse('body', 'pitot', [-895, Y, 0]);
   // the wing's outline in plan (x along the body, s across the span): a long diamond from just behind the nose
   // to near the tail, its edges curving in like a manta's (concept #2) — then mirrored to the other side
@@ -332,7 +334,52 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
   const outline: [number, number][] = [...half, ...half.slice(1, -1).reverse().map(([x, s2]) => [x, -s2] as [number, number])];
   // outline in the part's XY (X along the body, Y across the span); stretched 8 mm along its Z; turned so that
   // Y → world Z (span) and Z → world −Y (thickness): flat, at the fuselage's middle
-  part(p, { id: 'wing', name: 'Diamond wing (foam core)', materialId: 'xps', shape: { kind: 'profile', length: 8, outline: { from: 'points', points: outline.map(([x, s2]) => [x, -s2] as [number, number]) } }, position: [0, Y, 0], rotation: [90, 0, 0] });
+  let plasticRibs: { id: string; z: number; xt: number }[] = [];
+  const plan = { from: 'points' as const, points: outline.map(([x, s2]) => [x, -s2] as [number, number]) };
+  if (build === 'foam') {
+    part(p, { id: 'wing', name: 'Diamond wing (foam core)', materialId: 'xps', shape: { kind: 'profile', length: WT, outline: plan }, position: [0, Y, 0], rotation: [90, 0, 0] });
+  } else {
+    // hollow printed wing (owner #108): the outline as a 1 mm PLA wall, a 0.45 mm skin top and bottom (one
+    // printed line), and inside a spanwise spar and chordwise ribs that keep the skins apart and carry the bending
+    const SKIN = 0.5, IN = WT - 2 * SKIN;   // 0.5 mm: what outdoor printed planes use (0.4 indoor)
+    part(p, { id: 'wing', name: 'Wing edge wall (LW-PLA, hollow)', materialId: 'lw-pla', shape: { kind: 'profile', length: WT, outline: plan }, shell: { hollow: true, wall: 1, openEnds: true }, position: [0, Y, 0], rotation: [90, 0, 0] });
+    for (const [id, y, nm] of [['wingTop', Y + HW - SKIN / 2, 'top'], ['wingBot', Y - HW + SKIN / 2, 'bottom']] as const) {
+      part(p, { id, name: `Wing skin ${nm} (LW-PLA 0.5 mm)`, materialId: 'lw-pla', shape: { kind: 'profile', length: SKIN, outline: plan }, position: [0, y, 0], rotation: [90, 0, 0] });
+      fuse('wing', id, [-700 + 3, y, 0]);
+    }
+    // where the wing is at span s: its leading and trailing x (the outline crossed by the line s = const)
+    const chordAt = (sq: number): [number, number] => {
+      const xs: number[] = [];
+      for (let i = 0; i < half.length - 1; i++) {
+        const [x0, s0] = half[i], [x1, s1] = half[i + 1];
+        if ((s0 - sq) * (s1 - sq) <= 0 && s0 !== s1) xs.push(x0 + ((sq - s0) / (s1 - s0)) * (x1 - x0));
+      }
+      return [Math.min(...xs), Math.max(...xs)];
+    };
+    const CLEAR = 1;   // a rib's ends meet the 1 mm edge wall (printed as one piece with it)
+    const ribs: { id: string; z: number; xt: number }[] = [];
+    for (const sq of [110, 230, 350, 470, 580]) for (const side of [1, -1]) {
+      const [xl, xt] = chordAt(sq), len = xt - xl - 2 * CLEAR;
+      const id = `rib${side > 0 ? 'L' : 'R'}${sq}`;
+      part(p, { id, name: `Rib ${side > 0 ? 'left' : 'right'} at ${sq} mm`, materialId: 'lw-pla', shape: { kind: 'box', width: len, height: IN, depth: 0.8, fillet: 0 }, position: [(xl + xt) / 2, Y, -sq * side] });
+      fuse('wingBot', id, [(xl + xt) / 2, Y - HW + SKIN, -sq * side]);
+      fuse('wingTop', id, [(xl + xt) / 2, Y + HW - SKIN, -sq * side]);
+      fuse('wing', id, [xl + CLEAR, Y, -sq * side]);
+      ribs.push({ id, z: -sq * side, xt });
+    }
+    // the spar: spanwise, where the wing is deep enough all the way out to the last ribs
+    const [l5, t5] = chordAt(600), xsp = (l5 + t5) / 2;
+    part(p, { id: 'spar', name: 'Main spar (solid PLA 2 mm — no carbon rod: PLA only)', materialId: 'pla', shape: { kind: 'box', width: 2, height: IN, depth: 1200, fillet: 0 }, position: [xsp, Y, 0] });
+    fuse('wingBot', 'spar', [xsp, Y - HW + SKIN, 300]);
+    fuse('wingTop', 'spar', [xsp, Y + HW - SKIN, -300]);
+    fuse('wing', 'spar', [xsp, Y, 300]);
+    for (const r of ribs) fuse('spar', r.id, [xsp, Y, r.z]);            // ribs cross the spar: one printed lattice
+    // the fuselage passes through both skins and the spar: bonded where they meet it
+    fuse('body', 'wingTop', [0, Y + HW - SKIN / 2, 0]);
+    fuse('body', 'wingBot', [0, Y - HW + SKIN / 2, 0]);
+    fuse('body', 'spar', [xsp, Y, 0]);
+    plasticRibs = ribs;
+  }
   fuse('body', 'wing', [0, Y, 0]);
   // trailing flaps: thin carbon plates along the wing's trailing edges (70 mm deep, 10 mm of it under the
   // edge where they are bonded), one per side, placed from the edge's own position and direction at s = 300
@@ -345,36 +392,45 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
     if (nx < 0) { nx = -nx; nz = -nz; }                     // the side facing the tail
     const ex = trailing[ti][0], ez = -trailing[ti][1] * side;
     const id = side > 0 ? 'flapL' : 'flapR';
-    part(p, { id, name: `Trailing flap ${side > 0 ? 'left' : 'right'}`, materialId: 'cfrp-qi', shape: { kind: 'box', width: 70, height: 1, depth: 160, fillet: 0 }, position: [ex + nx * 25, Y, ez + nz * 25], rotation: [0, (Math.atan2(tx, tz) * 180) / Math.PI + 90, 0] });
+    part(p, { id, name: `Trailing flap ${side > 0 ? 'left' : 'right'}`, materialId: 'lw-pla', shape: { kind: 'box', width: 70, height: 1, depth: 160, fillet: 0 }, position: [ex + nx * 25, Y, ez + nz * 25], rotation: [0, (Math.atan2(tx, tz) * 180) / Math.PI, 0] });   // its 160 mm side (Z) along the edge, 70 mm (X) behind it
     fuse('wing', id, [ex - nx * 5, Y, ez - nz * 5]);
+    // a rib whose trailing end reaches under this flap is bonded to it there
+    // which rib runs under this flap: walk back along each rib's last 100 mm and test the flap's footprint in
+    // plan (160 mm along the edge, from 10 mm under the edge to 60 mm behind it)
+    const cxF = ex + nx * 25, czF = ez + nz * 25, ux = tx / tl, uz = tz / tl;
+    for (const r of plasticRibs) for (let k = 1; k <= 100; k++) {
+      const px = r.xt - k, u = (px - cxF) * ux + (r.z - czF) * uz, w = (px - cxF) * nx + (r.z - czF) * nz;
+      if (Math.abs(u) < 80 && Math.abs(w) < 35) { fuse(r.id, id, [px, Y, r.z]); break; }
+    }
   }
   // ducted fan above the tail: pylon, duct (open both ends), hub and blades
   const fx = 470, fy = Y + 92;
-  part(p, { id: 'pylon', name: 'Fan pylon', materialId: 'cfrp-qi', shape: { kind: 'box', width: 80, height: 36, depth: 6, fillet: 0 }, position: [fx, Y + 22, 0] });   // from the wing's top (Y+4) to the duct (fy − 52)
+  part(p, { id: 'pylon', name: 'Fan pylon', materialId: 'lw-pla', shape: { kind: 'box', width: 80, height: 40 - HW, depth: 6, fillet: 0 }, position: [fx, Y + HW + (40 - HW) / 2, 0] });   // from the wing's top to the duct (fy − 52)
   fuse('body', 'pylon', [fx, Y + 22, 0]);
-  fuse('wing', 'pylon', [fx, Y + 4, 0]);        // it stands on the wing too (8 mm thick: top at Y + 4)
-  part(p, { id: 'duct', name: 'Fan duct', materialId: 'cfrp-qi', shape: { kind: 'cylinder', radius: 52, length: 100 }, shell: { hollow: true, wall: 1, openEnds: true }, position: [fx, fy, 0], rotation: [0, 0, 90] });
+  fuse(build === 'plastic' ? 'wingTop' : 'wing', 'pylon', [fx, Y + HW, 0]);        // it stands on the wing's top too
+  if (build === 'plastic') fuse('wing', 'pylon', [fx, Y + HW, 0]);
+  part(p, { id: 'duct', name: 'Fan duct', materialId: 'lw-pla', shape: { kind: 'cylinder', radius: 52, length: 100 }, shell: { hollow: true, wall: 1, openEnds: true }, position: [fx, fy, 0], rotation: [0, 0, 90] });
   fuse('pylon', 'duct', [fx, fy - 50, 0]);
-  part(p, { id: 'fanHub', name: 'Fan hub', materialId: 'al-6061-t6', shape: { kind: 'cone', radiusBottom: 4, radiusTop: 16, length: 40 }, position: [fx - 10, fy, 0], rotation: [0, 0, -90] });
+  part(p, { id: 'fanHub', name: 'Fan hub', materialId: 'pla', shape: { kind: 'cone', radiusBottom: 4, radiusTop: 16, length: 40 }, position: [fx - 10, fy, 0], rotation: [0, 0, -90] });
   for (let k = 0; k < 7; k++) {
     const phi = (k * 360) / 7, D = Math.PI / 180;
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), phi * D).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 55 * D));
     const c = new THREE.Vector3(0, 25, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), phi * D).add(new THREE.Vector3(fx - 10, fy, 0));   // r 8–42: from inside the hub to 8 mm short of the duct
     const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
-    part(p, { id: `fan${k}`, name: `Fan blade ${k + 1}`, materialId: 'cfrp-qi', shape: { kind: 'box', width: 14, height: 34, depth: 1, fillet: 0 }, position: [c.x, c.y, c.z], rotation: [e.x / D, e.y / D, e.z / D] });
+    part(p, { id: `fan${k}`, name: `Fan blade ${k + 1}`, materialId: 'lw-pla', shape: { kind: 'box', width: 14, height: 34, depth: 1, fillet: 0 }, position: [c.x, c.y, c.z], rotation: [e.x / D, e.y / D, e.z / D] });
     fuse('fanHub', `fan${k}`, [fx - 10, fy + 9 * Math.cos(phi * D), 9 * Math.sin(phi * D)]);
   }
   // the hub on a strut down to the duct's wall, so the fan is held
   // behind the blades, from the duct's floor up into the wide rear of the hub
-  part(p, { id: 'fanStrut', name: 'Fan strut', materialId: 'cfrp-qi', shape: { kind: 'box', width: 8, height: 38, depth: 3, fillet: 0 }, position: [fx + 6, fy - 32, 0] });
+  part(p, { id: 'fanStrut', name: 'Fan strut', materialId: 'lw-pla', shape: { kind: 'box', width: 8, height: 38, depth: 3, fillet: 0 }, position: [fx + 6, fy - 32, 0] });
   fuse('duct', 'fanStrut', [fx + 6, fy - 50.5, 0]);
   fuse('fanStrut', 'fanHub', [fx + 6, fy - 13.5, 0]);
   // tail: a small fin up, two small planes out, at the very end of the taper
-  part(p, { id: 'finV', name: 'Tail fin', materialId: 'cfrp-qi', shape: { kind: 'box', width: 110, height: 70, depth: 1.5, fillet: 0 }, position: [835, Y + 38, 0], rotation: [0, 0, -12] });
+  part(p, { id: 'finV', name: 'Tail fin', materialId: 'lw-pla', shape: { kind: 'box', width: 110, height: 70, depth: 1.5, fillet: 0 }, position: [835, Y + 38, 0], rotation: [0, 0, -12] });
   fuse('body', 'finV', [840, Y + 8, 0]);
   for (const side of [1, -1]) {
     const id = side > 0 ? 'finL' : 'finR';
-    part(p, { id, name: `Tail plane ${side > 0 ? 'left' : 'right'}`, materialId: 'cfrp-qi', shape: { kind: 'box', width: 90, height: 1.5, depth: 70, fillet: 0 }, position: [845, Y, side * 40] });
+    part(p, { id, name: `Tail plane ${side > 0 ? 'left' : 'right'}`, materialId: 'lw-pla', shape: { kind: 'box', width: 90, height: 1.5, depth: 70, fillet: 0 }, position: [845, Y, side * 40] });
     fuse('body', id, [845, Y, side * 8]);
   }
   // ── outer wings (owner #106): foam panels stowed flat under the main wing, each turned by a real servo
@@ -390,22 +446,22 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
     const d = wings === 'out' ? outDir : stow;
     // plan (x, s) → world (x, z = −s); the panel's long side (its Z) along d, its inner end 20 mm past the pin
     const dx = d.x, dz = -d.y * side;
-    const c: [number, number, number] = [pin.x + dx * (panelL / 2 - 20), Y - 4 - panelT / 2 - 0.5, -pin.s * side + dz * (panelL / 2 - 20)];
-    part(p, { id, name: `Outer wing ${side > 0 ? 'left' : 'right'} (folds out)`, materialId: 'xps', shape: { kind: 'box', width: panelC, height: panelT, depth: panelL, fillet: 0 }, position: c, rotation: [0, (Math.atan2(dx, dz) * 180) / Math.PI, 0] });
+    const c: [number, number, number] = [pin.x + dx * (panelL / 2 - 20), Y - HW - panelT / 2 - 0.5, -pin.s * side + dz * (panelL / 2 - 20)];
+    part(p, { id, name: `Outer wing ${side > 0 ? 'left' : 'right'} (folds out)`, materialId: build === 'plastic' ? 'lw-pla' : 'xps', shape: { kind: 'box', width: panelC, height: panelT, depth: panelL, fillet: 0 }, ...(build === 'plastic' ? { shell: { hollow: true, wall: 0.5, openEnds: false } } : {}), position: c, rotation: [0, (Math.atan2(dx, dz) * 180) / Math.PI, 0] });
     // the servo's axis, in the wing's frame (its Z is world −Y): turning out is about world +Y on the left
     // (+s) side and world −Y on the right — so its "+" always swings the panel out
-    (p.devices ??= []).push({ id: `servo${side > 0 ? 'L' : 'R'}`, kind: 'servo', spec: 'mg996r', a: 'wing', b: id, point: worldToLocal(p.nodes, 'wing', [pin.x, Y - 4, -pin.s * side]), axis: [0, 0, -side], set: wings === 'out' ? 0 : SWING, on: true });
+    (p.devices ??= []).push({ id: `servo${side > 0 ? 'L' : 'R'}`, kind: 'servo', spec: 'mg996r', a: build === 'plastic' ? 'wingBot' : 'wing', b: id, point: worldToLocal(p.nodes, build === 'plastic' ? 'wingBot' : 'wing', [pin.x, Y - HW, -pin.s * side]), axis: [0, 0, -side], set: wings === 'out' ? 0 : SWING, on: true });
   }
   // ── cargo mount (owner #106): a carbon rail under the fuselage, right under the balance point so a load
   // doesn't tip the nose; brackets bolt on (M3 × 2 each) — unbolt one and bolt on another size to swap it.
   // Each bracket here is a PETG sleeve, Ø 60 inside, for a 330 ml bottle (Ø 60): held by a press fit.
   const cx = 60;
-  part(p, { id: 'rail', name: 'Cargo rail', materialId: 'cfrp-qi', shape: { kind: 'box', width: 180, height: 2, depth: 130, fillet: 0 }, position: [cx, Y - 55, 0] });   // a 2 mm carbon plate, wide enough to reach over both brackets (~75 g)
+  part(p, { id: 'rail', name: 'Cargo rail', materialId: 'pla', shape: { kind: 'box', width: 180, height: 2, depth: 130, fillet: 0 }, position: [cx, Y - 55, 0] });   // a 2 mm solid PLA plate, wide enough to reach over both brackets (~75 g)
   fuse('body', 'rail', [cx, Y - 54.5, 0]);
   if (cargo) {
     for (const side of [1, -1]) {
       const k = side > 0 ? 'L' : 'R', z = side * 36, yc = Y - 56 - 31.4;
-      part(p, { id: `bracket${k}`, name: `Bottle bracket ${side > 0 ? 'left' : 'right'} (bolted, swappable)`, materialId: 'petg', shape: { kind: 'cylinder', radius: 31.5, length: 120 }, shell: { hollow: true, wall: 1.5, openEnds: true }, position: [cx, yc, z], rotation: [0, 0, 90] });
+      part(p, { id: `bracket${k}`, name: `Bottle bracket ${side > 0 ? 'left' : 'right'} (bolted, swappable)`, materialId: 'pla', shape: { kind: 'cylinder', radius: 31.5, length: 120 }, shell: { hollow: true, wall: 1.5, openEnds: true }, position: [cx, yc, z], rotation: [0, 0, 90] });
       (p.joints ??= []).push({ id: `j${n++}`, a: 'rail', b: `bracket${k}`, kind: 'bolted', point: worldToLocal(p.nodes, 'rail', [cx, Y - 56, z]), fastener: { size: 'M3', count: 2 } });
       // a 330 ml long-neck bottle: glass, body Ø 60 × 150, shoulder, neck Ø 26; neck forward (less drag)
       part(p, { id: `bottle${k}`, name: `Beer bottle ${side > 0 ? 'left' : 'right'} (glass)`, materialId: 'glass', shape: { kind: 'turned', sections: [{ length: 150, bottom: 30, top: 30 }, { length: 50, bottom: 30, top: 13 }, { length: 30, bottom: 13, top: 13 }] }, shell: { hollow: true, wall: 3, openEnds: false }, position: [cx - 40, yc, z], rotation: [0, 0, 90] });

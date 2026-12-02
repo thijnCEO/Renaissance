@@ -28,6 +28,12 @@ describe('The Humboldt (#105, #106)', () => {
     }
   });
 
+  it('is printed from PLA only (LW-PLA shells, solid PLA where it must be stiff); only the cargo is glass and beer (#109)', () => {
+    const mats = new Set(Object.values(humboldtExample().nodes).map((n) => (n as Part).materialId));
+    expect([...mats].sort()).toEqual(['glass', 'lw-pla', 'pla', 'water']);
+    expect([...new Set(Object.values(humboldtExample({ cargo: false }).nodes).map((n) => (n as Part).materialId))].sort()).toEqual(['lw-pla', 'pla']);
+  });
+
   it('is light, and two beers sit under its balance point (they barely move it)', () => {
     const read = (cargo: boolean) => { const k = buildKernel(humboldtExample({ cargo })); return { M: k.get('model', 'M') as number, com: k.get('model', 'cg') as number[] }; };
     const empty = read(false), full = read(true);

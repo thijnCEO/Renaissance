@@ -783,3 +783,18 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation:** the servo shouldn't carry the air load on the fold-out wing; find what holds it (lock, stop, stronger wing). **Answer (numbers, 40 m/s, panel 380 × 140 mm):** drag ≈ C_d 0.05 × 980 Pa × 0.053 m² ≈ 2.6 N, ~0.11 m from the pin → ≈ 0.3 N·m trying to fold the panel back (MG996R holds 0.92, SG90 0.18). The bigger load is the panel's lift: ~1.3 N per panel cruising, ~4 N in a 3 g pull-up, ~0.17 m from the pin → up to ~0.7 N·m bending the pin — taken by the pin and the wing around it, not the servo. Over the 14 mm between the plates that is ~50 N pressing on the pin's bore; foam (XPS ≈ 0.25 MPa) needs ~2 cm² to carry that, a 4 mm pin in foam gives ~0.3 cm² → it would crush. Suggested: swing the panel so the air pushes it INTO a hard stop when open (the owner's sketch: drag then holds it, servo only moves it), a push-to-release latch in a groove (idea 2) for gusts/negative g, 1 mm carbon doubler plates (~30 × 30 mm) round the pin on wing and panel. Magnets (idea 1): a 10 × 3 mm N42 disc pulls ~15–20 N straight, only ~3–4 N sideways → fine as a detent next to the stop, not as the main lock.
 
+### 108
+> hollow wings with a bracket structure inside. plastic wings.
+
+**Outcome:** printed wing: the outline as a 1 mm edge wall, 0.5 mm skins top and bottom (14 mm thick), 10 chordwise ribs cut to the real chord at their span, a spanwise spar; all fused (one printed lattice); outer fold-out wings hollow too. Foam version kept (`build: 'foam'`).
+
+### 109
+> now front aerodynamics. how much drag does it have? what is the acceleration needed to take of horizontally. and how much thrust? and i want pla only. lightweight for 3d printing or actually dig what people use to build drones
+
+**Research:** printed RC planes use LW-PLA (foaming PLA: colorFabb spec 0.40–0.48 g/cm³ fully foamed; CNC Kitchen measured ~44 % of PLA in practice), 0.4–0.55 mm walls (often one wall, vase mode), a carbon rod or a printed channel as spar; a field test: LW-PLA wing 372 g vs PLA 600 g vs foam 332 g. **Outcome:** new material LW-PLA (0.55 g/cm³; stiffness/strength marked as estimates); the Humboldt is PLA only (LW-PLA shells, skins, ribs, fins, duct; solid PLA spar, rail, brackets, hub, pitot): 0.96 kg empty, 2.25 kg with two beers. Found + fixed: the trailing flaps were turned 90° (160 mm behind the edge instead of along it). **Answers:** app drag C_d·A ≈ 0.066 m² loaded (0.055 empty): 4.0 N at 10 m/s, 16.3 N at 20, 64.5 N at 40 — about twice a hand estimate (≈ 0.035 m²); in both the biggest part is the wing's square 14 mm front edge (≈ 0.018 m² face-on). Take-off (theory; app lift still broken): stall ≈ 7.3 m/s at C_L max 0.7, lift-off ≈ 8.8 m/s; 15 m run → 2.6 m/s², thrust ≈ 9.5 N on wheels (~16 N sliding on its belly); with margin ~13 N (1.35 kgf). Top speed with ~15 N of thrust: 19 m/s (app drag) to 26 m/s (hand estimate).
+
+### 110
+> and are you doing this on the hostinger temp domain? i wanna see what youre doing lol
+
+**Answer:** no — work happens in a cloud copy; each finished step is built onto the `deploy` branch, which Hostinger serves after Deploy in hPanel (or auto-deploy).
+

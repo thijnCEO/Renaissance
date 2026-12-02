@@ -84,6 +84,7 @@ export const PRESET_MATERIALS: Material[] = [
 
   // ── Polymers (incl. common 3D printing filaments) ────────────────────────
   nonMetal({ id: 'pla', name: 'PLA', category: 'Polymer', density: 1240, youngsModulus: 3.5, yieldStrength: 60, tensileStrength: 65, poissonsRatio: 0.36, thermalConductivity: 0.13, thermalExpansion: 68, maxServiceTemp: 50, color: '#e6e8ec', notes: 'Solid (100% infill) values. Printed parts are weaker across layers.' }),
+  nonMetal({ id: 'lw-pla', name: 'LW-PLA (foamed, printed)', category: 'Polymer', density: 550, youngsModulus: 1.0, yieldStrength: 18, tensileStrength: 19, poissonsRatio: 0.36, thermalConductivity: 0.06, thermalExpansion: 68, maxServiceTemp: 50, color: '#eceae2', notes: 'Foaming PLA as printed for RC planes. Density: colorFabb spec 0.40–0.48 g/cm³ at full foaming; CNC Kitchen measured ~44 % of PLA (0.55) in practice — used here. Stiffness and strength are estimates (foams lose them roughly as density^1.5), not from a data sheet.' }),
   nonMetal({ id: 'petg', name: 'PETG', category: 'Polymer', density: 1270, youngsModulus: 2.1, yieldStrength: 50, tensileStrength: 53, poissonsRatio: 0.38, thermalConductivity: 0.2, thermalExpansion: 60, maxServiceTemp: 70, color: '#9fd3e8' }),
   nonMetal({ id: 'abs', name: 'ABS', category: 'Polymer', density: 1050, youngsModulus: 2.3, yieldStrength: 40, tensileStrength: 44, poissonsRatio: 0.35, thermalConductivity: 0.17, thermalExpansion: 90, maxServiceTemp: 85, color: '#f0eee6' }),
   nonMetal({ id: 'pa66', name: 'Nylon PA66', category: 'Polymer', density: 1140, youngsModulus: 3.0, yieldStrength: 82, tensileStrength: 85, poissonsRatio: 0.39, thermalConductivity: 0.25, thermalExpansion: 80, maxServiceTemp: 100, color: '#efe9da' }),
@@ -143,6 +144,7 @@ const EXTRA: Record<string, Extra> = {
   'gfrp': { specificHeat: 1000, emissivity: 0.9, restitution: 0.35, friction: 0.4, softeningC: 120, decompositionC: 350 },
   'aramid': { specificHeat: 1100, emissivity: 0.9, restitution: 0.3, friction: 0.4, softeningC: 120, decompositionC: 400 },
   'pla': { specificHeat: 1800, emissivity: 0.92, restitution: 0.4, friction: 0.45, softeningC: 55, meltingC: 160, decompositionC: 250 },
+  'lw-pla': { specificHeat: 1800, emissivity: 0.92, restitution: 0.3, friction: 0.45, softeningC: 55, meltingC: 160, decompositionC: 250 },
   'petg': { specificHeat: 1200, emissivity: 0.9, restitution: 0.45, friction: 0.45, softeningC: 75, meltingC: 230, decompositionC: 350 },
   'abs': { specificHeat: 1400, emissivity: 0.9, restitution: 0.45, friction: 0.5, softeningC: 95, meltingC: 220, decompositionC: 350 },
   'pa66': { specificHeat: 1670, emissivity: 0.9, restitution: 0.45, friction: 0.35, softeningC: 70, meltingC: 260, decompositionC: 350 },

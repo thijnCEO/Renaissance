@@ -587,3 +587,10 @@ Attached brief (verbatim):
 > yeah but like a jet engine. its one structure. nozzle. but yeah add it to handoff prompt
 
 **Interpretation:** the duct case the owner means is a jet-engine-like machine: rotor inside its own casing that narrows into a nozzle, built as one structure. **Answer given:** the rotor still turns relative to its casing, so they are two rigid bodies — today each gets its own air solve and they can't see each other; the wake is prescribed; and a real jet also needs compressible flow and heat added to the air. **Outcome:** added to spec step 1c, the 5b handoff and the stress-test handoff.
+
+### 73
+> also simulation is laggy and slow. is that because its browser? or is it my pc?
+>
+> and full handoff prompt incl what was already on the plan
+
+**Interpretation:** why Play is slow, and one complete handoff with everything planned. **Measured:** physics + air alone per simulated second — drop 6 ms, turbine 23 ms, 10 kg rod ~0 ms, pin hinge 1811 ms (slower than real time). In a headless browser here (no graphics card) ~90 % of the time is the browser's own drawing. Answer: mostly the app's design (tiny time step + many solver passes for tight contacts, everything on one thread, air solves blocking the page), plus drawing; the browser costs some (WebAssembly ~1.5× slower than native, one thread); a PC without a decent graphics card makes the drawing part worse. **Outcome:** "Play speed" added as an item; full handoff `docs/handoffs/2026-12-02-full-plan.md`.

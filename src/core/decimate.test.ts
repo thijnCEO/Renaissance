@@ -57,4 +57,14 @@ describe('splitConforming: finer panels without cracks', () => {
     expect(closed(d)).toBe(true);
     expect(volume(d)).toBeCloseTo(40 * 200 * 2, 3);
   });
+  it('the flat ends of an airfoil come out without needles, closed, same volume', () => {
+    const t = soup({ kind: 'profile', length: 900, outline: { from: 'naca', code: '2412', chord: 300 } } as Shape), d = splitConforming(t, 60);
+    expect(closed(d)).toBe(true); expect(volume(d) / volume(t)).toBeCloseTo(1, 6);
+    let worst = 0;
+    for (let i = 0; i < d.length; i += 9) {
+      if (!(Math.abs(d[i + 2] - d[i + 5]) < 1e-9 && Math.abs(d[i + 2] - d[i + 8]) < 1e-9)) continue;      // the end caps
+      for (let k = 0; k < 3; k++) { const P = (q: number) => [0, 1].map((c) => d[i + 3 * ((k + q) % 3) + c]), [a, b, c] = [P(0), P(1), P(2)]; const u = [b[0] - a[0], b[1] - a[1]], w = [c[0] - a[0], c[1] - a[1]]; worst = Math.max(worst, (Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1]) / (Math.hypot(...u) * Math.hypot(...w))))) * 180) / Math.PI); }
+    }
+    expect(worst).toBeLessThan(170);       // was 179.9°
+  });
 });

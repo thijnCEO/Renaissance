@@ -34,6 +34,9 @@ const SPIN_MIN = 0.02, SPIN_STEP = 1.1;
  *  of the coupled flow; they still feel the per-face push. Thin panels along a sheet's 2 mm edge reach
  *  ~175° and are fine (exact normals); dropping them left holes in the surface (session 5). */
 const NEEDLE_COS = Math.cos((179 * Math.PI) / 180);
+/** Panels smaller than this fraction of the mean are left out too. Only for what is nothing at all: a small panel with
+ *  a decent shape (the tip of a wing's end cap) has an exact normal, and leaving it out opens the surface. */
+const SLIVER = 1e-7;
 /** Largest believable doublet strength: |μ| per unit travel speed ≤ MU_BOUND × size, per unit spin
  *  ≤ MU_BOUND × size². Physical flows stay near 1 (a sphere: ½ × radius; the turbine rotor: ≤ 1.0);
  *  the near-singular mode of session 5 reached 10⁷. A solve above this is rejected: that wind/spin bin
@@ -77,7 +80,7 @@ export class BodyFlow {
         }
         return worst;
       };
-      const keep = [...panels.a.keys()].filter((i) => panels.a[i] > mean * 1e-3 && maxAngleCos(i) > NEEDLE_COS);
+      const keep = [...panels.a.keys()].filter((i) => panels.a[i] > mean * SLIVER && maxAngleCos(i) > NEEDLE_COS);
       const v = new Float64Array(keep.length * 9), part = new Int32Array(keep.length);
       keep.forEach((i, k) => { v.set(panels.v!.subarray(9 * i, 9 * i + 9), 9 * k); part[k] = panels.part[i]; });
       if (keep.length > MAX_PANELS) { this.coupledOff = `${keep.length} panels — more than ${MAX_PANELS}, too slow to solve here`; return; }

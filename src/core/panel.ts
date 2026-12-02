@@ -518,6 +518,16 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
   return { mu, wakes, dir, ties, dead };
 }
 
+/** How well a panel's neighbours spread round it, 0 (all on one line) … 1 (evenly all round): the smaller over the
+ *  larger principal moment of their directions. */
+function spread(sxx: number, sxy: number, syy: number): number {
+  const h = (sxx + syy) / 2, d = Math.hypot((sxx - syy) / 2, sxy);
+  return h + d > 0 ? Math.max(0, h - d) / (h + d) : 0;
+}
+/** Below SPREAD neighbours further out are taken in; below LINE they count as one line. (A long thin panel's
+ *  neighbours lie at about (width ÷ length)² ≈ 1e-5 and do measure both directions: LINE must be far below that.) */
+const SPREAD = 1e-6, LINE = 1e-8;
+
 /**
  * Surface pressure of the attached (potential) flow on each panel, Pa, for travel velocity `Q` of the
  * oncoming air and spin ω (body frame).
@@ -547,15 +557,34 @@ export function panelPressures(m: PanelMesh, s: PanelSolution, rho: number, Q: V
     for (let k = 0; k < 3; k++) { const j = m.nbr[3 * i + k]; if (j >= 0 && smooth(i, j)) ring.push(j); }
     const first = ring.length;
     for (let r = 0; r < first; r++) for (let k = 0; k < 3; k++) { const j = m.nbr[3 * ring[r] + k]; if (j >= 0 && j !== i && !ring.includes(j) && smooth(i, j) && smooth(ring[r], j)) ring.push(j); }
-    for (const j of ring) {
-      const dx = m.c[3 * j] - cx, dy = m.c[3 * j + 1] - cy, dz = m.c[3 * j + 2] - cz;
-      const a = dx * tx + dy * ty + dz * tz, b = dx * ux + dy * uy + dz * uz, dm = mu[j] - mu[i];
-      const wgt = 1 / (a * a + b * b || 1e-30);
-      sxx += wgt * a * a; sxy += wgt * a * b; syy += wgt * b * b; bx += wgt * a * dm; by += wgt * b * dm; used++;
+    const fit = (list: number[]) => {
+      for (const j of list) {
+        const dx = m.c[3 * j] - cx, dy = m.c[3 * j + 1] - cy, dz = m.c[3 * j + 2] - cz;
+        const a = dx * tx + dy * ty + dz * tz, b = dx * ux + dy * uy + dz * uz, dm = mu[j] - mu[i];
+        const wgt = 1 / (a * a + b * b || 1e-30);
+        sxx += wgt * a * a; sxy += wgt * a * b; syy += wgt * b * b; bx += wgt * a * dm; by += wgt * b * dm; used++;
+      }
+    };
+    fit(ring);
+    // Neighbours (nearly) on one line say nothing about the slope across that line: the fit then divides by
+    // almost nothing (Cp 10⁹ on a drilled wing, session 7). Take in rings further out until they spread, or
+    // there are no more.
+    for (let from = first, more = 0; more < 3 && spread(sxx, sxy, syy) < SPREAD; more++) {
+      const end = ring.length;
+      for (let r = from; r < end; r++) for (let k = 0; k < 3; k++) { const j = m.nbr[3 * ring[r] + k]; if (j >= 0 && j !== i && !ring.includes(j) && smooth(i, j) && smooth(ring[r], j)) ring.push(j); }
+      if (ring.length === end) break;
+      fit(ring.slice(end));
+      from = end;
     }
     let ga = 0, gb = 0;
-    const det = sxx * syy - sxy * sxy;
-    if (used >= 2 && Math.abs(det) > 1e-30) { ga = (syy * bx - sxy * by) / det; gb = (sxx * by - sxy * bx) / det; }
+    if (used >= 1) {
+      if (spread(sxx, sxy, syy) > LINE) { const det = sxx * syy - sxy * sxy; ga = (syy * bx - sxy * by) / det; gb = (sxx * by - sxy * bx) / det; }
+      else {
+        // still one line: the slope along it, none across
+        const l = sxx + syy, ex = sxx >= syy ? sxx : sxy, ey = sxx >= syy ? sxy : syy, e = Math.hypot(ex, ey) || 1, g = (bx * ex + by * ey) / (e * (l || 1));
+        ga = (g * ex) / e; gb = (g * ey) / e;
+      }
+    }
     // onset flow here, its part along the surface, minus the surface gradient of μ (μ = −φ: the doublet
     // layer's jump in potential; a sphere gets μ = −½·U·a·cosθ and surface speed 1.5·U·sinθ — panel.test.ts)
     const qx = Q[0] + (cy * w[2] - cz * w[1]), qy = Q[1] + (cz * w[0] - cx * w[2]), qz = Q[2] + (cx * w[1] - cy * w[0]);

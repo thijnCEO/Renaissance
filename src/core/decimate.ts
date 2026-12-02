@@ -255,6 +255,52 @@ function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: n
  */
 /** Decides whether the edge from (ax, ay, az) to (bx, by, bz) is too long and must be split. */
 export type EdgeTest = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
+/**
+ * Better triangles on the same surface (Lawson's flips, the Delaunay criterion): where two triangles lie flat
+ * against each other and the corners across their shared edge add up to more than 180°, the other diagonal gives
+ * better-shaped ones. Corners and surface don't change and no cracks appear. Across a crease nothing is flipped:
+ * that would move the surface. The end caps of an airfoil come out of triangulation as a fan of needles; left in,
+ * they were thrown away later and the wing's surface was open (session 7: a drilled wing lost all its lift).
+ */
+function wellShaped(P: number[], T: number[], edgeTris: Map<number, number[]>, ek: (i: number, j: number) => number, addTri: (t: number) => void, dropTri: (t: number) => void) {
+  const normal = (x: number, y: number, z: number): [number, number, number, number] => {
+    const ux = P[3 * y] - P[3 * x], uy = P[3 * y + 1] - P[3 * x + 1], uz = P[3 * y + 2] - P[3 * x + 2], wx = P[3 * z] - P[3 * x], wy = P[3 * z + 1] - P[3 * x + 1], wz = P[3 * z + 2] - P[3 * x + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.hypot(nx, ny, nz) || 1e-300;
+    return [nx / l, ny / l, nz / l, l / 2];
+  };
+  const angle = (at: number, x: number, y: number) => {
+    const ux = P[3 * x] - P[3 * at], uy = P[3 * x + 1] - P[3 * at + 1], uz = P[3 * x + 2] - P[3 * at + 2], wx = P[3 * y] - P[3 * at], wy = P[3 * y + 1] - P[3 * at + 1], wz = P[3 * y + 2] - P[3 * at + 2];
+    return Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy + uz * wz) / (Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz) || 1))));
+  };
+  const queue = [...edgeTris.keys()];
+  for (let q = 0, limit = 40 * queue.length; q < queue.length && q < limit; q++) {
+    const key = queue[q], owners = edgeTris.get(key);
+    if (!owners || owners.length !== 2) continue;
+    const [t, u] = owners;
+    // t = (c, b, d) and u = (d, b, e) wind the quad c → b → e → d; flipped: (c, b, e) and (c, e, d)
+    let k = 0;
+    while (k < 3 && ek(T[3 * t + (k + 1) % 3], T[3 * t + (k + 2) % 3]) !== key) k++;
+    const c = T[3 * t + k], b = T[3 * t + (k + 1) % 3], d = T[3 * t + (k + 2) % 3];
+    let e = -1;
+    for (let j = 0; j < 3; j++) { const x = T[3 * u + j]; if (x !== b && x !== d) e = x; }
+    if (e < 0 || e === c || edgeTris.has(ek(c, e))) continue;
+    if (angle(c, b, d) + angle(e, b, d) <= Math.PI + 1e-6) continue;
+    // a needle's own normal is noise: judge flatness by the bigger triangle and how far the fourth corner lies off it
+    const n1 = normal(c, b, d), n2 = normal(d, b, e), big = n1[3] >= n2[3] ? n1 : n2, other = n1[3] >= n2[3] ? e : c;
+    const size = Math.hypot(P[3 * b] - P[3 * d], P[3 * b + 1] - P[3 * d + 1], P[3 * b + 2] - P[3 * d + 2]);
+    const off = Math.abs((P[3 * other] - P[3 * b]) * big[0] + (P[3 * other + 1] - P[3 * b + 1]) * big[1] + (P[3 * other + 2] - P[3 * b + 2]) * big[2]);
+    if (off > 1e-4 * size) continue;
+    const m1 = normal(c, b, e), m2 = normal(c, e, d);
+    // both new triangles must face the same way (the quad is convex) and not be nothing
+    if (m1[0] * big[0] + m1[1] * big[1] + m1[2] * big[2] < 0.999 || m2[0] * big[0] + m2[1] * big[1] + m2[2] * big[2] < 0.999) continue;
+    dropTri(t); dropTri(u);
+    T[3 * t] = c; T[3 * t + 1] = b; T[3 * t + 2] = e;
+    T[3 * u] = c; T[3 * u + 1] = e; T[3 * u + 2] = d;
+    addTri(t); addTri(u);
+    queue.push(ek(c, b), ek(b, e), ek(e, d), ek(d, c));
+  }
+}
+
 export function splitConforming(tris: Float64Array, h: number | ((x: number, y: number, z: number) => number) | { test: EdgeTest }, maxTris = Infinity): Float64Array {
   const test: EdgeTest = typeof h === 'object' ? h.test
     : typeof h === 'number' ? (ax, ay, az, bx, by, bz) => Math.hypot(bx - ax, by - ay, bz - az) > h
@@ -277,6 +323,7 @@ export function splitConforming(tris: Float64Array, h: number | ((x: number, y: 
   const dropTri = (t: number) => { for (let k = 0; k < 3; k++) { const e = ek(T[3 * t + k], T[3 * t + (k + 1) % 3]); const l = edgeTris.get(e)!; l.splice(l.indexOf(t), 1); if (!l.length) edgeTris.delete(e); } };
   const len = (i: number, j: number) => Math.hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1], P[3 * i + 2] - P[3 * j + 2]);
   for (let t = 0; t < nT0; t++) addTri(t);
+  wellShaped(P, T, edgeTris, ek, addTri, dropTri);   // first: splitting a sliver only makes more slivers
   // heap of edges by length (lazy: an edge that no longer exists is skipped)
   const heap: [number, number, number][] = [];
   const push = (e: [number, number, number]) => { heap.push(e); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] >= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -304,45 +351,7 @@ export function splitConforming(tris: Float64Array, h: number | ((x: number, y: 
       for (const [x, y] of [[a, m], [m, b], [m, c]]) { const l = len(x, y); if (tooLong(x, y, l)) push([l, x, y]); }
     }
   }
-  // needles (one corner > 170°: three corners almost in a line) appear where the long side of a thin strip
-  // is halved; on a flat surface, flip the edge under the needle's big corner (same surface, no needle).
-  // On a crease they stay: their normals are exact, they are only thin
-  const cosNeedle = Math.cos((170 * Math.PI) / 180);
-  const bigCorner = (t: number) => {
-    for (let k = 0; k < 3; k++) {
-      const a = T[3 * t + k], b = T[3 * t + (k + 1) % 3], c = T[3 * t + (k + 2) % 3];
-      const ux = P[3 * b] - P[3 * a], uy = P[3 * b + 1] - P[3 * a + 1], uz = P[3 * b + 2] - P[3 * a + 2];
-      const wx = P[3 * c] - P[3 * a], wy = P[3 * c + 1] - P[3 * a + 1], wz = P[3 * c + 2] - P[3 * a + 2];
-      if ((ux * wx + uy * wy + uz * wz) / (Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz) || 1) < cosNeedle) return k;
-    }
-    return -1;
-  };
-  for (let pass = 0; pass < 4; pass++) {
-    let flipped = 0;
-    for (let t = 0; t < T.length / 3; t++) {
-      const k = bigCorner(t);
-      if (k < 0) continue;
-      // big corner c at k; the edge across it is (b, d) in t = (c, b, d)
-      const c = T[3 * t + k], b = T[3 * t + (k + 1) % 3], d = T[3 * t + (k + 2) % 3];
-      const owners = edgeTris.get(ek(b, d));
-      const u = owners?.find((x) => x !== t);
-      if (u === undefined || owners!.length !== 2) continue;
-      let e = -1;
-      for (let j = 0; j < 3; j++) { const x = T[3 * u + j]; if (x !== b && x !== d) e = x; }
-      if (e < 0 || e === c || edgeTris.has(ek(c, e))) continue;
-      // only on a flat surface: across a crease the flip would move the surface
-      const nrm = (x: number, y: number, z: number) => { const ux = P[3 * y] - P[3 * x], uy = P[3 * y + 1] - P[3 * x + 1], uz = P[3 * y + 2] - P[3 * x + 2], wx = P[3 * z] - P[3 * x], wy = P[3 * z + 1] - P[3 * x + 1], wz = P[3 * z + 2] - P[3 * x + 2]; const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx]; const l = Math.hypot(n[0], n[1], n[2]) || 1; return [n[0] / l, n[1] / l, n[2] / l]; };
-      const n1 = nrm(c, b, d), n2 = nrm(d, b, e);
-      if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] < 0.9999) continue;
-      dropTri(t); dropTri(u);
-      // t = (c, b, d) and u = (d, b, e) wind the quad c → b → e → d; flipped: (c, b, e) and (c, e, d)
-      T[3 * t] = c; T[3 * t + 1] = b; T[3 * t + 2] = e;
-      T[3 * u] = c; T[3 * u + 1] = e; T[3 * u + 2] = d;
-      addTri(t); addTri(u);
-      flipped++;
-    }
-    if (!flipped) break;
-  }
+  wellShaped(P, T, edgeTris, ek, addTri, dropTri);
   const out = new Float64Array(T.length * 3);
   for (let q = 0; q < T.length; q++) { out[3 * q] = P[3 * T[q]]; out[3 * q + 1] = P[3 * T[q] + 1]; out[3 * q + 2] = P[3 * T[q] + 2]; }
   return out;

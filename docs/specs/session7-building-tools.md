@@ -31,4 +31,4 @@
 5. **Cuts (#87):** ✅ done. "Apply cut" (bake the hole into the part's shape: the cut solid becomes part of `cutFrom` history so deleting the tool keeps the hole) + a View toggle to hide cut ghosts.
 6. **Sections on round parts (#88):** ✅ done. a turned shape: split lines along a cylinder's axis → sections, each with its own length and end radii (a cone = different radii); still one part; "remove section". Exact mass (stack of frustums); air/collision via the lathe mesh.
 7. **Moving bonded parts (#90):** ✅ done. document ⌥-drag (moves it on its own, detaches); show a red dashed line + notice when a kept connection's parts no longer touch (out of contact).
-8. Then back to the air work (owner #82): drilled-2412 regression (`it.fails` in `kernel/aero.test.ts`), then the full-plan handoff's items.
+8. Then back to the air work (owner #82): ✅ drilled-2412 regression done; next the panel spacing (HANDOFF §0), then the full-plan handoff's items.

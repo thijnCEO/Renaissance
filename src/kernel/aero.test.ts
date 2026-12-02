@@ -113,10 +113,13 @@ describe('air on every face: coupled flow (faces that see each other)', () => {
     expect(CL(wing(null, 4, 3))).toBeGreaterThan(CL(wing(null, 4)) * 0.4);
   });
 
-  // KNOWN FAILING (session 6): three Ø80 holes take ~12 % of a 2412 wing's area; its lift should drop
-  // (old pipeline: 0.49 → 0.30), not vanish. With the simplified panels (5b) it gives CL ≈ 0.00.
-  // `it.fails` keeps the suite green while it fails and turns red when the air work fixes it — then make it `it`.
-  it.fails('a drilled 2412 keeps most of its lift (known failing: CL ≈ 0)', { timeout: 60000 }, () => {
-    expect(CL(wing('2412', 4, 3))).toBeGreaterThan(CL(wing('2412', 4)) * 0.4);
+  // Session 6 found CL ≈ 0 for this wing, session 7 the two causes: end caps triangulated as needles, which were
+  // thrown away (open surface, impossible solve), and a surface-speed fit dividing by almost zero.
+  // Measured: no hole 0.444; one 0.404, two 0.366 (± 2 % when the holes shift a few mm); three 0.22 … 0.40: still
+  // too dependent on how the panels happen to fall (HANDOFF §0, session 7), so only the band is checked for three.
+  it('a drilled 2412 keeps most of its lift', { timeout: 60000 }, () => {
+    const c = [0, 1, 2, 3].map((n) => CL(wing('2412', 4, n)));
+    expect(c[1] / c[0]).toBeGreaterThan(0.75); expect(c[1] / c[0]).toBeLessThan(0.97);
+    expect(c[3] / c[0]).toBeGreaterThan(0.4); expect(c[3] / c[0]).toBeLessThan(0.97);
   });
 });

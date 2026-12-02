@@ -4,6 +4,9 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 2)
 
+### Fixed — sliding in a bore
+- Solid round rods (pins, shafts) now collide as an exact capsule + flat end discs. A loose pin in a 60°-sloped bore slides out, and at 20° friction holds it (tan 20° = 0.36 < μ 0.575). Both are tested. Stated contact accuracy is now 1.0 mm (measured worst 0.85 mm). The `it.fails` marker is gone; 77 tests pass. Browser screenshots `verification/23–24`.
+
 ### Changed — Play: mechanisms come from parts + contact, not labels
 - **Contact accuracy**: Rapier length unit 0.05 m (default 1 m tolerances allowed 1 mm overlaps), fixed step 1/480 s, round parts as 32-sided convex pieces (the engine's round cylinder fell through thin tube walls), collider shrink 0.3 → 0.05 mm, sleeping off. Stated accuracy ≈ 0.75 mm (`CONTACT_ACCURACY_MM`), measured by `src/sim/contact-accuracy.test.ts`.
 - **No preset mechanisms**: old "hinge"/"slider" connections are ignored by Play with a warning; the connection menu offers only fused / glued / bolted / press-fit (old kinds shown disabled with a hint); the hinge axis/limit/servo panel is gone.

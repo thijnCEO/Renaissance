@@ -17,11 +17,11 @@ export const STEP = 1 / 480;
 /** Rapier's tolerances (allowed overlap, contact prediction) assume objects about this many metres
  *  big. Its default (1 m) allows 1 mm of overlap — as big as a hinge's clearance. 0.05 m → 0.05 mm. */
 export const LENGTH_UNIT = 0.05;
-/** How closely contacts are resolved — the honest accuracy statement shown to the user. Measured in
- *  session 2 (src/sim/contact-accuracy.test.ts): a pin resting in a bore lands within ~0.7 mm of where
- *  geometry puts it, whatever the size; clearances of 1 mm or more come out within ~0.3 mm. Finer steps
- *  (1/960 s) and more solver iterations did not improve it. Owner accepted ≈1 mm (prompt #42). */
-export const CONTACT_ACCURACY_MM = 0.75;
+/** How closely contacts are resolved — the honest accuracy statement shown to the user. Measured
+ *  (src/sim/contact-accuracy.test.ts): a pin resting in a bore lands within ~0.85 mm of where geometry
+ *  puts it for small pins with ≤ 0.5 mm clearance, within ~0.1 mm for 1–2 mm clearances. Owner accepted
+ *  ≈1 mm (prompt #42). Round pins collide as exact capsules so they can also slide (see simScene). */
+export const CONTACT_ACCURACY_MM = 1.0;
 
 export interface SimOptions {
   /** m/s², downward */

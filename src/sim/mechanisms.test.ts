@@ -69,18 +69,19 @@ describe('pin hinge built from parts', () => {
     return d;
   };
 
-  // KNOWN ENGINE LIMITATION (session 2, measured — see HANDOFF §0 and docs/plan.md "Sliding in a bore"):
-  // physics says a loose steel pin in a 60°-sloped aluminium bore (μ ≈ 0.575 < tan 60° = 1.73) slides
-  // out — hundreds of mm in half a second. Rapier holds it within ~5–30 mm, also in a bare Rapier world
-  // with no Renaissance code, for faceted and round pins, 1/240–1/960 s steps, length units 1–0.05.
-  // `it.fails` documents the gap and turns red the moment it is fixed (then make it a plain `it`).
-  it.fails('no stoppers + axis sloped 60°, nothing leaning on the pin: the pin slides out', () => {
+  // Friction decides, like in real life: a steel pin in an aluminium bore (μ ≈ 0.575) slides once the
+  // slope's tangent beats μ — tan 60° = 1.73 slides, tan 20° = 0.36 holds.
+  // (Session 2 fix: round pins collide as exact capsules; faceted pins caught on their edges and stuck.)
+  it('no stoppers + axis sloped 60°, nothing leaning on the pin: the pin slides out', () => {
     expect(pinTravel({ stoppers: false, axisSlopeDeg: 60, stopPost: false, topLeaf: false })).toBeGreaterThan(30);
+  });
+
+  it('no stoppers + axis sloped only 20°: friction holds the pin (tan 20° < μ)', () => {
+    expect(pinTravel({ stoppers: false, axisSlopeDeg: 20, stopPost: false, topLeaf: false })).toBeLessThan(3);
   });
 
   it('stoppers on + axis sloped 60°: the pin cannot slide out', () => {
     // axial play is 2.5 mm (stopper to knuckle end) + clearance + contact accuracy.
-    // (Only meaningful once sliding works — see the limitation above.)
     expect(pinTravel({ stoppers: true, axisSlopeDeg: 60, stopPost: false, topLeaf: false })).toBeLessThan(2.5 + 0.5 + 3 * CONTACT_ACCURACY_MM);
   });
 

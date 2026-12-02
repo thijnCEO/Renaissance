@@ -193,6 +193,29 @@ function primitiveCollider(part: Part): ColliderShape | null {
   }
 }
 
+/**
+ * Solid round rods (pins, shafts, axles — any plain cylinder at least as long as it is wide) collide
+ * through an exact capsule for their round side plus two thin flat discs that square off the ends.
+ * Why: sliding and turning inside a hole is decided by the round surface. Faceted hulls and Rapier's
+ * cylinder primitive catch on their edges and refuse to slide where real physics says they must
+ * (session 2: a steel pin in a 60°-sloped bore stuck; as a capsule it slides out at 60° and, correctly,
+ * holds at 20° where tan 20° = 0.36 < μ 0.575). The discs are slightly smaller than the rod so their
+ * rims never touch the bore — only the round side does.
+ */
+function roundRodColliders(part: Part): { capsule: ColliderShape; discs: number[][][] } | null {
+  const s = part.shape;
+  if (part.shell.hollow || s.kind !== 'cylinder' || sidesOf(s.sides) || s.length < 2 * s.radius) return null;
+  const r = s.radius - SHRINK_MM, h = s.length / 2 - SHRINK_MM;
+  const capsule: ColliderShape = { kind: 'capsule', halfHeight: Math.max(0, h - r) / 1000, radius: r / 1000 };
+  const rd = r * 0.85, t = Math.min(0.4, r * 0.2);
+  const disc = (y0: number, y1: number) => {
+    const pts: number[][] = [];
+    for (let i = 0; i < 24; i++) { const a = (2 * Math.PI * i) / 24; for (const y of [y0, y1]) pts.push([Math.sin(a) * rd, y, Math.cos(a) * rd]); }
+    return pts;
+  };
+  return { capsule, discs: [disc(-h, -h + t), disc(h - t, h)] };
+}
+
 function shrink(points: number[][]): number[][] {
   const c = points.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map((v) => v / points.length);
   return points.map((p) => {
@@ -247,7 +270,15 @@ export function buildSimScene(project: Project): SimScene {
       const ext = getGeometry(part.shape, part.shell).boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5 / 1000);
       const fallbackHalf: Vec3 = [ext.x, ext.y, ext.z];
       const prim = primitiveCollider(part);
-      if (prim) {
+      const rod = roundRodColliders(part);
+      if (rod) {
+        // a solid round rod/pin: exactly round sides (capsule) + flat end discs
+        colliders.push({ partId: id, shape: rod.capsule, ...pose, fallbackHalf, friction, restitution });
+        for (const disc of rod.discs) {
+          const pts = disc.map((p) => new THREE.Vector3(...p).applyMatrix4(local));
+          colliders.push({ partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) }, position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution });
+        }
+      } else if (prim) {
         colliders.push({ partId: id, shape: prim, ...pose, fallbackHalf, friction, restitution });
       } else {
         for (const hull of partHulls(part)) {

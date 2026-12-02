@@ -20,3 +20,5 @@ Taken in the in-app browser while testing. Roughly in order: the first v0.1 rend
 |---|---|
 | 21-pin-hinge-edit.jpg | Examples → "Pin hinge, built from parts": leaves, knuckles, loose pin with stopper caps, stop post — no hinge label anywhere. |
 | 22-pin-hinge-played.jpg | After Space: the top leaf has swung down by gravity and rests on the stop post, still on its pin (contact physics only). |
+| 23a/23b | "Loose pin in knuckles, no stoppers, tilted 60°": before / after Play. The pin slides out onto the floor (friction 0.575 < tan 60°). |
+| 24a/24b | "Pin hinge, no stoppers, tilted 60°": the leaf swings down; the pin is part-way out after 2 s, slowed by the friction from the leaf's weight. |

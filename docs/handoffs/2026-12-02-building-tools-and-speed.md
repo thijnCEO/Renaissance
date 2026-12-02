@@ -15,6 +15,7 @@ browser. The owner is now building real models (~40 parts) and hit speed + tool 
 ## Open
 - Plan steps 1–8 in the spec, in order (speed first).
 - Known failing check: drilled NACA 2412 lift ≈ 0 (`it.fails` in `kernel/aero.test.ts`) — air work, step 8.
+- Test model for speed + later jet work: Examples → "Jet engine layout from parts" (63 parts; `sim/jet.test.ts`: compressor +89 / turbine −17 / together 3 rpm at 15 m/s — no combustion or shared flow yet).
 - Warping v1 limits (HANDOFF §0 session 6): uniform refine of the whole part, colliders bridge narrow dents.
 
 ## After every step

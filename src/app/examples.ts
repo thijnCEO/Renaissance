@@ -167,6 +167,90 @@ export function turbineExample(o: TurbineOptions = {}): Project {
 }
 
 /**
+ * A jet engine's layout, built only from parts (owner #91): spinner, two titanium compressor stages, a
+ * combustion liner, one Inconel turbine stage, all on one steel shaft that turns in two bearings; a fixed
+ * casing and a narrowing nozzle on stands. Air blows in at the front (+X).
+ *
+ * What it does today, from physics alone: the rotor turns in its bearings when air pushes on its pitched
+ * blades — a windmill, like the turbine example. What it can't do yet (and nothing fakes it): squeeze the
+ * air (compressible flow), burn fuel to heat it, or let the rotor and the casing share one airflow — so it
+ * makes no thrust of its own. Those are plan items 1c and 5; this model is their test.
+ */
+export function jetEngineExample(o: { wind?: number; stages?: ('c1' | 'c2' | 't1')[] } = {}): Project {
+  const { wind = 15, stages = ['c1', 'c2', 't1'] } = o;
+  const p = emptyProject();
+  p.name = 'Jet engine layout from parts';
+  const D = Math.PI / 180, Y = 260;
+  const X = new THREE.Vector3(1, 0, 0);
+  const pose = (pos: THREE.Vector3, q: THREE.Quaternion): Pick<Part, 'position' | 'rotation'> => {
+    const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+    return { position: [pos.x, pos.y, pos.z], rotation: [e.x / D, e.y / D, e.z / D] };
+  };
+  // a round part's own axis is its Y; turned onto X: its −Y end faces +X (downstream)
+  const alongX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 90 * D);
+  const at = (x: number) => new THREE.Vector3(x, Y, 0);
+  let n = 0;
+  const fuse = (a: string, b: string, w: THREE.Vector3) => (p.joints ??= []).push({ id: `j${n++}`, a, b, kind: 'fused', point: worldToLocal(p.nodes, a, [w.x, w.y, w.z]) });
+  const round = (id: string, name: string, x: number, shape: Part['shape'], extra: Partial<Part> = {}) => part(p, { id, name, shape, ...pose(at(x), alongX), ...extra });
+
+  // ── the rotor: shaft, spinner, compressor and turbine discs with their blades
+  round('shaft', 'Shaft Ø12', 0, { kind: 'cylinder', radius: 6, length: 300 }, { materialId: 'ss-304' });
+  round('spinner', 'Spinner', -165, { kind: 'cone', radiusBottom: 24, radiusTop: 2, length: 40 }, { materialId: 'al-6061-t6' });
+  fuse('shaft', 'spinner', at(-150));
+  const stage = (key: 'c1' | 'c2' | 't1', name: string, x: number, hubR: number, blades: number, tipR: number, chord: number, pitchDeg: number, materialId: string) => {
+    if (!stages.includes(key)) return;
+    round(`${key}Hub`, `${name} disc`, x, { kind: 'cylinder', radius: hubR, length: 12 }, { materialId });
+    fuse('shaft', `${key}Hub`, at(x));
+    const span = tipR - hubR + 2, rMid = hubR - 2 + span / 2;
+    for (let k = 0; k < blades; k++) {
+      const phi = (k * 360) / blades;
+      // a blade: radial (its Y), chord (its X), 1.5 mm thick; turned about its length so the chord sits
+      // pitchDeg out of the spinning plane, then placed at angle phi around the shaft
+      const q = new THREE.Quaternion().setFromAxisAngle(X, phi * D).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (90 - pitchDeg) * D));
+      const c = new THREE.Vector3(0, rMid, 0).applyAxisAngle(X, phi * D).add(at(x));
+      const id = `${key}B${k}`;
+      part(p, { id, name: `${name} blade ${k + 1}`, shape: { kind: 'box', width: chord, height: span, depth: 1.5, fillet: 0 }, ...pose(c, q), materialId });
+      fuse(`${key}Hub`, id, new THREE.Vector3(0, hubR - 1, 0).applyAxisAngle(X, phi * D).add(at(x)));
+    }
+  };
+  stage('c1', 'Compressor 1', -95, 22, 12, 60, 18, 35, 'ti-6al-4v');
+  stage('c2', 'Compressor 2', -60, 26, 12, 60, 16, 40, 'ti-6al-4v');
+  stage('t1', 'Turbine', 95, 26, 16, 60, 16, -30, 'inconel-718');
+  // bearing stoppers: two collars on the shaft either side of the rear bearing, so it can't slide out
+  for (const [id, x] of [['stopA', 128.5], ['stopB', 151.5]] as const) {
+    round(id, `Collar ${id === 'stopA' ? 'front' : 'back'}`, x, { kind: 'cylinder', radius: 10, length: 2 }, { materialId: 'ss-304' });
+    fuse('shaft', id, at(x));
+  }
+
+  // ── fixed parts: bearings (0.5 mm clearance round the shaft), casing, combustion liner, nozzle, stands
+  const fixed = { anchored: true } as Partial<Part>;
+  round('bearingF', 'Front bearing', -128, { kind: 'cylinder', radius: 8.5, length: 16 }, { ...fixed, shell: { hollow: true, wall: 2, openEnds: true }, materialId: 'brass-c360' });
+  round('bearingR', 'Rear bearing', 140, { kind: 'cylinder', radius: 8.5, length: 20 }, { ...fixed, shell: { hollow: true, wall: 2, openEnds: true }, materialId: 'brass-c360' });
+  round('casing', 'Casing', -5, { kind: 'cylinder', radius: 66, length: 250 }, { ...fixed, shell: { hollow: true, wall: 2, openEnds: true }, materialId: 'al-6061-t6' });
+  round('liner', 'Combustion liner', 25, { kind: 'cylinder', radius: 46, length: 70 }, { ...fixed, shell: { hollow: true, wall: 1.5, openEnds: true }, materialId: 'inconel-718' });
+  // nozzle: wide end (top, −X side) meets the casing, narrows downstream
+  round('nozzle', 'Nozzle', 160, { kind: 'cone', radiusBottom: 44, radiusTop: 66, length: 80 }, { ...fixed, shell: { hollow: true, wall: 2, openEnds: true }, materialId: 'inconel-718' });
+  // struts holding the bearings to the casing (front: 4 vanes; rear: 4 vanes behind the turbine)
+  // rear struts stop short of the nozzle wall, which has narrowed to ≈ 58 mm inside there
+  for (const [key, x, r0, r1] of [['vF', -128, 10.5, 64], ['vR', 140, 10.5, 56]] as const) {
+    for (let k = 0; k < 4; k++) {
+      const phi = 45 + k * 90, len = r1 - r0;
+      const q = new THREE.Quaternion().setFromAxisAngle(X, phi * D);
+      const c = new THREE.Vector3(0, r0 + len / 2, 0).applyAxisAngle(X, phi * D).add(at(x));
+      part(p, { id: `${key}${k}`, name: `${key === 'vF' ? 'Front' : 'Rear'} strut ${k + 1}`, shape: { kind: 'box', width: 10, height: len, depth: 3, fillet: 0 }, ...pose(c, q), ...fixed, materialId: 'al-6061-t6' });
+    }
+  }
+  for (const [id, x] of [['standF', -80], ['standR', 70]] as const) {
+    const h = Y - 66;
+    part(p, { id, name: `Stand ${id === 'standF' ? 'front' : 'rear'}`, shape: { kind: 'box', width: 20, height: h, depth: 60, fillet: 0 }, position: [x, h / 2, 0], ...fixed, materialId: 'ss-304' });
+  }
+  part(p, { id: 'floor', name: 'Floor', shape: { kind: 'box', width: 700, height: 20, depth: 400, fillet: 0 }, position: [0, -10, 0], ...fixed, materialId: 'birch-ply' });
+  p.environment.airspeed = 0;
+  p.environment.wind = { speed: wind, toward: 0 };
+  return p;
+}
+
+/**
  * The wing the air tests measure (src/kernel/aero.test.ts): 300 mm chord × 900 mm span, in a 20 m/s wind at
  * `aoa`. Read World → Lift & drag. Outline NACA code, or null for a flat 6 mm sheet; `holes` drills Ø80 mm holes.
  */
@@ -209,6 +293,7 @@ export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'drop', label: 'Sheet and ball let go from 5 m', build: () => dropExample() },
   { id: 'drop-tilted', label: 'Sheet tilted 30° and ball let go from 5 m', build: () => dropExample({ tiltDeg: 30 }) },
   { id: 'turbine', label: 'Turbine from parts, 8 m/s wind', build: () => turbineExample() },
+  { id: 'jet-engine', label: 'Jet engine layout from parts (spins in 15 m/s wind; no fuel or thrust yet)', build: () => jetEngineExample() },
   { id: 'turbine-flat', label: 'Turbine with flat blades (0°), 8 m/s wind', build: () => turbineExample({ pitchDeg: 0 }) },
   { id: 'test-wing-2412', label: 'Test: NACA 2412 wing at 4°, 20 m/s (World → Lift & drag)', build: () => wingTestExample('2412', 4) },
   { id: 'test-wing-0012-stall', label: 'Test: NACA 0012 wing at 16° — past stall', build: () => wingTestExample('0012', 16) },

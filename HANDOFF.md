@@ -1,7 +1,7 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: 2026-12-01, session 1 (continued, local only — no GitHub remote yet). State: **green** (typecheck clean, 56/56 tests, build OK).
+> Last updated: 2026-12-01, session 1 (continued, local only — no GitHub remote yet). State: **green** (typecheck clean, 61/61 tests, build OK).
 
 ## 1. What Renaissance is (owner's vision)
 
@@ -105,8 +105,8 @@ Original design notes (kept for reference):
 - Flight paths: draw waypoints, per-leg speed/altitude, body follows path; kernel computes climb, energy, air along path.
 - Aerodynamics tiers: drag build-up → NeuralFoil port → VLM wind tunnel with streamlines.
 
-### D2. Aerodynamics (owner asked again: "drag, lift, etc.")
-- Kernel laws for drag build-up (skin friction by Reynolds, form factors) and airfoil lift (thin-airfoil lift slope → NeuralFoil port later); total lift vs weight, lift-to-drag, stall speed; feed lift into the structure load case. See reports/Simulation stack (aero tiers).
+### D2. Aerodynamics
+- ✅ v1 instant estimates done (lift, drag build-up, L/D, stall, power). Next: per-wing lift from actual wing orientation (incidence/dihedral from the part's rotation instead of one global angle), drag at the body's real orientation, NeuralFoil port for section polars, VLM wind tunnel with streamlines, **flight load case** (lift distributed on wings feeding the structure check), propeller thrust / drone hover power.
 
 ### E. Assistant
 - Live-test with a real key (all providers). Give the AI kernel results (mass, CG, warnings, structure SF) so it can advise and "align based on it". Consider tool use for actions like align/connect.

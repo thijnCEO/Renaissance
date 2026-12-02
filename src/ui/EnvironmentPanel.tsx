@@ -85,6 +85,8 @@ export function EnvironmentPanel() {
         </Section>
       )}
 
+      {hasAir && !(world.atmosphere === 'isa' && env.altitude > 100_000) && env.airspeed > 0 && <Aerodynamics />}
+
       {usesAltitude && world.atmosphere === 'isa' && <WhatIf />}
 
       <StructureTest />
@@ -98,6 +100,35 @@ export function EnvironmentPanel() {
       )}
       <p className="hint small pad">Click any value to see why it is what it is. {kernel.quantities.size} quantities computed by {new Set([...kernel.quantities.values()].map((q) => q.law).filter(Boolean)).size} laws.</p>
     </div>
+  );
+}
+
+function Aerodynamics() {
+  const aoa = useStore((s) => s.project.environment.angleOfAttack ?? 4);
+  const setEnvironment = useStore((s) => s.setEnvironment);
+  const kernel = useKernel();
+  const hasWings = kernel.tryGet('model', 'lift') !== undefined;
+  const stalled = kernel.tryGet('model', 'stalled') === true;
+  const lw = kernel.tryGet('model', 'LW') as number | undefined;
+  return (
+    <Section title="Lift & drag">
+      <p className="hint small">Instant estimates (±20 %) for smooth flow — good for comparing designs, not near a stall.</p>
+      {hasWings && <NumberField label="Wing angle to air" unit="°" step={1} value={aoa} onChange={(v) => setEnvironment({ angleOfAttack: v })} title="Angle of attack" />}
+      {hasWings && (
+        <>
+          {stalled && <p className="callout danger">Stalled — the air can’t follow the wing at this angle. Lower the angle.</p>}
+          {lw != null && !stalled && <p className={`verdict ${lw >= 1 ? 'ok' : 'warn'}`}>{lw >= 1 ? 'Enough lift to fly' : 'Not enough lift — too slow or too heavy'}</p>}
+          <KStat label="Lift" entity="model" k="lift" />
+          <KStat label="Lift ÷ weight" entity="model" k="LW" hint="1 = level flight" />
+          <KStat label="Stall speed" entity="model" k="vStall" />
+          <KStat label="Speed needed at this angle" entity="model" k="vNeeded" />
+          <KStat label="Wing aspect ratio" entity="model" k="AR" />
+        </>
+      )}
+      <KStat label="Total drag" entity="model" k="drag" />
+      {hasWings && <KStat label="Lift-to-drag" entity="model" k="LD" hint="Glide ratio: metres forward per metre lost" />}
+      <KStat label="Power to overcome drag" entity="model" k="power" />
+    </Section>
   );
 }
 

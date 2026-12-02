@@ -307,3 +307,30 @@ export function shapeExtents(shape: Shape): Vec3 {
     case 'wing': return [shape.chord, shape.chord * 0.15, shape.span];
   }
 }
+
+/** Outer (wetted) surface area in mm² — what the air touches. Fillets and facets are approximated. */
+export function surfaceArea(shape: Shape): number {
+  switch (shape.kind) {
+    case 'box': return 2 * (shape.width * shape.height + shape.height * shape.depth + shape.width * shape.depth);
+    case 'cylinder': return 2 * Math.PI * shape.radius * shape.length + 2 * Math.PI * shape.radius ** 2;
+    case 'cone': {
+      const { radiusBottom: a, radiusTop: b, length: L } = shape;
+      return Math.PI * (a + b) * Math.hypot(a - b, L) + Math.PI * (a * a + b * b);
+    }
+    case 'sphere': return 4 * Math.PI * shape.radius ** 2;
+    case 'torus': return 4 * Math.PI ** 2 * shape.radius * shape.tube;
+    case 'capsule': return 2 * Math.PI * shape.radius * Math.max(0, shape.length - 2 * shape.radius) + 4 * Math.PI * shape.radius ** 2;
+    case 'wing': {
+      const poly = wingSection(shape);
+      let P = 0;
+      for (let i = 0; i < poly.length; i++) { const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length]; P += Math.hypot(x1 - x0, y1 - y0); }
+      return P * shape.span;
+    }
+  }
+}
+
+/** Thickness-to-chord and camber of a NACA 4-digit code. */
+export function nacaParams(code: string) {
+  const d = code.replace(/\D/g, '').padStart(4, '0').slice(-4);
+  return { camber: Number(d[0]) / 100, camberPos: Number(d[1]) / 10, thickness: Number(d.slice(2)) / 100 || 0.12 };
+}

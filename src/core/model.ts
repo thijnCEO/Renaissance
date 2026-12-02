@@ -42,6 +42,8 @@ export interface Environment {
   airspeed: number;
   /** offset from ISA temperature, K */
   temperatureOffset: number;
+  /** wing angle to the oncoming air, degrees */
+  angleOfAttack?: number;
   /** structure check: multiples of gravity the model must survive (1 = resting) */
   loadFactor?: number;
   /** controlled-environment settings (planet, air model, switched-off laws) */

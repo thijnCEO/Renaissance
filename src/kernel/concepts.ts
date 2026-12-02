@@ -54,6 +54,20 @@ export const CONCEPTS: Record<string, Concept> = {
     matters: 'Above the Kármán line (100 km) there is too little air for wings to work; staying up requires orbital speed instead of lift.',
     tryIt: 'In the World tab, set the altitude to 400 km and look at gravity and orbital speed.',
   },
+  lift: {
+    id: 'lift', title: 'Lift',
+    idea: 'A wing tilted slightly into the airflow (the angle of attack) turns air downward, and the air pushes the wing up. Lift grows with air density, wing area, angle and — most of all — speed squared.',
+    analogy: 'Hold a flat hand out of a car window and tilt it up a little: it rises. Tilt it too far and it just gets shoved back — that’s a stall.',
+    matters: 'To fly level, lift must equal weight. Heavier models need more wing area or more speed; thinner air (altitude, Mars) needs much more.',
+    tryIt: 'In the World tab, lower the airspeed until “Lift ÷ weight” drops below 1 — that’s too slow to fly.',
+  },
+  drag: {
+    id: 'drag', title: 'Drag',
+    idea: 'The air resisting your motion. Part comes from air rubbing along surfaces (skin friction), part from how blunt the shape is, and part — for wings — is the cost of making lift (induced drag).',
+    analogy: 'Walking through a swimming pool: a sideways-on body is much harder to push than one moving head-first.',
+    matters: 'Drag decides how much power and battery you need. Slender, smooth shapes and long wings keep it down.',
+    tryIt: 'Make the nose cone blunter (larger top radius) and watch the total drag and power go up.',
+  },
   'load-path': {
     id: 'load-path', title: 'Connections & load paths',
     idea: 'Parts only hold each other up through real connections — glue, bolts, hinges, press-fits. Weight flows from part to part through those connections down to whatever supports the whole thing. Putting parts in the same group doesn’t attach them.',

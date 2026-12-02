@@ -4,7 +4,7 @@
 import type { Law, Reader } from './kernel';
 import type { Part, Project } from '../core/model';
 import type { Material } from '../core/materials';
-import { shapeProps } from '../core/shapes';
+import { shapeProps, surfaceArea, shapeExtents, nacaParams } from '../core/shapes';
 import { atmosphere as isa, geopotential } from '../core/atmosphere';
 import { worldTransform } from '../core/model';
 import { m3, v3, type Mat3, type Vec3 } from '../core/math';
@@ -422,6 +422,112 @@ const deflection: L = {
   run: (c, r) => ({ deflect: (num(r(c.part!.id, 'jMmag')) * num(r(c.part!.id, 'L')) ** 2) / (3 * num(r(c.part!.id, 'E')) * 1e9 * num(r(c.part!.id, 'I'))) }),
 };
 
+// ─── Aerodynamics: instant estimates ───────────────────────────────────────
+// Thin-airfoil / lifting-line lift and component drag build-up. Good to ~±20 %
+// for streamlined shapes in attached flow; not valid near or beyond stall.
+
+const flowing = (r: Reader) => continuum(r) && num(r('world', 'v')) > 0;
+
+const partDrag: L = {
+  id: 'part-drag', name: 'Skin friction & shape drag', domain: 'Flow', scope: 'part',
+  formula: 'D₀ = q · C_f · FF · S_wet,   C_f = 1.328/√Re (laminar) → 0.455/(log₁₀Re)^2.58 − 1700/Re',
+  explain: 'Air rubbing along a surface (skin friction) plus extra drag for how blunt the shape is (form factor). Long, smooth, slender shapes have little; blunt or stubby shapes a lot more.',
+  concept: 'drag', confidence: 'estimate', toggleable: true,
+  produces: [{ key: 'Swet', label: 'Wetted area', unit: 'm²' }, { key: 'Cf', label: 'Skin-friction coefficient', unit: '' }, { key: 'FF', label: 'Form factor', unit: '' }, { key: 'D0', label: 'Parasite drag', unit: 'N' }],
+  applies: (_, r) => flowing(r),
+  run: (c, r) => {
+    const s = c.part!.shape;
+    r(c.part!.id, 'shape');
+    const Swet = surfaceArea(s) * 1e-6;
+    const ext = shapeExtents(s);
+    const len = (s.kind === 'wing' ? s.chord : Math.max(...ext)) * 1e-3;
+    const Re = (num(r('world', 'rho')) * num(r('world', 'v')) * len) / num(r('world', 'mu'));
+    // laminar below transition; Schlichting's mixed laminar/turbulent plate above it (no jump at 5×10⁵)
+    const lam = 1.328 / Math.sqrt(Math.max(Re, 1));
+    const Cf = Re < 5e5 ? lam : Math.max(lam, 0.455 / Math.log10(Re) ** 2.58 - 1700 / Re);
+    let FF: number;
+    if (s.kind === 'wing') {
+      const t = nacaParams(s.naca).thickness;
+      FF = 1 + (0.6 / 0.3) * t + 100 * t ** 4;
+    } else {
+      const sorted = [...ext].sort((a, b) => b - a);
+      const f = Math.max(1, sorted[0] / Math.max(sorted[1], 1e-6)); // fineness ratio
+      FF = Math.min(4, 1 + 60 / f ** 3 + f / 400);
+    }
+    return { Swet, Cf, FF, D0: num(r('world', 'q')) * Cf * FF * Swet };
+  },
+};
+
+const wingIds = (p: Project) => Object.values(p.nodes).filter((n) => n.type === 'part' && n.shape.kind === 'wing').map((n) => n.id);
+
+const wingLift: L = {
+  id: 'wing-lift', name: 'Lift from the wings', domain: 'Flow', scope: 'assembly',
+  formula: 'C_L = 2π·(α − α₀) / (1 + 2/AR),  L = q·S·C_L  (capped at C_L,max ≈ 1.3)',
+  explain: 'Wings turn moving air downward and get pushed up. More speed, more wing area or a steeper angle gives more lift — until the airflow tears away from the wing (stall). Long, narrow wings (high aspect ratio) are more efficient.',
+  concept: 'lift', confidence: 'estimate', toggleable: true,
+  produces: [
+    { key: 'S', label: 'Wing area', unit: 'm²' }, { key: 'AR', label: 'Aspect ratio', unit: '' }, { key: 'CL', label: 'Lift coefficient', unit: '' },
+    { key: 'lift', label: 'Lift', unit: 'N' }, { key: 'stalled', label: 'Stalled', unit: '' },
+  ],
+  applies: (c, r) => flowing(r) && wingIds(c.project).length > 0,
+  run: (c, r) => {
+    let S = 0, b = 0, camber = 0;
+    for (const id of wingIds(c.project)) {
+      const w = c.project.nodes[id] as Part;
+      if (w.shape.kind !== 'wing') continue;
+      r(id, 'shape');
+      S += (w.shape.chord * w.shape.span) / 1e6;
+      b += w.shape.span / 1000;
+      camber = Math.max(camber, nacaParams(w.shape.naca).camber);
+    }
+    const AR = (b * b) / S;
+    const alpha0 = -camber * 100 * 1.05; // ≈ zero-lift angle of a NACA 4-digit section, degrees
+    const a = (2 * Math.PI) / (1 + 2 / AR);
+    const raw = a * ((num(r('world', 'aoa')) - alpha0) * Math.PI) / 180;
+    const CLmax = 1.3;
+    const CL = Math.max(-CLmax, Math.min(CLmax, raw));
+    return { S, AR, CL, lift: num(r('world', 'q')) * S * CL, stalled: Math.abs(raw) > CLmax };
+  },
+};
+
+const totalDrag: L = {
+  id: 'total-drag', name: 'Total drag', domain: 'Flow', scope: 'assembly',
+  formula: 'D = Σ D₀ + q·S·C_L² / (π·e·AR)   (e ≈ 0.8)',
+  explain: 'All the parts’ friction and shape drag, plus “induced” drag — the price wings pay for making lift. Induced drag is largest when flying slowly at a high angle.',
+  concept: 'drag', confidence: 'estimate', toggleable: true,
+  produces: [{ key: 'drag', label: 'Total drag', unit: 'N' }, { key: 'Di', label: 'Induced drag', unit: 'N' }, { key: 'LD', label: 'Lift-to-drag ratio', unit: '' }, { key: 'power', label: 'Power to overcome drag', unit: 'W' }],
+  applies: (_, r) => flowing(r),
+  run: (c, r) => {
+    let D0 = 0;
+    for (const id of partIds(c.project)) { const d = (() => { try { return num(r(id, 'D0')); } catch { return 0; } })(); D0 += d; }
+    let Di = 0, L = 0;
+    try {
+      const CL = num(r('model', 'CL')), S = num(r('model', 'S')), AR = num(r('model', 'AR'));
+      Di = (num(r('world', 'q')) * S * CL * CL) / (Math.PI * 0.8 * AR);
+      L = num(r('model', 'lift'));
+    } catch { /* no wings */ }
+    const D = D0 + Di;
+    return { drag: D, Di, LD: D > 0 ? L / D : 0, power: D * num(r('world', 'v')) };
+  },
+};
+
+const flightBalance: L = {
+  id: 'lift-vs-weight', name: 'Does it fly?', domain: 'Flow', scope: 'assembly',
+  formula: 'L / W,   v_stall = √(2W / (ρ·S·C_L,max)),   v_needed = √(2W / (ρ·S·C_L))',
+  explain: 'To fly level, lift must equal weight. Below the stall speed no angle of attack gives enough lift. “Speed needed” is how fast you must go at the current angle.',
+  concept: 'lift', confidence: 'estimate', toggleable: false,
+  produces: [{ key: 'LW', label: 'Lift ÷ weight', unit: '' }, { key: 'vStall', label: 'Stall speed', unit: 'm/s' }, { key: 'vNeeded', label: 'Speed needed at this angle', unit: 'm/s' }],
+  applies: (c, r) => flowing(r) && wingIds(c.project).length > 0 && num(r('world', 'g')) > 0,
+  run: (_, r) => {
+    const W = num(r('model', 'W')), rho = num(r('world', 'rho')), S = num(r('model', 'S')), CL = num(r('model', 'CL'));
+    return {
+      LW: num(r('model', 'lift')) / W,
+      vStall: Math.sqrt((2 * W) / (rho * S * 1.3)),
+      vNeeded: CL > 0 ? Math.sqrt((2 * W) / (rho * S * CL)) : Infinity,
+    };
+  },
+};
+
 // ─── Assembly ──────────────────────────────────────────────────────────────
 
 const partIds = (p: Project) => Object.values(p.nodes).filter((n) => n.type === 'part').map((n) => n.id);
@@ -500,6 +606,7 @@ export const LAWS: L[] = [
   phaseLaw, stiffnessDerate, stiffnessNominal, massDistribution,
   attachment, jointLoad, beamSectionLaw, bendingStress, safetyFactor, deflection,
   totalMass, centreOfMass, parallelAxis, totalWeight, balance, weakestLink,
+  partDrag, wingLift, totalDrag, flightBalance,
 ];
 
 export type { Reader };

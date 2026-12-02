@@ -65,6 +65,7 @@ export function buildKernel(project: Project): Kernel<Ctx> {
   seed('world', 'labP', 'Chamber pressure', 'Pa', world.labP);
   seed('world', 'L', 'Reference length (wing chord)', 'm', refLength(project));
   seed('world', 'n', 'Load factor', 'g', env.loadFactor ?? 1);
+  seed('world', 'aoa', 'Angle of attack', '°', env.angleOfAttack ?? 4);
 
   // connections & load path (support = marked part, else the heaviest part of each body)
   const quickMass = (id: string) => {

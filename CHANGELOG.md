@@ -4,6 +4,12 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-01 (session 1)
 
+### Added — lift & drag (instant estimates, any object in air)
+- Kernel laws: `part-drag` (wetted area × skin friction by Reynolds — laminar → Schlichting transitional formula, no jump — × form factor for wings/bodies), `wing-lift` (finite-wing lift slope 2π/(1+2/AR), NACA camber zero-lift angle, C_L,max 1.3 stall cap), `total-drag` (parasite + induced, e ≈ 0.8), `lift-vs-weight` (L/W, stall speed, speed needed). All labelled *estimate*, all explainable.
+- World tab → **Lift & drag**: wing angle to air, lift, lift ÷ weight ("Enough lift to fly"), stall speed, speed needed, aspect ratio, total drag, L/D, power. Stall warning. Not shown above the Kármán line or in vacuum.
+- `surfaceArea()` and `nacaParams()` in the shape core; concept cards for lift and drag.
+- Demo glider at 20 m/s, 4°: lift 38.4 N (L/W 2.3), stall 8.2 m/s, L/D 17.7, 43 W — matches hand calculation. 61 tests.
+
 ### Added — smart guides
 - While moving with the arrows/plane handles, the moving item soft-snaps (≈8 px) into line with other parts' centres on the axes being moved, with a dashed gilt guide and "Y centred on Body tube" label. Modifiers while dragging: ⌘ free (no snapping), ⌥ fine 0.1 mm, ⇧ coarse; rotation: ⇧ 15°, ⌘ free. Verified: dragging the battery's Y arrow snaps it from −10 to 0 (tube centre).
 

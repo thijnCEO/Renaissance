@@ -355,3 +355,4 @@
 **Interpretation:** add the turbine test (#45) to the docs, then continue the work in *this* session (session 2), starting with "sliding in a bore".
 
 **Outcome (#46, step 1):** sliding in a bore fixed. Round pins collide as exact capsules; the pin slides out at 60° and friction holds it at 20°, as in real life. Verified in tests and in the browser. Next: step 3 (eyebrows).
+**Outcome (#46, steps 3–4):** eyebrows removed (dot + words, no mouse focus rings) and the collision report ignores intended joins. Both verified in both themes. Next: step 5 (rigid-cluster editing).

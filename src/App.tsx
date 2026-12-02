@@ -14,7 +14,7 @@ import { WhyPanel } from './ui/Why';
 import { LearnPanel } from './ui/LearnPanel';
 import { AttitudeIndicator } from './ui/AttitudeIndicator';
 import { Viewport } from './viewport/Viewport';
-import { checkInterference } from './viewport/interference';
+import { checkInterference, splitJoined } from './viewport/interference';
 import { Outliner } from './ui/Outliner';
 import { Inspector } from './ui/Inspector';
 import { MassPanel } from './ui/MassPanel';
@@ -176,23 +176,28 @@ function ViewOverlay() {
           <Icon name="clash" size={15} /> {checking ? 'Checking…' : 'Check collisions'}
         </button>
       </div>
-      {interference && (
-        <div className={`toast ${interference.length ? 'warn' : 'ok'}`}>
-          {interference.length === 0 ? (
-            'No collisions — no parts overlap or touch.'
+      {interference && (() => {
+        const { overlaps, joined } = splitJoined(project, interference);
+        const joinedNote = joined.length ? `${joined.length} joined contact${joined.length > 1 ? 's' : ''} (fused, glued, bolted or press-fit — intended).` : '';
+        return (
+        <div className={`toast ${overlaps.length ? 'warn' : 'ok'}`}>
+          {overlaps.length === 0 ? (
+            <>{joined.length ? 'No unintended overlaps.' : 'No collisions — no parts overlap or touch.'}{joinedNote && <div className="hint small">{joinedNote}</div>}</>
           ) : (
             <>
-              <strong>{interference.length} overlap{interference.length > 1 ? 's' : ''} or contact{interference.length > 1 ? 's' : ''}</strong>
+              <strong>{overlaps.length} overlap{overlaps.length > 1 ? 's' : ''} or contact{overlaps.length > 1 ? 's' : ''}</strong>
               <ul>
-                {interference.slice(0, 6).map(([a, b]) => (
+                {overlaps.slice(0, 6).map(([a, b]) => (
                   <li key={a + b}><button className="link" onClick={() => useStore.getState().select([a, b])}>{project.nodes[a]?.name} ↔ {project.nodes[b]?.name}</button></li>
                 ))}
               </ul>
+              {joinedNote && <div className="hint small">Not listed: {joinedNote}</div>}
             </>
           )}
           <button className="toast-close" onClick={() => setInterference(null)}><Icon name="close" size={10} /></button>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

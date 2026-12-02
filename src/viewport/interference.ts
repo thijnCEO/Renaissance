@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
 import type { Project, Part } from '../core/model';
-import { worldTransform } from '../core/model';
+import { worldTransform, isRigidJoint } from '../core/model';
 import { getGeometry } from './geometry';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree: MeshBVH };
@@ -53,4 +53,18 @@ export function checkInterference(project: Project): [string, string][] {
     }
   }
   return out;
+}
+
+/**
+ * Split overlap pairs into real collisions and intended ones. Parts joined by a rigid connection
+ * (fused / glued / bolted / press-fit) touch or overlap on purpose — a knuckle printed onto a leaf,
+ * a spar glued into a wing — so they are not collisions. Everything else that overlaps is: two
+ * solid parts can't occupy the same space in real life.
+ */
+export function splitJoined(project: Project, pairs: [string, string][]): { overlaps: [string, string][]; joined: [string, string][] } {
+  const key = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const rigid = new Set((project.joints ?? []).filter((j) => isRigidJoint(j.kind)).map((j) => key(j.a, j.b)));
+  const overlaps: [string, string][] = [], joined: [string, string][] = [];
+  for (const p of pairs) (rigid.has(key(p[0], p[1])) ? joined : overlaps).push(p);
+  return { overlaps, joined };
 }

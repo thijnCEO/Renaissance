@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { pinHingeExample } from '../app/examples';
 import { buildSimScene } from './simScene';
 import { Simulation, initPhysics, CONTACT_ACCURACY_MM } from './runtime';
-import { checkInterference } from '../viewport/interference';
+import { checkInterference, splitJoined } from '../viewport/interference';
 import type { Project } from '../core/model';
 
 beforeAll(async () => { await initPhysics(); });
@@ -89,5 +89,15 @@ describe('pin hinge built from parts', () => {
     const pairs = checkInterference(pinHingeExample({ solidLeaves: true }));
     const withPin = pairs.filter(([a, b]) => a === 'pin' || b === 'pin').map(([a, b]) => (a === 'pin' ? b : a)).sort();
     expect(withPin).toEqual(['bottom', 'top']);
+  });
+
+  it('collision report: fused knuckles/ears/leaves are "joined (intended)", the wrong-way pin is a real overlap', () => {
+    const good = pinHingeExample();
+    const g = splitJoined(good, checkInterference(good));
+    expect(g.overlaps).toEqual([]);
+    expect(g.joined.length).toBeGreaterThan(0);
+    const bad = pinHingeExample({ solidLeaves: true });
+    const b = splitJoined(bad, checkInterference(bad));
+    expect(b.overlaps.some(([x, y]) => x === 'pin' || y === 'pin')).toBe(true);
   });
 });

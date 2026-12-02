@@ -4,6 +4,10 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 2)
 
+### Changed — design and collision report
+- **Eyebrows removed**: no more curved inset accent bars on toasts, callouts, assistant messages, concept items, gizmo readouts, the quick prompt or snap tags. Status is shown as a small dot plus words, and the active concept card gets a quiet fill. No focus rings after mouse clicks; keyboard focus keeps a visible outline.
+- **Collision report** separates real overlaps from intended ones: parts joined by fused / glued / bolted / press-fit connections appear as "N joined contacts (intended)". Only overlaps that couldn't exist in real life are listed.
+
 ### Fixed — sliding in a bore
 - Solid round rods (pins, shafts) now collide as an exact capsule + flat end discs. A loose pin in a 60°-sloped bore slides out, and at 20° friction holds it (tan 20° = 0.36 < μ 0.575). Both are tested. Stated contact accuracy is now 1.0 mm (measured worst 0.85 mm). The `it.fails` marker is gone; 77 tests pass. Browser screenshots `verification/23–24`.
 

@@ -862,3 +862,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation:** "lock it" meant the over-centre linkage lock for wing 2 (a servo arm + rod that goes just past straight against a stop, so the air load presses it locked), not bonding the wing in place. **Outcome:** the bonded version had already shipped; the moving version is in git (630081a). Next (fresh session, see handoff): fix the wing 2 swing in Play, then build the over-centre linkage from parts (servo arm, rod, pins on real bearings, stop) and test that it holds against a push with the servo off and folds when pulled back past straight.
 
+### 120 (Humboldt session)
+> but how do we get it back? if force from other side pushes on it wont it slide back out of place
+
+**Answer (no code):** unlocking = the servo pulls the joint back past straight; near straight the air load has almost no lever on the servo, so little torque is needed. A toggle is locked only for loads that press it further past straight into its stop; a load the other way (pulling) straightens it and can let it fold under the next push. Fixes (as on aircraft landing-gear down-locks): orient it so the steady load (drag, always aft) presses it into the stop; keep the servo powered with a small push toward the stop; a lock pin or spring that holds it past centre until the servo breaks the lock.
+

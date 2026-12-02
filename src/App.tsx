@@ -174,8 +174,8 @@ function Toolbar() {
       </div>
       <div className="title" data-tauri-drag-region>{name}{dirty && <span className="dirty" title="Unsaved changes" />}</div>
       <div className="tool-group">
-        <button className={`tool ${view.gizmo === 'translate' ? 'on' : ''}`} title="Move (W)" onClick={() => setView({ gizmo: view.gizmo === 'translate' ? 'none' : 'translate' })}><Icon name="move" /></button>
-        <button className={`tool ${view.gizmo === 'rotate' ? 'on' : ''}`} title="Rotate (E)" onClick={() => setView({ gizmo: view.gizmo === 'rotate' ? 'none' : 'rotate' })}><Icon name="rotate" /></button>
+        <button className={`tool ${view.gizmo === 'translate' ? 'on' : ''}`} title="Move (G)" onClick={() => setView({ gizmo: view.gizmo === 'translate' ? 'none' : 'translate' })}><Icon name="move" /></button>
+        <button className={`tool ${view.gizmo === 'rotate' ? 'on' : ''}`} title="Rotate (R)" onClick={() => setView({ gizmo: view.gizmo === 'rotate' ? 'none' : 'rotate' })}><Icon name="rotate" /></button>
       </div>
       <div className="tool-group">
         <button className="tool" title="Keyboard shortcuts (?)" onClick={() => useStore.getState().setOverlay('cheatsheet')}><Icon name="keyboard" /></button>
@@ -233,7 +233,7 @@ function ViewOverlay() {
           <input type="range" min={0} max={1.2} step={0.01} value={view.explode} onChange={(e) => setView({ explode: Number(e.target.value) })} />
         </label>
         <span className="hud-sep" />
-        <button className={`hud-button ${view.section ? 'on' : ''}`} title="Section view — cut the model open (S)" onClick={() => setView({ section: !view.section })}><Icon name="section" size={15} /></button>
+        <button className={`hud-button ${view.section ? 'on' : ''}`} title="Section view — cut the model open (C)" onClick={() => setView({ section: !view.section })}><Icon name="section" size={15} /></button>
         {view.section && (
           <input className="hud-range" type="range" min={-cutRange} max={cutRange} step={1} value={Math.max(-cutRange, Math.min(cutRange, view.sectionOffset))} onChange={(e) => setView({ sectionOffset: Number(e.target.value) })} title="Cut position (front to back)" />
         )}
@@ -360,6 +360,8 @@ function StatusBar() {
     <footer className="statusbar">
       <span>{parts} parts{cuts ? ` · ${cuts} cut${cuts > 1 ? 's' : ''}` : ''}</span>
       {selection > 0 && <span>{selection} selected</span>}
+      <span className="spacer" />
+      <span className="keys-hint">Fly <kbd>W A S D</kbd> · up, down <kbd>E Q</kbd> · faster <kbd>⇧</kbd> · all keys <kbd>?</kbd></span>
       <span className="spacer" />
       <span>Mass <strong>{fmtMass(total.mass)}</strong></span>
       <span>CoM <strong>{total.com.map((c) => fixed(c * 1000, 4)).join(', ')}</strong> mm</span>

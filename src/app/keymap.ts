@@ -110,7 +110,7 @@ export const BINDINGS: Binding[] = [
   { group: 'View', keys: ['Space'], label: 'Play / pause the simulation', match: (e) => e.key === ' ' && !e.shiftKey && !cmd(e), run: () => { togglePlay(); } },
   { group: 'View', keys: ['⇧', 'Space'], label: 'Reset the simulation', match: (e) => e.key === ' ' && e.shiftKey, run: () => resetSim() },
   // Create
-  { group: 'Create', keys: ['⇧', 'A'], label: 'Add part menu', match: (e) => e.shiftKey && plain(e) && k(e) === 'a', run: () => st().setOverlay('add') },
+  { group: 'Create', keys: ['N'], label: 'New part menu', match: (e) => plain(e) && !e.shiftKey && k(e) === 'n', run: () => st().setOverlay('add') },
   { group: 'Create', keys: ['⌘', 'G'], label: 'Group selection', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'g', run: () => st().groupSelection() },
   { group: 'Create', keys: ['⇧', '⌘', 'G'], label: 'Ungroup (keep the parts)', match: (e) => cmd(e) && e.shiftKey && k(e) === 'g', run: () => st().ungroup(st().selection) },
   { group: 'Create', keys: ['⌘', 'J'], label: 'Join the selected parts to the last one (one piece), where they touch', match: (e) => cmd(e) && k(e) === 'j', run: () => {
@@ -125,13 +125,11 @@ export const BINDINGS: Binding[] = [
   { group: 'Create', keys: ['⌘', 'K'], label: 'AI assistant', match: (e) => cmd(e) && k(e) === 'k', run: () => st().setAssistantOpen(!st().assistantOpen) },
 
   // Transform
-  { group: 'Transform', keys: ['Q'], label: 'Select only (hide handles)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'q', run: () => setGizmo('none') },
-  { group: 'Transform', keys: ['W'], label: 'Move handles', match: (e) => plain(e) && !e.shiftKey && k(e) === 'w', run: () => setGizmo('translate') },
-  { group: 'Transform', keys: ['E'], label: 'Rotate rings', match: (e) => plain(e) && !e.shiftKey && k(e) === 'e', run: () => setGizmo('rotate') },
-  { group: 'Transform', keys: ['S'], label: 'Resize handles (push / pull)', match: (e) => plain(e) && !e.shiftKey && k(e) === 's', run: () => startQuick('size', 'size') },
-  { group: 'Transform', keys: ['S', 'X', '40', '⏎'], label: 'Type an extend: S, axis, mm, Enter', match: () => false, run: () => {} },
-  { group: 'Transform', keys: ['G', 'X', '20', '⏎'], label: 'Type a move: G, axis, mm, Enter', match: (e) => plain(e) && !e.shiftKey && k(e) === 'g', run: () => startQuick('move', 'translate') },
-  { group: 'Transform', keys: ['R', 'Z', '90', '⏎'], label: 'Type a rotation: R, axis, degrees, Enter', match: (e) => plain(e) && !e.shiftKey && k(e) === 'r', run: () => startQuick('rotate', 'rotate') },
+  { group: 'Transform', keys: [','], label: 'Select only (hide handles)', match: (e) => plain(e) && e.key === ',', run: () => setGizmo('none') },
+  { group: 'Transform', keys: ['V'], label: 'Resize handles (push / pull)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'v', run: () => startQuick('size', 'size') },
+  { group: 'Transform', keys: ['V', 'X', '40', '⏎'], label: 'Type an extend: V, axis, mm, Enter', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['G', 'X', '20', '⏎'], label: 'Move handles; or type a move: G, axis, mm, Enter', match: (e) => plain(e) && !e.shiftKey && k(e) === 'g', run: () => startQuick('move', 'translate') },
+  { group: 'Transform', keys: ['R', 'Z', '90', '⏎'], label: 'Rotate rings; or type a rotation: R, axis, degrees, Enter', match: (e) => plain(e) && !e.shiftKey && k(e) === 'r', run: () => startQuick('rotate', 'rotate') },
   { group: 'Transform', keys: ['←', '→'], label: 'Nudge along X (⇧ ×10, ⌥ ×0.1)', match: (e) => !cmd(e) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'), run: (e) => nudge(0, (e.key === 'ArrowRight' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['↑', '↓'], label: 'Nudge along Z', match: (e) => !cmd(e) && (e.key === 'ArrowUp' || e.key === 'ArrowDown'), run: (e) => nudge(2, (e.key === 'ArrowDown' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['PgUp', 'PgDn'], label: 'Nudge up / down (Y)', match: (e) => e.key === 'PageUp' || e.key === 'PageDown', run: (e) => nudge(1, (e.key === 'PageUp' ? 1 : -1) * step(e)) },
@@ -161,6 +159,9 @@ export const BINDINGS: Binding[] = [
   { group: 'Select & edit', keys: ['⇧', 'click'], label: 'In the list: select everything from the last one to this one', match: () => false, run: () => {} },
 
   // View
+  { group: 'View', keys: ['W', 'A', 'S', 'D'], label: 'Fly: forward, left, back, right (hold)', match: () => false, run: () => {} },
+  { group: 'View', keys: ['E', 'Q'], label: 'Fly up, down; ⇧ goes four times as fast', match: () => false, run: () => {} },
+  { group: 'View', keys: ['Scroll'], label: 'Zoom to where you point', match: () => false, run: () => {} },
   { group: 'View', keys: ['/'], label: 'Work on the selection only (the rest greyed out); again: everything', match: (e) => plain(e) && e.key === '/', run: () => st().setFocus(st().focus ? null : st().selection) },
   { group: 'View', keys: ['L'], label: 'Part list: hide / show', match: (e) => plain(e) && !e.shiftKey && k(e) === 'l', run: () => togglePanel('left') },
   { group: 'View', keys: ['P'], label: 'Details panel: hide / show', match: (e) => plain(e) && !e.shiftKey && k(e) === 'p', run: () => togglePanel('right') },
@@ -171,19 +172,19 @@ export const BINDINGS: Binding[] = [
   { group: 'View', keys: ['7'], label: 'Top view', match: (e) => plain(e) && e.key === '7', run: () => st().requestCamera({ kind: 'view', dir: [0, 1, 0] }) },
   { group: 'View', keys: ['0'], label: 'Three-quarter view', match: (e) => plain(e) && e.key === '0', run: () => st().requestCamera({ kind: 'view', dir: [0.6, 0.45, 0.66] }) },
   { group: 'View', keys: ['⇧', 'G'], label: 'Grid on / off', match: (e) => e.shiftKey && plain(e) && k(e) === 'g', run: () => st().setView({ grid: !st().view.grid }) },
-  { group: 'View', keys: ['⇧', 'S'], label: 'Grid snap: off → 1 → 5 → 10 mm', match: (e) => e.shiftKey && plain(e) && k(e) === 's', run: () => { const steps = [0, 1, 5, 10]; st().setView({ snap: steps[(steps.indexOf(st().view.snap) + 1) % steps.length] }); } },
+  { group: 'View', keys: ['⇧', 'V'], label: 'Grid snap: off → 1 → 5 → 10 mm', match: (e) => e.shiftKey && plain(e) && k(e) === 'v', run: () => { const steps = [0, 1, 5, 10]; st().setView({ snap: steps[(steps.indexOf(st().view.snap) + 1) % steps.length] }); } },
   { group: 'View', keys: ['B'], label: 'Exploded view on / off', match: (e) => plain(e) && !e.shiftKey && k(e) === 'b', run: () => st().setView({ explode: st().view.explode > 0 ? 0 : 0.8 }) },
   { group: 'View', keys: ['C'], label: 'Cut-away section view', match: (e) => plain(e) && !e.shiftKey && k(e) === 'c', run: () => st().setView({ section: !st().view.section }) },
   { group: 'View', keys: ['Z'], label: 'Wireframe', match: (e) => plain(e) && !e.shiftKey && k(e) === 'z', run: () => st().setView({ wireframe: !st().view.wireframe }) },
   { group: 'View', keys: ['X'], label: 'Cutting shapes (empty space): show / hide', match: (e) => plain(e) && !e.shiftKey && k(e) === 'x', run: () => st().setView({ cutters: !st().view.cutters }) },
-  { group: 'View', keys: ['D'], label: 'Dimension lines — one part: its sizes; several or a group: the overall size', match: (e) => plain(e) && !e.shiftKey && k(e) === 'd', run: () => st().setView({ dimensions: !st().view.dimensions }) },
+  { group: 'View', keys: ['M'], label: 'Measurements — one part: its sizes; several or a group: the overall size', match: (e) => plain(e) && !e.shiftKey && k(e) === 'm', run: () => st().setView({ dimensions: !st().view.dimensions }) },
 
   // Analyse
   { group: 'Analyse', keys: ['O'], label: 'Centre of mass marker', match: (e) => plain(e) && !e.shiftKey && k(e) === 'o', run: () => st().setView({ showCOM: !st().view.showCOM }) },
   { group: 'Analyse', keys: ['J'], label: 'Connections view (joints, floating parts)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'j', run: () => st().setView({ connections: !st().view.connections }) },
   { group: 'Analyse', keys: ['T'], label: 'Structure view (safety factor colours)', match: (e) => plain(e) && !e.shiftKey && k(e) === 't', run: () => st().setView({ structure: !st().view.structure, connections: !st().view.structure || st().view.connections }) },
   { group: 'Analyse', keys: ['I'], label: 'Check collisions / overlaps', match: (e) => plain(e) && !e.shiftKey && k(e) === 'i', run: () => st().setInterference(checkInterference(st().project)) },
-  { group: 'Analyse', keys: ['A'], label: 'Attitude instrument (pitch / roll / yaw)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'a', run: () => st().setView({ attitude: !st().view.attitude }) },
+  { group: 'Analyse', keys: ['U'], label: 'Attitude instrument (pitch / roll / yaw)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'u', run: () => st().setView({ attitude: !st().view.attitude }) },
   { group: 'Analyse', keys: ['Tab'], label: 'Next panel (Inspector → Mass → World → Learn)', match: (e) => e.key === 'Tab' && !cmd(e), run: (e) => { const order = ['inspector', 'mass', 'environment', 'learn'] as const; const i = order.indexOf(st().rightTab); st().setRightTab(order[(i + (e.shiftKey ? 3 : 1)) % 4]); } },
 
   // File & app
@@ -227,6 +228,11 @@ function isTextEntry(t: HTMLElement | null): boolean {
   return false;
 }
 
+/** Keys that fly the camera while they are held (viewport/Fly.tsx). */
+export const FLY = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
+/** Is this key press for the 3D view (not for a field, a menu or a typed move)? */
+export const forView = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.altKey && !isTextEntry(e.target as HTMLElement) && !st().quick && !st().overlay;
+
 export function handleKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement;
   if (isTextEntry(t)) {
@@ -240,6 +246,7 @@ export function handleKey(e: KeyboardEvent) {
   // Enter and Space on a button you reached with the keyboard press that button
   if (t.tagName === 'BUTTON' && e.key === 'Enter') return;
   if (handleQuick(e)) return;
+  if (FLY.has(e.code) && forView(e)) { e.preventDefault(); return; }
   const overlay = st().overlay;
   if (overlay === 'add') {
     const item = ADD_ITEMS.find((i) => i.key === e.key);

@@ -35,7 +35,7 @@ export function AttitudeIndicator() {
   if (!node || !att) return null;
   const { pitch, roll, heading } = att;
 
-  const fold = <button className="icon-button fold" title={small ? 'Show the instrument' : 'Only the numbers (A hides it)'} onClick={() => useLayout.setState({ attitudeSmall: !small })}><Icon name={small ? 'plus' : 'minimise'} size={11} /></button>;
+  const fold = <button className="icon-button fold" title={small ? 'Show the instrument' : 'Only the numbers (U hides it)'} onClick={() => useLayout.setState({ attitudeSmall: !small })}><Icon name={small ? 'plus' : 'minimise'} size={11} /></button>;
   const rungs: number[] = [];
   for (let p = -90; p <= 90; p += 2.5) if (p !== 0 && Math.abs(p - pitch) <= 32) rungs.push(p);
 

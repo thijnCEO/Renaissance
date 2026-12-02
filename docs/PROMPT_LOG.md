@@ -749,3 +749,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Outcome:** it is live (Sections on cylinders and cones); steps given. Not yet for boxes: added to the plan.
 
+### 102
+> yeah but also with squares etc. and can we make nav better please. like maybe with just wasd. and faster lol.
+
+**Interpretation:** sections on boxes too, not only round parts; fly with WASD; faster navigation. **Outcome:** WASD/EQ flying, speed by distance, zoom to the cursor; the tools on those keys moved (G, R, V, N, M, U). Sections on boxes: next.
+

@@ -23,6 +23,7 @@ import { isCut } from '../core/cuts';
 import { holdInPlace } from '../core/edit';
 import { worldMatrix } from './interference';
 import { BrokenLines, settleAlone, useBroken } from './BrokenLines';
+import { CloseUp, Fly } from './Fly';
 import { SectionLines, lineHeight, useSplitHover } from './SectionLines';
 import { placeLine } from '../ui/Sections';
 import { sectionAt } from '../core/turned';
@@ -714,7 +715,9 @@ export function Viewport() {
           <Outline visibleEdgeColor={new THREE.Color(theme3d.selection).getHex()} hiddenEdgeColor={new THREE.Color(theme3d.selection).multiplyScalar(0.45).getHex()} edgeStrength={3} blur={false} xRay />
         </EffectComposer>
       </Selection>
-      <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
+      <OrbitControls makeDefault enableDamping dampingFactor={0.2} zoomToCursor zoomSpeed={1.8} rotateSpeed={1.15} panSpeed={1.3} minDistance={0.5} maxDistance={150000} />
+      <Fly />
+      <CloseUp />
       <CameraRig />
       <SimDriver />
       <GizmoHelper alignment="bottom-right" margin={[80, 80]} renderPriority={2}>

@@ -1,4 +1,4 @@
-// Keyboard-facing overlays: cheatsheet (?), add-part menu (⇧A) and the
+// Keyboard-facing overlays: cheatsheet (?), new-part menu (N) and the
 // typed-transform prompt shown while you type "G X 20 ⏎".
 
 import { useStore } from '../app/store';

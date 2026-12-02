@@ -639,3 +639,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .focus-bar { pointer-events: auto; position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 11; display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 12px; font-size: 12px; color: var(--text-2); background: color-mix(in srgb, var(--surface-2) 88%, transparent); border-radius: var(--r-l); box-shadow: var(--shadow-1), 0 0 0 1px color-mix(in srgb, var(--instrument) 45%, transparent); white-space: nowrap; }
 .focus-bar strong { color: var(--text-1); font-weight: 600; }
 .focus-bar ~ .toast, .view-overlay:has(.focus-bar) .toast { margin-top: 40px; }
+.keys-hint { color: var(--text-3); white-space: nowrap; }
+.keys-hint kbd { font: 500 10.5px var(--font-mono); color: var(--text-2); background: none; border: 0; padding: 0; }
+@media (max-width: 1250px) { .keys-hint { display: none; } }

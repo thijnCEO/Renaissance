@@ -641,3 +641,35 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation:** finish the controls (+ warping, asked for this session in #79), deploy, tell the owner it's on the `deploy` branch, then go back to the air work. **Outcome:** controls deployed (fd12fce) and announced; warping built, tested, deployed.
 
+### 83
+> cool can i deploy on hostinger?
+
+**Outcome:** yes — hPanel → Websites → Manage → Advanced → Git → Deploy (branch `deploy`), then a hard reload.
+
+### 84
+> and how do i do the copy in circle
+
+**Outcome:** steps given (Repeat → Around a circle → Around: the cone, its Y axis, 12, 360°).
+
+### 85
+> also can i select all blades and like group connect them to cone
+
+### 86
+> and also better aligning. if i want to perfectly align lets say a pole inside a hollow cyilinder with 4mm clearance how do i do that? i can easily clip through things.
+
+### 87
+> and also the live is INCREDIBLY slow. maybe we need to do a /handoff and continue on desktop or continue here if theres a way i can run it locally on my mac. and maybe search for optimizations.  also for the cutting i get it now, but when i cut something with another shape and delete the shape, the cut is gone. and if i keep it the element is still pink. anyway something to look at
+
+### 88
+> also for example (also to do with alignment partly)
+>
+> if i extend a cylinder i want to set a line basically to 'cut' it. in this case at the base of the outer ring. and then be able to expand diameter. basically still being 1 object but with a flared kinda base. can also cut off the part i seperate with the line for example. warping also needs some work. lets say i now have an expanded radius of it and extend it so its like 20mm thick. still 1 part. still have the same 'section' selected. how do i get that to be a cone for example?
+
+### 89
+> also is there a way to select all boxes make them taller or something
+
+### 90
+> also for moving while things are bolted on. can i move it while holding something so it moves on its own? and then a little warning line or something when bond breaks (out of reach/contact)
+
+**Interpretation (#85–#90):** building-tool gaps found while the owner built a ~40-part turbine: connect many parts to one at once; edit many parts' sizes at once; fit a pole in a tube with a set clearance and stop parts clipping through each other; the live site is very slow (also asks how to run locally on a Mac); cuts vanish when the tool shape is deleted and stay pink when kept; split a round part into sections with their own radii (flared base, a section turned into a cone) while it stays one part; move a bolted part on its own and see a warning when a connection's parts no longer touch. **Outcome:** handed off (owner asked for /handoff) → `docs/handoffs/2026-12-02-building-tools-and-speed.md`, spec `docs/specs/session7-building-tools.md` (speed first). Answered now: connect is two parts at a time today; no multi-size edit yet; "Centre inside" lines up centres (no clearance tool yet); ⌥ held when you start a drag moves the part on its own (detaches its connections, ⌘Z to reattach); local run steps given.
+

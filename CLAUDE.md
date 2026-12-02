@@ -9,4 +9,4 @@
   `CHANGELOG.md`; `npm test`; commit; push to `main`. Measure before claiming; check in the browser before saying it works.
 - **Where things are:** vision/rules `docs/HANDOFF_PROMPT.md`; exact state `HANDOFF.md` §0; plan `docs/plan.md`;
   sessions `docs/SESSIONS.md`; long sessions hand off with the `handoff` skill (`.claude/skills/handoff/`).
-- **Current handoff:** `docs/handoffs/2026-12-02-full-plan.md` (everything open, in order; session 5b notes in HANDOFF §0).
+- **Current handoff:** `docs/handoffs/2026-12-02-building-tools-and-speed.md` (owner's building tools + speed, then the air items in `docs/handoffs/2026-12-02-full-plan.md`).

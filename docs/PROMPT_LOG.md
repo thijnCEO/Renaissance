@@ -847,3 +847,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Answer (no code):** hinge moment ≈ q × flap area × flap chord × a small coefficient; worked for the Humboldt flap (70 × 160 mm, 40 m/s, 10°): ≈ 0.1 N·m ≈ 1 kg·cm. Ways real planes handle it: linkage leverage (horn longer than servo arm), hinge line set back / horn balance (air on the front part pushes the other way), gearing, self-locking drives (worm, lead screw, over-centre toggle), trim/servo tabs, stiff slop-free linkage + mass balance against flutter; big aircraft use hydraulics.
 
+### 117 (Humboldt session)
+> yes but that is for air coming from the front. we have an issue where its coming from below. self locking drive is that inside the servo? and how small can a hydraulic system be? and how strong can it be? dependant on material, pump, etc.
+
+**Answer (no code):** lift from below on wing 2 (vertical hinge axis) doesn't turn the hinge — it bends it: carried by the pin/bearings (two, spaced apart), a support near the panel's outer end and a latch, not by servo torque. Hobby servos are not self-locking (spur gears; they hold only while powered); self-locking = worm gear or lead-screw linear actuators. Hydraulics: force = pressure × piston area (10 mm bore: 20 bar → 157 N, 210 bar → 1650 N); cylinder wall limit p ≈ strength × wall / radius; aircraft run 207–345 bar; hobby (RC excavator) systems are small but pump + tank + valves weigh hundreds of grams — too heavy for this drone.
+

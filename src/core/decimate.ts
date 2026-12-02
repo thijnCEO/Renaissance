@@ -54,7 +54,13 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
   //    around it (a one-sided Hausdorff distance: how far the old surface is from the new one)
   const orig = Float64Array.from(pos);
   const absorbed: number[][] = Array.from({ length: nV }, (_, i) => [i]);
-  const fan = new Float64Array(9 * 64);
+  const fan = new Float64Array(9 * 64), still = new Float64Array(9 * 64), fanIds = new Int32Array(3 * 64);
+  /** corners sharing a triangle with u or v (not u, v themselves) */
+  const ring = (u: number, v: number) => {
+    const r = new Set<number>();
+    for (const s of [u, v]) for (const t of vtris[s]) for (let k = 0; k < 3; k++) { const w = T[3 * t + k]; if (w !== u && w !== v) r.add(w); }
+    return r;
+  };
   /** the triangles around u and v after merging them at p (the two across the edge disappear) */
   const fanOf = (u: number, v: number, x: number, y: number, z: number) => {
     let n = 0;
@@ -64,6 +70,7 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
       if (n >= 64) return -1;
       for (let k = 0; k < 3; k++) {
         const w = T[3 * t + k], o = 9 * n + 3 * k;
+        fanIds[3 * n + k] = w === v ? u : w;
         if (w === u || w === v) { fan[o] = x; fan[o + 1] = y; fan[o + 2] = z; } else { fan[o] = pos[3 * w]; fan[o + 1] = pos[3 * w + 1]; fan[o + 2] = pos[3 * w + 2]; }
       }
       n++;
@@ -86,6 +93,26 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
         let d = Infinity;
         for (let f = 0; f < nf && d > 1e-12; f++) d = Math.min(d, pointTriangle(orig[3 * i], orig[3 * i + 1], orig[3 * i + 2], fan, 9 * f));
         if (d > worst) worst = d;
+        if (worst > tol) break;
+      }
+      // the merge also reshapes the triangles of every neighbouring corner: the corners those have
+      // swallowed must stay within tol too — of the new fan or of their own triangles the merge leaves
+      // alone (session 6: without this the turbine shaft's skin crept 2.4 mm from the 0.25 mm promise)
+      if (worst <= tol) for (const w of ring(u, v)) {
+        if (absorbed[w].length < 2) continue;
+        let own = 0;
+        for (const t of vtris[w]) if (!vtris[u].has(t) && !vtris[v].has(t)) { for (let k = 0; k < 9; k++) still[9 * own + k] = pos[3 * T[3 * t + Math.floor(k / 3)] + (k % 3)]; if (++own >= 64) break; }
+        if (own >= 64) { worst = Infinity; break; }
+        for (const i of absorbed[w]) {
+          if (i === w) continue;
+          let d = Infinity;
+          // only triangles that still touch w: each swallowed corner stays within tol of its own corner's
+          // triangles, so later merges elsewhere can't move the surface it relies on unchecked
+          for (let f = 0; f < nf && d > 1e-12; f++) if (fanIds[3 * f] === w || fanIds[3 * f + 1] === w || fanIds[3 * f + 2] === w) d = Math.min(d, pointTriangle(orig[3 * i], orig[3 * i + 1], orig[3 * i + 2], fan, 9 * f));
+          for (let f = 0; f < own && d > tol; f++) d = Math.min(d, pointTriangle(orig[3 * i], orig[3 * i + 1], orig[3 * i + 2], still, 9 * f));
+          if (d > worst) worst = d;
+          if (worst > tol) break;
+        }
         if (worst > tol) break;
       }
       if (!best || worst < best[3]) best = [x, y, z, worst];
@@ -166,7 +193,7 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
 }
 
 /** Distance from point P to triangle t[o..o+9] (Ericson, Real-Time Collision Detection §5.1.5). */
-function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: number): number {
+export function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: number): number {
   const ax = t[o], ay = t[o + 1], az = t[o + 2];
   const abx = t[o + 3] - ax, aby = t[o + 4] - ay, abz = t[o + 5] - az;
   const acx = t[o + 6] - ax, acy = t[o + 7] - ay, acz = t[o + 8] - az;

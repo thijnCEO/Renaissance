@@ -34,6 +34,12 @@ const SPIN_MIN = 0.02, SPIN_STEP = 1.1;
  *  of the coupled flow; they still feel the per-face push. Thin panels along a sheet's 2 mm edge reach
  *  ~175° and are fine (exact normals); dropping them left holes in the surface (session 5). */
 const NEEDLE_COS = Math.cos((179 * Math.PI) / 180);
+/** Sanity bound on a solve. The doublet strength is the jump in the air's potential across the surface:
+ *  for air arriving at 1 m/s it is about (speed × distance) ≈ the body's size or less (a ball: ½ × radius;
+ *  a flat plate face-on: ≈ its width). A solve with |μ| above MU_BOUND × size (travel) or × size² (spin, per
+ *  rad/s) is numerical noise from an ill-posed layout — it would pump energy into the body (session 5: a
+ *  flat-bladed rotor ran away to −4934 rpm). That wind bin falls back to the per-face push. */
+const MU_BOUND = 100;
 
 export interface FlowReport extends AirLoad {
   /** how attached the air is on each part (1 = fully, 0 = broken away) */
@@ -43,13 +49,15 @@ export interface FlowReport extends AirLoad {
 export class BodyFlow {
   private mesh: PanelMesh | null = null;
   private verts: Float64Array | null = null;
-  private cache = new Map<string, PanelSolution>();
+  private cache = new Map<string, PanelSolution | null>();
   private layouts = new Map<string, { dir: Vec3; spin: Spin; layout: ReturnType<typeof trailingEdges> }>();
   /** why the coupled flow is off for this body (null = on) */
   coupledOff: string | null = null;
   /** time spent solving wake layouts, ms (for the record) */
   solveMs = 0;
   solves = 0;
+  /** solves thrown out by the sanity bound (MU_BOUND): those wind bins use the per-face push */
+  rejected = 0;
 
   /** @param faces fine faces (per-face push, friction); @param panels coarser faces with corners (coupled flow) */
   constructor(readonly faces: Faces, panels?: (Faces & { v?: Float64Array }) | null) {
@@ -107,12 +115,17 @@ export class BodyFlow {
     }
     return { key, ...l };
   }
-  private solution(b: ReturnType<BodyFlow['bin']>): PanelSolution {
+  private solution(b: ReturnType<BodyFlow['bin']>): PanelSolution | null {
     let s = this.cache.get(b.key);
-    if (!s) {
+    if (s === undefined) {
       const t0 = performance.now();
       s = solvePanels(this.mesh!, this.verts!, b.dir, undefined, b.layout, b.spin);
       this.solveMs += performance.now() - t0; this.solves++;
+      const N = this.mesh!.count, size = this.mesh!.size;
+      for (let k = 0; k < 6 && s; k++) {
+        const bound = MU_BOUND * (k < 3 ? size : size * size);
+        for (let i = 0; i < N; i++) if (!(Math.abs(s.mu[k * N + i]) <= bound)) { this.rejected++; s = null; break; }
+      }
       if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value!);
       this.cache.set(b.key, s);
     }
@@ -179,6 +192,7 @@ export class BodyFlow {
     const out: FlowReport = { ...base, attached };
     if (!bin || !m || !panelAtt) return out;
     const sol = this.solution(bin);
+    if (!sol) return out;
     // attached flow: potential-flow pressure on every panel (Q∞ at r = Q + r × ω)
     const p = panelPressures(m, sol, air.rho, Q, omega);
     let Fx = 0, Fy = 0, Fz = 0, Mx = 0, My = 0, Mz = 0;

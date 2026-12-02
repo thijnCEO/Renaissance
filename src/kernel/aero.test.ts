@@ -110,5 +110,8 @@ describe('air on every face: coupled flow (faces that see each other)', () => {
   it('drilling holes through a wing lowers its lift', { timeout: 60000 }, () => {
     expect(CL(wing(null, 4, 3))).toBeLessThan(CL(wing(null, 4)) * 0.97);
     expect(CL(wing('2412', 4, 3))).toBeLessThan(CL(wing('2412', 4)) * 0.97);
+    // …but not to nonsense (session 6: a degenerate surface-speed fit once gave CL −2.6 × 10⁸ here)
+    expect(CL(wing(null, 4, 3))).toBeGreaterThan(CL(wing(null, 4)) * 0.4);
+    expect(CL(wing('2412', 4, 3))).toBeGreaterThan(CL(wing('2412', 4)) * 0.4);
   });
 });

@@ -95,8 +95,18 @@ export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => T
       cc.set((t[0] + t[3] + t[6]) / 3, (t[1] + t[4] + t[7]) / 3, (t[2] + t[5] + t[8]) / 3);
       nrm.crossVectors(u.set(t[3] - t[0], t[4] - t[1], t[5] - t[2]), w.set(t[6] - t[0], t[7] - t[1], t[8] - t[2])).normalize();
       // just inside the skin: which part's material is that?
-      let owner = 0;
+      let owner = -1;
       for (let k = 0; k < parts.length; k++) if (inside(geoms[k], cc.clone().addScaledVector(nrm, -COVER_CHECK_M).applyMatrix4(inv[k]))) { owner = k; break; }
+      if (owner < 0) {
+        // on a corner or a fold the 0.3 mm step can miss every part (session 6: 3 of ~1000): the nearest part
+        let best = Infinity;
+        parts.forEach((_, k) => {
+          const hit = geoms[k].boundsTree?.closestPointToPoint(cc.clone().applyMatrix4(inv[k]));
+          const d = hit ? hit.distance * new THREE.Vector3().setFromMatrixScale(mats[k]).x : Infinity;
+          if (d < best) { best = d; owner = k; }
+        });
+        if (owner < 0) owner = 0;
+      }
       per[owner].push(...t);
       for (let k = 0; k < 9; k += 3) box.expandByPoint(v.set(t[k], t[k + 1], t[k + 2]));
     }
@@ -205,7 +215,7 @@ export function flowLength(project: Project): number {
  *  the turbine rotor goes from 2030 panels to 666, under the coupled-flow cap. */
 export const PANEL_SIMPLIFY = 5e-4;
 /** Coarser faces with their corners: the panels of the coupled flow (an N×N solve per wake layout). */
-export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, keepVerts: true, budget: 700 };   // the new pipeline (budget 1200 + simplify: PANEL_SIMPLIFY) stays off: flat-bladed rotor runs away (HANDOFF §0)
+export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, keepVerts: true, budget: 700 };   // the new pipeline (budget 1200 + simplify: PANEL_SIMPLIFY) stays off until the drilled-2412 case is fixed (HANDOFF §0)
 
 /** The air model of one set of parts moving as one (faces for the per-face push, panels for the coupled flow). */
 export function flowOf(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {

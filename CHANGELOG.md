@@ -2,6 +2,13 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-02 (session 6)
+- Found why a spinning rotor's air numbers exploded: the shaft's flat back end had air leaving all round its edge, a case the air solve has no answer for. Such an end now sits in dead air (as real air does). A rod with air along it now matches the known answer exactly.
+- The panel simplifier kept its 0.25 mm promise only locally; on the turbine it moved the surface up to 3 mm. Fixed and checked corner by corner on the real rotor.
+- A blade facing the wind head-on was mistaken for a thin trailing edge (it was compared with the whole rotor's size). Fixed: compared with the faces air runs along.
+- Safety net: an air solve with impossible numbers is thrown out and the simple per-face push is used instead.
+- Measured: the turbine's air torque now crosses zero at about 905 rpm; blade theory says 850–880 rpm.
+
 ## [Unreleased] — 2026-12-02 (session 5)
 - Air panels can be simplified without changing the shape by more than 0.25 mm (`core/decimate.ts`): the turbine rotor goes from 2030 to 666 panels, enough for the coupled flow. Built and tested; switched on together with helical wakes (with straight wakes, flat blades got fake lift).
 - Helical wakes: air leaving a spinning part's edge follows the air that edge meets (wind + its own motion) and winds into a spiral. Verified: a plate on a spinning arm lifts exactly like in straight air (the old straight wake got the sign wrong). Watertight panel splitting (no T-junctions), edge-graded panel sizes. Not yet used by the turbine (its mesh still gives the wrong torque; being fixed).

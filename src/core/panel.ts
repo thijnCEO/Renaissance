@@ -239,7 +239,23 @@ export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin
     const ex = w.v1[0] - w.v0[0], ey = w.v1[1] - w.v0[1], ez = w.v1[2] - w.v0[2], el = Math.hypot(ex, ey, ez) || 1;
     let lo = Infinity, hi = -Infinity;
     for (const t of P) for (let k = 0; k < 9; k += 3) { const x = (m.v[9 * t + k] * ex + m.v[9 * t + k + 1] * ey + m.v[9 * t + k + 2] * ez) / el; lo = Math.min(lo, x); hi = Math.max(hi, x); }
-    if (best >= 0 && bestD < THIN_BASE_FRACTION * m.size && hi - lo > THIN_BASE_ELONGATION * bestD) {
+    // …and narrow compared with the faces the air ran along to reach it (a blade's 40 mm chord before its
+    // 2 mm tail: thin; a blade facing the wind: 2 mm edge strips before a 40 mm back face: blunt). Measured
+    // against the whole body's size instead, a face-on blade on a 0.5 m rotor counted as a thin tail and
+    // got attached flow (session 6: kN·m of fake torque on a flat-bladed rotor at rest).
+    const o0 = best >= 0 ? raw[best] : null;
+    const runUp = (sideFace: number, e: WakeEdge) => {
+      const sx = e.v1[0] - e.v0[0], sy = e.v1[1] - e.v0[1], sz = e.v1[2] - e.v0[2];
+      // along the side face, square to the edge
+      let cx = n[3 * sideFace + 1] * sz - n[3 * sideFace + 2] * sy, cy = n[3 * sideFace + 2] * sx - n[3 * sideFace] * sz, cz = n[3 * sideFace] * sy - n[3 * sideFace + 1] * sx;
+      const cl = Math.hypot(cx, cy, cz) || 1; cx /= cl; cy /= cl; cz /= cl;
+      let a = Infinity, b = -Infinity;
+      for (const t of patch(sideFace)) for (let k = 0; k < 9; k += 3) { const x = m.v[9 * t + k] * cx + m.v[9 * t + k + 1] * cy + m.v[9 * t + k + 2] * cz; a = Math.min(a, x); b = Math.max(b, x); }
+      return b - a;
+    };
+    const otherSide = o0 ? (P.has(o0.up) ? o0.down : o0.up) : -1;
+    if (best >= 0 && bestD < THIN_BASE_FRACTION * m.size && hi - lo > THIN_BASE_ELONGATION * bestD
+      && bestD < THIN_BASE_FRACTION * Math.min(runUp(side, w), runUp(otherSide, o0!))) {
       const o = raw[best];
       const other = P.has(o.up) ? o.down : o.up;
       used.add(idx); used.add(best);
@@ -255,7 +271,12 @@ export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin
     used.add(idx);
     out.push(w);
   });
-  return { wakes: out, ties };
+  // a face ringed by wakes all round its rim sits in dead air: its rim sheds nothing (basesRingedByWakes)
+  const ringed = basesRingedByWakes(m, out, ties);
+  if (!ringed.length) return { wakes: out, ties };
+  const drop = new Set<string>();
+  for (const g of ringed) for (const [p, q] of g.rim) { drop.add(`${p},${q}`); drop.add(`${q},${p}`); }
+  return { wakes: out.filter((w) => !drop.has(`${w.up},${w.down}`)), ties };
 }
 
 function rawTrailingEdges(m: PanelMesh, dir0: Vec3, verts: Float64Array, spin: Spin): WakeEdge[] {
@@ -326,6 +347,51 @@ function wakeLine(p0: Vec3, dir: Vec3, spin: Spin, m: PanelMesh, cache: Map<stri
   }
   cache.set(key, pts);
   return pts;
+}
+
+/**
+ * Faces that air leaves from all the way round their rim (the downstream end of a shaft, the back of a
+ * box). A wake sheet carries swirl — the jump in the air's potential across it, which is what lift is
+ * made of. A closed ring of wake can't carry any net swirl, and the face plus its ring of wake form a
+ * closed cup open only at the wake's far end: raising the doublet on the whole cup changes the air only
+ * through that far end, so the equations can't fix it. Measured (session 6): the turbine shaft's back end
+ * came out at 10⁶–10⁸ × the body's size (flat blades ran the rotor away to −4934 rpm); a Ø100 × 500 mm
+ * rod with air along it got Cp +0.65 along its sides instead of −0.03. Real air there is dead air
+ * (torn away all round), which the broken-away push already handles. So such a rim sheds nothing
+ * (trailingEdges drops it); the rod's sides then match the closed rod exactly (panel.test.ts).
+ */
+export function basesRingedByWakes(m: PanelMesh, wakes: WakeEdge[], ties: [number, number, number][] = []): { row: number; panels: number[]; rim: [number, number, number][] }[] {
+  const shed = new Set<string>();
+  for (const w of wakes) { shed.add(`${w.up},${w.down}`); shed.add(`${w.down},${w.up}`); }
+  const tied = new Set(ties.map((t) => t[0]));
+  const cosSharp = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180), n = m.n;
+  const smooth = (a: number, b: number) => n[3 * a] * n[3 * b] + n[3 * a + 1] * n[3 * b + 1] + n[3 * a + 2] * n[3 * b + 2] > cosSharp;
+  const seen = new Set<number>(), out: { row: number; panels: number[]; rim: [number, number, number][] }[] = [];
+  const starts = new Set<number>();
+  for (const w of wakes) { starts.add(w.up); starts.add(w.down); }
+  for (const s of starts) {
+    if (seen.has(s)) continue;
+    const P = [s], inP = new Set([s]);
+    for (let k = 0; k < P.length; k++) {
+      const i = P[k];
+      for (let e = 0; e < 3; e++) { const j = m.nbr[3 * i + e]; if (j >= 0 && !inP.has(j) && smooth(i, j)) { inP.add(j); P.push(j); } }
+    }
+    for (const i of P) seen.add(i);
+    if (P.length * 2 > m.count || P.some((i) => tied.has(i))) continue;
+    const rim: [number, number, number][] = [];
+    let ringed = true;
+    for (const i of P) for (let e = 0; e < 3 && ringed; e++) {
+      const j = m.nbr[3 * i + e];
+      if (j < 0 || inP.has(j)) continue;
+      if (!shed.has(`${i},${j}`)) { ringed = false; break; }
+      const o = 9 * i, a = 3 * e, b = 3 * ((e + 1) % 3);
+      rim.push([i, j, Math.hypot(m.v[o + b] - m.v[o + a], m.v[o + b + 1] - m.v[o + a + 1], m.v[o + b + 2] - m.v[o + a + 2])]);
+    }
+    if (!ringed || !rim.length) continue;
+    const row = P.reduce((x, i) => (m.a[i] > m.a[x] ? i : x), P[0]);
+    out.push({ row, panels: P, rim });
+  }
+  return out;
 }
 
 export interface PanelSolution {
@@ -432,8 +498,23 @@ export function panelPressures(m: PanelMesh, s: PanelSolution, rho: number, Q: V
       sxx += wgt * a * a; sxy += wgt * a * b; syy += wgt * b * b; bx += wgt * a * dm; by += wgt * b * dm; used++;
     }
     let ga = 0, gb = 0;
-    const det = sxx * syy - sxy * sxy;
-    if (used >= 2 && Math.abs(det) > 1e-30) { ga = (syy * bx - sxy * by) / det; gb = (sxx * by - sxy * bx) / det; }
+    // the fit as a 2×2 problem S·g = b. Its two eigen-directions are what the neighbours can measure; when
+    // their centres lie almost on one line (a big panel between long thin ones after simplifying), the
+    // across-the-line slope is unmeasured and dividing by it gave Cp ≈ 10⁹ (session 6, a drilled 2412
+    // wing). Then only the measured direction is used (the least-squares fit with the smallest slope).
+    const tr = sxx + syy, dd = Math.sqrt(((sxx - syy) / 2) ** 2 + sxy * sxy);
+    const l1 = tr / 2 + dd, l2 = tr / 2 - dd;
+    if (used >= 1 && l1 > 0) {
+      if (l2 > 1e-8 * l1) { const det = sxx * syy - sxy * sxy; ga = (syy * bx - sxy * by) / det; gb = (sxx * by - sxy * bx) / det; }
+      else {
+        // eigenvector of l1
+        let ex = sxy, ey = l1 - sxx;
+        if (Math.abs(ex) + Math.abs(ey) < 1e-30 * l1) { ex = sxx >= syy ? 1 : 0; ey = sxx >= syy ? 0 : 1; }
+        const el = Math.hypot(ex, ey); ex /= el; ey /= el;
+        const c = (ex * bx + ey * by) / l1;
+        ga = c * ex; gb = c * ey;
+      }
+    }
     // onset flow here, its part along the surface, minus the surface gradient of μ (μ = −φ: the doublet
     // layer's jump in potential; a sphere gets μ = −½·U·a·cosθ and surface speed 1.5·U·sinθ — panel.test.ts)
     const qx = Q[0] + (cy * w[2] - cz * w[1]), qy = Q[1] + (cz * w[0] - cx * w[2]), qz = Q[2] + (cx * w[1] - cy * w[0]);

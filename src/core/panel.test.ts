@@ -49,6 +49,26 @@ describe('panel method: flows with known answers', () => {
     if (REPORT) console.log(`sphere ${mesh.count} panels: mean |ΔCp| ${(err / mesh.count).toFixed(3)}, worst ${worst.toFixed(3)}`);
     expect(err / mesh.count).toBeLessThan(0.05);
   });
+  it('a rod with air along it: its flat back end, ringed by sharp edges, sheds no wake (sides match the closed rod)', () => {
+    // Air leaves every edge round the rod's flat back end; a closed ring of wake can't carry net swirl and
+    // leaves the solve without an answer (session 6: sides at Cp +0.65; the turbine's shaft end at 10⁸ × size).
+    // Known answer: the closed rod (no wake at all) — slender-body sides at Cp ≈ −0.03 at mid-length.
+    const t = trisOf(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 24, 6));
+    const { mesh, verts } = panelMesh(t, new Int32Array(t.length / 9));
+    const sol = solvePanels(mesh, verts, [0, 1, 0]);
+    expect(sol.wakes.length).toBe(0);
+    const closed = solvePanels(mesh, verts, [0, 1, 0], undefined, { wakes: [], ties: [] });
+    const p = panelPressures(mesh, sol, 2, [0, 1, 0], [0, 0, 0]), pc = panelPressures(mesh, closed, 2, [0, 1, 0], [0, 0, 0]);
+    let worst = 0, mid = 0, nMid = 0;
+    for (let i = 0; i < mesh.count; i++) {
+      worst = Math.max(worst, Math.abs(p[i] - pc[i]));
+      if (Math.abs(mesh.n[3 * i + 1]) < 0.5 && Math.abs(mesh.c[3 * i + 1]) < 0.06) { mid += p[i]; nMid++; }
+    }
+    if (REPORT) console.log(`rod end-on: mid-side Cp ${(mid / nMid).toFixed(3)}, worst |ΔCp| vs closed rod ${worst.toExponential(1)}`);
+    expect(worst).toBeLessThan(1e-9);
+    expect(mid / nMid).toBeGreaterThan(-0.1);
+    expect(mid / nMid).toBeLessThan(0);
+  });
 });
 
 /** Lift coefficient of a body from panel pressures, air arriving at α (degrees) in the x–y plane. */

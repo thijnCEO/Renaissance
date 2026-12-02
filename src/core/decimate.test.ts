@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { decimate } from './decimate';
+import { decimate, pointTriangle } from './decimate';
+import { unionSkin, matterParts } from './cuts';
+import { worldMatrix } from '../viewport/interference';
+import { turbineExample } from '../app/examples';
+import type { Part } from './model';
 import { buildGeometry } from '../viewport/geometry';
 import type { Shape } from './shapes';
 
@@ -43,6 +47,27 @@ describe('decimate: fewer panels, same shape', () => {
     const t = soup({ kind: 'cylinder', radius: 15, length: 10 } as Shape);
     const coarse = decimate(t, 0.5).length, fine = decimate(t, 0.05).length;
     expect(fine).toBeGreaterThan(coarse);
+  });
+  it('keeps its promise on a real fused skin: every original corner within the tolerance (turbine rotor)', { timeout: 60000 }, () => {
+    // Session 6: merging two corners also reshapes the triangles of their neighbours; their swallowed
+    // corners weren't re-checked and the shaft's skin crept 2.4 mm from a 0.25 mm promise (324 skin faces
+    // then lay outside every part). Measured here brute-force, both blade pitches.
+    for (const pitch of [0, 30]) {
+      const p = turbineExample({ pitchDeg: pitch });
+      const ids = ['shaft', 'stopFront', 'stopBack', 'hub', 'blade0', 'blade1', 'blade2'];
+      const parts = matterParts(p).filter((x) => ids.includes(x.id)) as Part[];
+      const t = unionSkin(p, parts, (x) => worldMatrix(p, x.id).elements)!;
+      const tol = 0.25, d = decimate(t, tol);
+      let worst = 0;
+      for (let i = 0; i < t.length; i += 3) {
+        let best = Infinity;
+        for (let f = 0; f < d.length && best > tol; f += 9) best = Math.min(best, pointTriangle(t[i], t[i + 1], t[i + 2], d, f));
+        worst = Math.max(worst, best);
+      }
+      if ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.REPORT) console.log(`rotor skin (pitch ${pitch}°): ${t.length / 9} → ${d.length / 9} triangles, worst corner off the new surface ${worst.toFixed(3)} mm (tolerance ${tol})`);
+      expect(worst).toBeLessThanOrEqual(tol * 1.0001);
+      expect(closed(d)).toBe(true);
+    }
   });
 });
 

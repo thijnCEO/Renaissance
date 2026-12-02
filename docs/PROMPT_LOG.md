@@ -594,3 +594,8 @@ Attached brief (verbatim):
 > and full handoff prompt incl what was already on the plan
 
 **Interpretation:** why Play is slow, and one complete handoff with everything planned. **Measured:** physics + air alone per simulated second — drop 6 ms, turbine 23 ms, 10 kg rod ~0 ms, pin hinge 1811 ms (slower than real time). In a headless browser here (no graphics card) ~90 % of the time is the browser's own drawing. Answer: mostly the app's design (tiny time step + many solver passes for tight contacts, everything on one thread, air solves blocking the page), plus drawing; the browser costs some (WebAssembly ~1.5× slower than native, one thread); a PC without a decent graphics card makes the drawing part worse. **Outcome:** "Play speed" added as an item; full handoff `docs/handoffs/2026-12-02-full-plan.md`.
+
+### 74 (session 6)
+> Continue Renaissance (https://github.com/thijnCEO/Renaissance, main). Read docs/handoffs/2026-12-02-full-plan.md first. It lists everything open, in order, plus how to deploy to my Hostinger site. Check HANDOFF.md §0 for what session 5b already finished, then continue at the first open item. Everything must work because of physics, shapes and materials, never a preset. Measure every claim against a known answer. Log my prompts verbatim, update HANDOFF/CHANGELOG, test, commit, push to main and redeploy after every step. Explain in plain language.
+
+**Interpretation:** new session (6). HANDOFF §0 has no session-5b notes, so item 1 is open: find the turbine rotor's near-singular panel mode, fix its cause, add a guard, switch the new panel pipeline on and compare top speed with blade-element theory. After each step: log, HANDOFF §0, CHANGELOG, `npm test`, commit, push `main`, `scripts/deploy.sh`.

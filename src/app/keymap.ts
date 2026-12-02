@@ -11,6 +11,7 @@ import { worldTransform } from '../core/model';
 import { eulerFromMatrix } from './store';
 import type { ShapeKind } from '../core/shapes';
 import { handlesFor } from '../viewport/ResizeHandles';
+import { useLayout, togglePanel, toggleAllPanels } from './layout';
 import { togglePlay, reset as resetSim } from '../sim/controller';
 
 export interface Binding {
@@ -111,7 +112,12 @@ export const BINDINGS: Binding[] = [
   { group: 'Create', keys: ['⇧', 'A'], label: 'Add part menu', match: (e) => e.shiftKey && plain(e) && k(e) === 'a', run: () => st().setOverlay('add') },
   { group: 'Create', keys: ['⌘', 'G'], label: 'Group selection', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'g', run: () => st().groupSelection() },
   { group: 'Create', keys: ['⇧', '⌘', 'G'], label: 'Ungroup (keep the parts)', match: (e) => cmd(e) && e.shiftKey && k(e) === 'g', run: () => st().ungroup(st().selection) },
-  { group: 'Create', keys: ['⌘', 'J'], label: 'Connect two selected parts (glue)', match: (e) => cmd(e) && k(e) === 'j', run: () => { const s = st().selection.filter((id) => st().project.nodes[id]?.type === 'part'); if (s.length === 2) st().connect(s[0], s[1], 'bonded'); } },
+  { group: 'Create', keys: ['⌘', 'J'], label: 'Join the selected parts to the last one (one piece), where they touch', match: (e) => cmd(e) && k(e) === 'j', run: () => {
+    const sel = st().selection, last = sel[sel.length - 1];
+    if (sel.length < 2) return;
+    const r = st().connectAll(sel.slice(0, -1), last, 'fused'), name = st().project.nodes[last]?.name;
+    st().setNotice(r.apart.length ? `${r.joined} joined to ${name}; ${r.apart.length} not touching it: ${r.apart.slice(0, 4).map((id) => st().project.nodes[id]?.name).join(', ')}.` : `${r.joined} joined to ${name}.`);
+  } },
   { group: 'Create', keys: ['⌘', 'C'], label: 'Copy', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'c', run: () => st().copy() },
   { group: 'Create', keys: ['⌘', 'V'], label: 'Paste (in place)', match: (e) => cmd(e) && !e.shiftKey && k(e) === 'v', run: () => st().paste() },
   { group: 'Create', keys: ['⌘', 'D'], label: 'Duplicate — again repeats your last offset', match: (e) => cmd(e) && k(e) === 'd', run: () => st().duplicate(st().selection) },
@@ -148,7 +154,13 @@ export const BINDINGS: Binding[] = [
   { group: 'Select & edit', keys: ['⇧', '⌘', 'Z'], label: 'Redo', match: (e) => cmd(e) && e.shiftKey && k(e) === 'z', run: () => st().redo() },
   { group: 'Select & edit', keys: ['Drag label'], label: 'Scrub any number field', match: () => false, run: () => {} },
 
+  { group: 'Select & edit', keys: ['⏎'], label: 'Rename the selected part (or double-click its name)', match: (e) => !cmd(e) && e.key === 'Enter' && st().selection.length === 1, run: () => { useLayout.setState({ left: true }); st().reveal(st().selection[0]); st().setRenaming(st().selection[0]); } },
+  { group: 'Select & edit', keys: ['⇧', 'click'], label: 'In the list: select everything from the last one to this one', match: () => false, run: () => {} },
+
   // View
+  { group: 'View', keys: ['L'], label: 'Part list: hide / show', match: (e) => plain(e) && !e.shiftKey && k(e) === 'l', run: () => togglePanel('left') },
+  { group: 'View', keys: ['P'], label: 'Details panel: hide / show', match: (e) => plain(e) && !e.shiftKey && k(e) === 'p', run: () => togglePanel('right') },
+  { group: 'View', keys: ['\\'], label: 'Only the model: hide / show both panels', match: (e) => plain(e) && e.key === '\\', run: () => toggleAllPanels() },
   { group: 'View', keys: ['F'], label: 'Frame selection (or everything)', match: (e) => plain(e) && !e.shiftKey && k(e) === 'f', run: () => st().requestCamera({ kind: 'frame' }) },
   { group: 'View', keys: ['1'], label: 'Front view (from the nose)', match: (e) => plain(e) && e.key === '1', run: () => st().requestCamera({ kind: 'view', dir: [1, 0, 0] }) },
   { group: 'View', keys: ['3'], label: 'Side view (right wing)', match: (e) => plain(e) && e.key === '3', run: () => st().requestCamera({ kind: 'view', dir: [0, 0, 1] }) },
@@ -220,6 +232,8 @@ export function handleKey(e: KeyboardEvent) {
   if (t.tagName === 'SELECT' && (e.key.startsWith('Arrow') || e.key === ' ' || e.key === 'Enter')) return;
   // don't let a slider or toggle keep stealing arrow keys after you've used it
   if (t.tagName === 'INPUT' || t.tagName === 'SELECT') t.blur();
+  // Enter and Space on a button you reached with the keyboard press that button
+  if (t.tagName === 'BUTTON' && e.key === 'Enter') return;
   if (handleQuick(e)) return;
   const overlay = st().overlay;
   if (overlay === 'add') {

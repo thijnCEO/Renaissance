@@ -6,10 +6,11 @@ import { share } from './share';
 import type { Vec3 } from '../core/math';
 import * as THREE from 'three';
 import {
-  emptyProject, newId, ROOT, isAncestor, worldTransform, worldToLocal, migrateProject,
+  emptyProject, newId, ROOT, isAncestor, worldTransform, worldToLocal, jointWorldPoint, migrateProject,
   type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
 } from '../core/model';
-import { findContact, TOUCH_MM } from '../viewport/contacts';
+import { DIMS, dimValue, heldEnd, partsIn, resizePart, type Keep } from '../core/edit';
+import { findContact, touchingPairs, TOUCH_MM } from '../viewport/contacts';
 import { overlapsOf } from '../viewport/interference';
 import { nodeBounds } from '../viewport/explode';
 import { defaultShape, type ShapeKind } from '../core/shapes';
@@ -113,6 +114,15 @@ interface State {
   groupSelection: () => void;
   ungroup: (ids: string[]) => void;
   connect: (a: string, b: string, kind?: JointKind) => string | null;
+  /** Join every part under `ids` to `target` (a part or a group) wherever they touch: one connection per
+   *  touching pair, one undo step. Parts that don't touch it can't be joined; they are named. */
+  connectAll: (ids: string[], target: string, kind: JointKind) => { joined: number; apart: string[] };
+  /** remove all connections between the parts under `ids` */
+  disconnectAll: (ids: string[]) => void;
+  /** the same change for many parts (one undo step) */
+  updateMany: (ids: string[], patch: Partial<Part>) => void;
+  /** set (or change by) one size of many parts of the same shape */
+  resizeMany: (ids: string[], key: string, change: { to: number } | { by: number }, keep: Keep | 'held') => void;
   disconnect: (jointId: string) => void;
   updateJoint: (jointId: string, patch: Partial<Joint>) => void;
   setSupport: (partId: string) => void;
@@ -123,6 +133,11 @@ interface State {
   bodyOf: (id: string) => string;
   /** fold or open a group in the part list (not an undo step); deep = everything inside it too */
   toggleCollapsed: (id: string, deep?: boolean) => void;
+  setAllCollapsed: (to: boolean) => void;
+  /** open the groups a part is in, so its row shows */
+  reveal: (id: string) => void;
+  /** ⇧-click in the list: select every visible row from the last clicked one to this one */
+  selectRange: (id: string) => void;
   /** the row whose name is being typed in the part list */
   renaming: string | null;
   setRenaming: (id: string | null) => void;
@@ -440,6 +455,49 @@ export const useStore = create<State>((set, get) => ({
     get().commit((p) => { (p.joints ??= []).push({ id, a, b, kind, point: local, ...(kind === 'bolted' ? { fastener: { size: 'M3', count: 2 } } : {}) }); });
     return id;
   },
+  connectAll: (ids, target, kind) => {
+    const p0 = get().project;
+    const targets = partsIn(p0, [target]).filter((n) => !n.cutFrom), inTarget = new Set(targets.map((n) => n.id));
+    const touching = new Set(targets.flatMap((t) => touchingPairs(p0, t.id).map(([a, b]) => `${a}|${b}`)));
+    const made: Joint[] = [], again = new Set<string>(), apart: string[] = [];
+    let joined = 0;
+    for (const id of topLevelOf(p0, ids.filter((x) => x !== target))) {
+      const mine = partsIn(p0, [id]).filter((n) => !n.cutFrom && !inTarget.has(n.id));
+      let hits = 0;
+      for (const n of mine) for (const t of targets) {
+        if (!touching.has(`${t.id}|${n.id}`)) continue;
+        hits++;
+        const old = (p0.joints ?? []).find((j) => (j.a === n.id && j.b === t.id) || (j.b === n.id && j.a === t.id));
+        if (old) { again.add(old.id); continue; }
+        const c = findContact(p0, t.id, n.id);
+        if (!c) continue;
+        made.push({ id: newId(), a: t.id, b: n.id, kind, point: worldToLocal(p0.nodes, t.id, [c.point.x, c.point.y, c.point.z]).map((x) => Math.round(x * 100) / 100) as Vec3, ...(kind === 'bolted' ? { fastener: { size: 'M3' as const, count: 2 } } : {}) });
+      }
+      if (hits) joined++; else if (mine.length) apart.push(id);
+    }
+    if (made.length || again.size) get().commit((p) => {
+      p.joints = (p.joints ?? []).map((j) => (again.has(j.id) && j.kind !== kind ? { ...j, kind, ...(kind === 'bolted' && !j.fastener ? { fastener: { size: 'M3' as const, count: 2 } } : {}) } : j));
+      p.joints.push(...made);
+    });
+    return { joined, apart };
+  },
+  disconnectAll: (ids) => get().commit((p) => {
+    const inside = new Set(partsIn(p, ids).map((n) => n.id));
+    p.joints = (p.joints ?? []).filter((j) => !(inside.has(j.a) && inside.has(j.b)));
+  }),
+  updateMany: (ids, patch) => get().commit((p) => { for (const id of ids) if (p.nodes[id]?.type === 'part') p.nodes[id] = { ...p.nodes[id], ...structuredClone(patch) } as Part; }),
+  resizeMany: (ids, key, change, keep) => {
+    get().commit((p) => {
+      for (const id of ids) {
+        const n = p.nodes[id], dim = n?.type === 'part' ? DIMS[n.shape.kind].find((d) => d.key === key) : undefined;
+        if (n?.type !== 'part' || !dim) continue;
+        const to = 'to' in change ? change.to : dimValue(n.shape, key) + change.by;
+        const end = keep !== 'held' ? keep : dim.axis == null ? 'middle' : heldEnd(p, n, dim.axis, (j) => worldToLocal(p.nodes, id, jointWorldPoint(p.nodes, j)));
+        resizePart(p, id, key, Math.round(to * 1e4) / 1e4, end);
+      }
+    });
+    get().settleCuts(ids);
+  },
   disconnect: (jointId) => get().commit((p) => { p.joints = (p.joints ?? []).filter((j) => j.id !== jointId); }),
   updateJoint: (jointId, patch) => get().commit((p) => {
     p.joints = (p.joints ?? []).map((j) => (j.id === jointId ? { ...j, ...patch, ...(patch.kind === 'bolted' && !j.fastener ? { fastener: { size: 'M3' as const, count: 2 } } : {}) } : j));
@@ -513,6 +571,28 @@ export const useStore = create<State>((set, get) => ({
     const visit = (x: string) => { const n = nodes[x]; if (n?.type !== 'group') return; nodes[x] = { ...n, collapsed: to }; if (deep) (p.children[x] ?? []).forEach(visit); };
     visit(id);
     set({ project: { ...p, nodes } });
+  },
+  reveal: (id) => {
+    const p = get().project, nodes = { ...p.nodes };
+    let changed = false;
+    for (let g = p.nodes[id]?.parentId; g; g = p.nodes[g]?.parentId) { const n = nodes[g]; if (n?.type === 'group' && n.collapsed) { nodes[g] = { ...n, collapsed: false }; changed = true; } }
+    if (changed) set({ project: { ...p, nodes } });
+  },
+  setAllCollapsed: (to) => {
+    const p = get().project, nodes = { ...p.nodes };
+    for (const n of Object.values(nodes)) if (n.type === 'group' && n.collapsed !== to) nodes[n.id] = { ...n, collapsed: to };
+    set({ project: { ...p, nodes } });
+  },
+  selectRange: (id) => {
+    const { project: p, selection } = get();
+    const rows: string[] = [];
+    const visit = (key: string) => { for (const c of p.children[key] ?? []) { rows.push(c); const n = p.nodes[c]; if (n?.type === 'group' && !n.collapsed) visit(c); } };
+    visit(ROOT);
+    const from = rows.indexOf(selection[0] ?? id), to = rows.indexOf(id);
+    if (from < 0 || to < 0) { set({ selection: [id] }); return; }
+    // the first one stays first, so the next ⇧-click grows or shrinks the same range
+    const range = from <= to ? rows.slice(from, to + 1) : rows.slice(to, from + 1).reverse();
+    set({ selection: range });
   },
   renaming: null,
   setRenaming: (id) => set({ renaming: id }),

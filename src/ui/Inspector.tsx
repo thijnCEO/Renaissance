@@ -3,6 +3,7 @@ import { useStore } from '../app/store';
 import { useMass, useMaterials, useKernel, useSettledProject } from '../app/derived';
 import { KStat } from './Why';
 import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
+import { ConnectMany, KindChips, MaterialMany, SelectAlike, SizesMany } from './Many';
 import { PatternSection } from './Pattern';
 import { WarpSection } from './WarpSection';
 import { nodeMassProps } from '../core/massProperties';
@@ -39,7 +40,10 @@ function NothingSelected() {
         <Stat label="Total mass" value={fmtMass(total.mass)} />
         <Stat label="Centre of mass" value={total.com.map((c) => fixed(c * 1000, 4)).join(', ') + ' mm'} />
       </Section>
-      <p className="hint">Select a part in the viewport or the outliner to edit its shape, material and position. ⌘-click to select several.</p>
+      <Section title="Select all">
+        <KindChips />
+      </Section>
+      <p className="hint">Click a part to edit its shape, material and position. ⌘-click picks several; in the list, ⇧-click picks everything in between.</p>
     </div>
   );
 }
@@ -48,14 +52,18 @@ function MultiSelection({ ids }: { ids: string[] }) {
   const { groupSelection, deleteNodes, duplicate } = useStore.getState();
   return (
     <div className="inspector">
-      <Section title={`${ids.length} items selected`}>
+      <Section id="selected" title={`${ids.length} items selected`}>
         <p className="hint small">Drag the handles to move or rotate them together. Grouping is optional.</p>
         <div className="button-row">
           <button onClick={groupSelection}><Icon name="group" size={14} /> Group</button>
           <button onClick={() => duplicate(ids)}><Icon name="duplicate" size={14} /> Duplicate</button>
           <button className="danger" onClick={() => deleteNodes(ids)}><Icon name="trash" size={14} /> Delete</button>
         </div>
+        <KindChips within={ids} />
       </Section>
+      <ConnectMany ids={ids} />
+      <SizesMany ids={ids} />
+      <MaterialMany ids={ids} />
       <MultiTools ids={ids} />
       <PatternSection ids={ids} />
     </div>
@@ -336,6 +344,7 @@ function PartInspector({ part }: { part: Part }) {
 
       <Section title={`Shape · ${SHAPE_LABEL[part.shape.kind]}`} right={<ResetButton title="Reset shape to defaults" onClick={() => updateNode(part.id, { shape: defaultShape(part.shape.kind), shell: { hollow: false, wall: 2, openEnds: false } })} />}>
         <ShapeFields part={part} />
+        <SelectAlike part={part} />
         <Toggle
           label="Hollow"
           checked={part.shell.hollow}
@@ -467,6 +476,8 @@ function GroupInspector({ group }: { group: Group }) {
         <Stat label="Contents" value={`${(project.children[group.id] ?? []).length} items`} />
       </Section>
       <TransformSection node={group} />
+      <ConnectMany ids={[group.id]} />
+      <SizesMany ids={[group.id]} />
       <PatternSection ids={[group.id]} />
       <p className="hint small">Drag parts onto this group in the outliner to attach them.</p>
     </div>

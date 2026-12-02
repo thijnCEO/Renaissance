@@ -59,7 +59,7 @@ export function EnvironmentPanel() {
       {hasAir && (env.wind?.speed ?? 0) > 0 && <NumberField label="Wind blows toward" unit="°" step={15} value={env.wind?.toward ?? 0} onChange={(v) => setEnvironment({ wind: { speed: env.wind?.speed ?? 0, toward: v } })} title="0° = along +X, 90° = along −Z" />}
       </Section>
 
-      <Section title={hasAir ? 'The air' : 'Space around the model'}>
+      <Section id="air" title={hasAir ? 'The air' : 'Space around the model'}>
         <KStat label={hasAir ? 'Temperature' : 'Surroundings'} entity="world" k="T" />
         <KStat label="Pressure" entity="world" k="p" />
         <KStat label="Air density" entity="world" k="rho" hint="Thinner air = less lift, less drag, less cooling" />

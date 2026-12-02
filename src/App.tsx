@@ -10,6 +10,7 @@ import { usePlay, togglePlay, stepOnce, reset } from './sim/controller';
 import { reset as resetSim } from './sim/controller';
 import { EXAMPLES } from './app/examples';
 import { shelfList, openFromShelf, type ShelfEntry } from './app/shelf';
+import { useLayout, togglePanel, LEFT, RIGHT } from './app/layout';
 import { Overlays } from './ui/Overlays';
 import { WhyPanel } from './ui/Why';
 import { LearnPanel } from './ui/LearnPanel';
@@ -36,19 +37,33 @@ const SHAPES: { kind: ShapeKind; label: string }[] = [
 export default function App() {
   const rightTab = useStore((s) => s.rightTab);
   const setRightTab = useStore((s) => s.setRightTab);
+  const layout = useLayout();
   useShortcuts();
   useThemeSync();
 
   return (
     <div className="app">
       <Toolbar />
-      <div className="workspace">
-        <aside className="sidebar left">
-          <div className="sidebar-title">Model</div>
-          <Outliner />
+      <div className="workspace" style={{ gridTemplateColumns: `${layout.left ? `${layout.leftWidth}px` : '0px'} minmax(0, 1fr) ${layout.right ? `${layout.rightWidth}px` : '0px'}` }}>
+        <aside className="sidebar left" hidden={!layout.left} aria-label="Model">
+          {layout.left && (
+            <>
+              <div className="sidebar-title">
+                <span>Model</span>
+                <span className="sidebar-tools">
+                  <FoldAll />
+                  <button className="icon-button" title="Hide the part list (L)" onClick={() => togglePanel('left')}><Icon name="panelLeft" size={14} /></button>
+                </span>
+              </div>
+              <Outliner />
+              <Splitter side="left" />
+            </>
+          )}
         </aside>
         <main className="stage">
           <Viewport />
+          {!layout.left && <button className="edge-tab left" title="Show the part list (L)" onClick={() => togglePanel('left')}><Icon name="panelLeft" size={15} /></button>}
+          {!layout.right && <button className="edge-tab right" title="Show the details (P)" onClick={() => togglePanel('right')}><Icon name="panelRight" size={15} /></button>}
           <ViewOverlay />
           <AttitudeSlot />
           <StructureLegend />
@@ -57,7 +72,10 @@ export default function App() {
           <Overlays />
           <WhyPanel />
         </main>
-        <aside className="sidebar right">
+        <aside className="sidebar right" hidden={!layout.right} aria-label="Details">
+          {layout.right && <>
+          <Splitter side="right" />
+          <div className="segmented-row">
           <div className="segmented">
             {(['inspector', 'mass', 'environment', 'learn'] as RightTab[]).map((t) => (
               <button key={t} className={rightTab === t ? 'active' : ''} onClick={() => setRightTab(t)}>
@@ -65,17 +83,45 @@ export default function App() {
               </button>
             ))}
           </div>
+          <button className="icon-button" title="Hide this panel (P)" onClick={() => togglePanel('right')}><Icon name="panelRight" size={14} /></button>
+          </div>
           <div className="sidebar-scroll">
             {rightTab === 'inspector' && <Inspector />}
             {rightTab === 'mass' && <MassPanel />}
             {rightTab === 'environment' && <EnvironmentPanel />}
             {rightTab === 'learn' && <LearnPanel />}
           </div>
+          </>}
         </aside>
       </div>
       <StatusBar />
     </div>
   );
+}
+
+/** Drag the inner edge of a side panel to make it wider (long part names); double-click for the usual width. */
+function Splitter({ side }: { side: 'left' | 'right' }) {
+  const key = side === 'left' ? 'leftWidth' : 'rightWidth', lim = side === 'left' ? LEFT : RIGHT;
+  return (
+    <div className={`splitter ${side}`} role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"
+      onDoubleClick={() => useLayout.setState({ [key]: lim.start })}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        const el = e.currentTarget, x0 = e.clientX, w0 = useLayout.getState()[key];
+        el.setPointerCapture(e.pointerId);
+        const move = (ev: PointerEvent) => useLayout.setState({ [key]: Math.round(Math.min(lim.max, Math.max(lim.min, w0 + (ev.clientX - x0) * (side === 'left' ? 1 : -1)))) });
+        const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+        el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      }} />
+  );
+}
+
+/** Fold every group in the list, or open them all again. */
+function FoldAll() {
+  const groups = useStore((s) => Object.values(s.project.nodes).some((n) => n.type === 'group'));
+  const anyOpen = useStore((s) => Object.values(s.project.nodes).some((n) => n.type === 'group' && !n.collapsed));
+  if (!groups) return null;
+  return <button className="icon-button" title={anyOpen ? 'Fold all groups' : 'Open all groups'} onClick={() => useStore.getState().setAllCollapsed(anyOpen)}><Icon name={anyOpen ? 'foldAll' : 'openAll'} size={14} /></button>;
 }
 
 function Toolbar() {
@@ -149,6 +195,11 @@ function ViewOverlay() {
   const setInterference = useStore((s) => s.setInterference);
   const notice = useStore((s) => s.notice);
   const setNotice = useStore((s) => s.setNotice);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000 + 45 * notice.length);   // long enough to read
+    return () => clearTimeout(t);
+  }, [notice, setNotice]);
   const project = useStore((s) => s.project);
   const [checking, setChecking] = useState(false);
   // Section cut reaches the whole model, including parts flung out by the exploded view.

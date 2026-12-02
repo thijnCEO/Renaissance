@@ -17,7 +17,7 @@ import { worldTransform, jointWorldPoint, isRigidJoint, type Part, type Project 
 import { rigidClusterOf, rigidRiders } from '../core/structure';
 import { explodeOffsets, nodeBounds } from './explode';
 import { usePlay, activeSim, tick, grabPart, pullTo, releasePart, handInfo, isHolding } from '../sim/controller';
-import { m3, v3, type Vec3, type Mat3 } from '../core/math';
+import { m3, v3, rotationFromEulerDeg, type Vec3, type Mat3 } from '../core/math';
 import { getGeometry, partGeometry } from './geometry';
 import { isCut } from '../core/cuts';
 import { worldMatrix } from './interference';
@@ -586,7 +586,11 @@ function Gizmo() {
         onStart={() => useStore.getState().beginLive()}
         onChange={(shape, position) => useStore.getState().live((p) => {
           const n = p.nodes[single.id];
-          if (n.type === 'part') { n.shape = shape; n.position = position; }
+          if (n.type !== 'part') return;
+          // pushing a face moves the part's own zero point; its connections stay where they are
+          const shift = m3.mulVec(m3.transpose(rotationFromEulerDeg(n.rotation)), v3.sub(position, n.position));
+          for (const j of p.joints ?? []) if (j.a === n.id) j.point = v3.sub(j.point, shift);
+          n.shape = shape; n.position = position;
         })}
       />
     );

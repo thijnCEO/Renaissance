@@ -1,7 +1,7 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: session 7, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (161 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
+> Last updated: session 7, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (166 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
 
 ## 0. Work in progress right now — READ FIRST
 
@@ -16,6 +16,9 @@
   - **Still slow:** 30 *unconnected* blades falling through one another in wind: ≈ 400 ms per 20 ms simulated (each tumbling blade meets new wind directions → new solves, ≈ 85 ms each). Fine once connected.
 - **Found and fixed on the way:** `findContact` gave a wrong distance and point for surfaces that cross (16 mm for a blade sunk 7 mm into a cone) → `overlapCentre` (middle of the shared volume, manifold); `pattern`/`duplicate`/`paste` dropped connections between parts copied together → `cloneSubtrees`; pattern repeats a connection to a part outside the selection where the copy touches it.
 - The 30-blade example's shaft is oiled: dry, the heavy overhung cone holds it still in 8 m/s (bearing friction beats the stalled blades' torque); oiled it reaches ≈ 260 rpm after 3 s.
+
+- **Done: panels (#94), connect many (#85), size many (#89).** `app/layout.ts` (panel widths, folded sections, localStorage), `Section` folds by `id`/title; `core/edit.ts` (`DIMS` per shape, `resizePart` with what stays put, `heldEnd` from the connections, `moveOrigin` keeps joints in place) + store `connectAll` (only where parts touch), `disconnectAll`, `resizeMany`, `updateMany`, `selectRange`; UI `ui/Many.tsx`. `NumberField` has `mixed` and `onStep`. Browser check `docs/bench/ui.mjs`; `verification/41`.
+- **Next:** spec plan step 4 (fit with clearance, stop at contact).
 
 **Session 6.** Owner #74–79: controls first (copy in place, circle copies around a part, cut auto-tick), then warping — both this session; air later.
 - **Done (controls, owner #75/#76/#80):** ⌘D copies land in place (`store.duplicate`; the old +20/0/+20 nudge leaked into the repeated step). Repeat → Around a circle → **Around: any part** (`pattern` mode `about`): turns copies about the line through that part's centre along its own X/Y/Z (Rodrigues `axisAngle`, world space, then back into the copy's parent frame). **Cut auto-tick:** `store.settleCuts(ids)` — an empty-space part with an empty tick list starts cutting whatever it overlaps when moved (Inspector fields via `updateNode`, gizmo drags via `onEnd`); once it cuts something the ticks are the owner's. **D with several parts or a group:** overall dimensions (`selectionBox` in `Viewport.tsx`: every vertex of each part's real geometry, world axes). Tests in `app/store.test.ts` (in place; 12 around a cone tilted 90°: one plane, equal radius, 0/30/…/330°, same pose relative to it; cut auto-tick and keeping ticks). Browser: `docs/screenshots/verification/37-circle-around-cone.png` (12 blades round a cone via the Repeat panel; overall 207 × 6 × 207 mm = 2 × (70 + 30 cos 20° + 15 sin 20°)).

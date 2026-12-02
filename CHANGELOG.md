@@ -9,6 +9,13 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
   - Only what changed is redrawn (one row, one part), and the 3D view draws nothing while nothing moves (it used to redraw 60 times a second).
 - **Renaming:** typing no longer touches the model until Enter (one undo step); Escape keeps the old name; the text is selected when you start.
 - Folding a group is no longer an edit. ⌥-click a fold arrow folds or opens everything inside it. Selecting a part in the 3D view scrolls its row into sight.
+- **Panels fold away and resize.** L hides the part list, P the details, \ both (only the model). Drag a panel's inner edge to make it wider (long names), double-click to reset. Click a section's title in the details to fold it; it stays folded for every part. The attitude instrument can shrink to its three numbers. All remembered in this browser.
+- **The part list:** ⇧-click selects everything in between, ⏎ renames the selected part, one button folds or opens all groups.
+- **Join many parts at once:** select the blades (and the cone, or not: it finds the part they touch) → "Join all 30 to Cone", as one piece, glued or bolted. Parts that don't touch can't be joined, and are named. Also under a part's Connections: "All 30". ⌘J does it from the keyboard.
+- **Size many parts at once:** with several boxes (cylinders…) selected, type a height to give it to all, or +25 to make each 25 taller; arrows and dragging the label work too. "Stays in place" decides what doesn't move: by default the end where the part is held, so a blade's root stays on its hub. Material and hollow for all as well.
+- **Select all of a kind:** chips for all boxes, cylinders… when nothing is selected or the selection is mixed; "Select all 30 like this" on a part.
+- Pushing a face with the resize handles no longer drags the part's connections along.
+- Escape in a number field no longer applies what you typed. Messages disappear by themselves after a few seconds.
 - **Play no longer freezes the page.** Physics and air now run in a background thread. On 129 parts the page stood still for 8 s when you pressed Play; now its slowest frame is about 50 ms. Preparing the air takes 3–4 s the first time for 30-blade rotors (it says what it is doing, and you can cancel), and is remembered: pressing Play again starts at once.
   - If a model is too heavy for real time, the Play bar says so ("running at 0.4× real time"). Nothing is skipped; you see the same motion, slower.
   - Identical shapes share their air: 30 loose blades are worked out once, not 30 times. The air's equations are solved 5× faster (343 → 65 ms for 1200 panels) by a small vector routine; same numbers.

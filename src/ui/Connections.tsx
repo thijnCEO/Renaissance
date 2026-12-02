@@ -1,5 +1,5 @@
 // Inspector sections for how a part is attached and how strong it is,
-// plus the multi-selection tools (connect, bridge with strut, align).
+// plus lining up several selected things.
 
 import { useMemo } from 'react';
 import { useStore } from '../app/store';
@@ -78,6 +78,14 @@ export function ConnectionsSection({ part }: { part: Part }) {
       {suggestions.length > 0 && (
         <div className="suggestions">
           <span className="eyebrow">Touching, not connected</span>
+          {suggestions.length > 1 && (
+            <div className="suggestion">
+              <span>All {suggestions.length}</span>
+              {([['fused', 'One piece'], ['bonded', 'Glue'], ['bolted', 'Bolt']] as const).map(([k, label]) => (
+                <button key={k} className="ghost" onClick={() => useStore.getState().connectAll(suggestions.map(({ a, b }) => (a === part.id ? b : a)), part.id, k)}>{label}</button>
+              ))}
+            </div>
+          )}
           {suggestions.map(({ a, b }) => {
             const other = project.nodes[a === part.id ? b : a];
             return (
@@ -129,13 +137,11 @@ export function StrengthSection({ part }: { part: Part }) {
 /** Tools when two or more things are selected. */
 export function MultiTools({ ids }: { ids: string[] }) {
   const project = useStore((s) => s.project);
-  const { connect, bridgeWithStrut, alignTo } = useStore.getState();
+  const { alignTo } = useStore.getState();
   const target = ids[ids.length - 1];
-  const parts = ids.filter((id) => project.nodes[id]?.type === 'part');
-  const two = parts.length === 2;
   return (
     <>
-      <Section title={`Align to “${project.nodes[target]?.name}”`}>
+      <Section id="Align" title={`Align to “${project.nodes[target]?.name}”`}>
         <p className="hint small">Lines up the centres of the other selected items with the last one you selected.</p>
         <div className="button-row">
           <button onClick={() => alignTo(target, [true, true, true])}><Icon name="com" size={14} /> Centre inside</button>
@@ -144,15 +150,6 @@ export function MultiTools({ ids }: { ids: string[] }) {
           <button onClick={() => alignTo(target, [false, false, true])}><span className="axis axis-z">Z</span></button>
         </div>
       </Section>
-      {two && (
-        <Section title="Connect">
-          <div className="button-row">
-            <button onClick={() => connect(parts[0], parts[1], 'bonded')} title="⌘J">Glue together</button>
-            <button onClick={() => connect(parts[0], parts[1], 'bolted')}>Bolt together</button>
-            <button onClick={() => bridgeWithStrut(parts[0], parts[1])} title="Adds a rod between the closest points and connects both ends">Bridge with strut</button>
-          </div>
-        </Section>
-      )}
     </>
   );
 }

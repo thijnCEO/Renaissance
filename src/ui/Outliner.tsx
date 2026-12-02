@@ -86,7 +86,7 @@ const Row = memo(function Row({ id, depth }: { id: string; depth: number }) {
   // selecting a part in the 3D view brings its row into sight
   useEffect(() => { if (selected && useStore.getState().selection.length === 1) row.current?.scrollIntoView({ block: 'nearest' }); }, [selected]);
   if (!node) return null;
-  const { select, toggleSelect, updateNode, reparent, setHoverBody, toggleCollapsed, setRenaming } = useStore.getState();
+  const { select, selectRange, toggleSelect, updateNode, reparent, setHoverBody, toggleCollapsed, setRenaming } = useStore.getState();
   const isGroup = node.type === 'group';
 
   return (
@@ -103,7 +103,7 @@ const Row = memo(function Row({ id, depth }: { id: string; depth: number }) {
         onDragOver={(e) => { if (isGroup) { e.preventDefault(); e.stopPropagation(); if (!over) setOver(true); } }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { if (!isGroup) return; e.preventDefault(); e.stopPropagation(); setOver(false); if (dragId && dragId !== id) reparent(dragId, id); dragId = null; }}
-        onClick={(e) => (e.metaKey || e.shiftKey ? toggleSelect(id) : select([id]))}
+        onClick={(e) => (e.shiftKey ? selectRange(id) : e.metaKey ? toggleSelect(id) : select([id]))}
         onDoubleClick={() => setRenaming(id)}
       >
         {isGroup ? (

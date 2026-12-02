@@ -4,6 +4,8 @@
 
 import { useMemo } from 'react';
 import { useStore } from '../app/store';
+import { useLayout } from '../app/layout';
+import { Icon } from './icons';
 import { worldTransform, ROOT } from '../core/model';
 import { attitudeFromMatrix } from '../viewport/attitude';
 
@@ -32,14 +34,23 @@ export function AttitudeIndicator() {
   if (!node || !att) return null;
   const { pitch, roll, heading } = att;
 
+  const small = useLayout((s) => s.attitudeSmall);
+  const fold = <button className="icon-button fold" title={small ? 'Show the instrument' : 'Only the numbers (A hides it)'} onClick={() => useLayout.setState({ attitudeSmall: !small })}><Icon name={small ? 'plus' : 'minimise'} size={11} /></button>;
   const rungs: number[] = [];
   for (let p = -90; p <= 90; p += 2.5) if (p !== 0 && Math.abs(p - pitch) <= 32) rungs.push(p);
 
   const labels = [['Roll φ', sgn(roll)], ['Nose θ', sgn(pitch)], ['Heading ψ', `${Math.round(heading).toString().padStart(3, '0')}`]];
 
+  if (small) return (
+    <div className="attitude small" title="Orientation: roll, nose up/down, heading">
+      {fold}
+      <div className="ai-readout">{labels.map(([l, v]) => <span key={l}><i>{l}</i>{v}°</span>)}</div>
+    </div>
+  );
   return (
     <div className="attitude" title="Orientation: roll, nose up/down, heading">
       <span className="bracket tl" /><span className="bracket tr" /><span className="bracket bl" /><span className="bracket br" />
+      {fold}
       <span className="ai-title">{node.name}</span>
       <svg viewBox="-84 -84 168 198" width="168" height="198" aria-label={labels.map(([l, v]) => `${l} ${v}°`).join(', ')}>
         <defs>

@@ -205,7 +205,7 @@ export function flowLength(project: Project): number {
  *  the turbine rotor goes from 2030 panels to 666, under the coupled-flow cap. */
 export const PANEL_SIMPLIFY = 5e-4;
 /** Coarser faces with their corners: the panels of the coupled flow (an N×N solve per wake layout). */
-export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, keepVerts: true, budget: 700 };   // next: budget 1200 + simplify: PANEL_SIMPLIFY once the turbine run in Play is verified (HANDOFF §0)
+export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, keepVerts: true, budget: 700 };   // the new pipeline (budget 1200 + simplify: PANEL_SIMPLIFY) stays off: flat-bladed rotor runs away (HANDOFF §0)
 
 /** The air model of one set of parts moving as one (faces for the per-face push, panels for the coupled flow). */
 export function flowOf(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {

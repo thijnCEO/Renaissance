@@ -63,6 +63,9 @@ export interface SimOptions {
   air?: (AirProps & { /** wind, m/s, world */ wind: Vec3 }) | null;
 }
 
+/** Highest spin a body may have, rad/s (≈ 5000 rpm). */
+export const MAX_SPIN_RAD_S = 524;
+
 /** Air forces are worked out every AIR_EVERY physics steps (1/240 s) and held in between. Why: air
  *  changes how a body moves over tens of milliseconds at the quickest (a light sheet settling to its
  *  top speed), contacts over a fraction of a millisecond; 1/240 s is 8× finer than the fastest air
@@ -188,6 +191,10 @@ export class Simulation {
     cs.mMotionQuality = Jm.EMotionQuality_LinearCast;   // continuous collision: fast parts can't tunnel
     cs.mAllowSleeping = false;
     cs.mMaxLinearVelocity = 500 * K;
+    // Jolt's default cap is 15π rad/s (450 rpm): it silently clipped every faster spin (a turbine, a fan,
+    // a drill). MAX_SPIN_RAD_S is above anything a real part of this size survives (a 100 mm steel disc
+    // bursts near 50 000 rpm); the step (1/1920 s) still resolves it: 0.27 rad per step at the cap.
+    cs.mMaxAngularVelocity = MAX_SPIN_RAD_S;
     cs.mLinearDamping = 0; cs.mAngularDamping = 0;
     const body = this.bi.CreateBody(cs);
     if (dyn) {

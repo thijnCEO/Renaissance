@@ -48,7 +48,7 @@ function drop(p: Project, air: AirProps | null, g = G) {
 /** C_d·A of a part in its starting orientation, falling straight down at `v` m/s (from the face forces). */
 function cdA(p: Project, air: AirProps, v = 8) {
   const b = buildSimScene(p).bodies[0];
-  const l = airLoad(b.faces!, air, [0, 0, 0], [0, -v, 0], [0, 0, 0], [0, 0, 0]);
+  const l = airLoad(b.makeFlow!().faces, air, [0, 0, 0], [0, -v, 0], [0, 0, 0], [0, 0, 0]);
   return { cdA: (2 * l.F[1]) / (air.rho * v * v), mass: b.mass };
 }
 /** Fall time from rest through H with drag ½ρv²·C_dA: H = (v_t²/g)·ln cosh(g·t/v_t). */

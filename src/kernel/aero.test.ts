@@ -61,3 +61,54 @@ describe('air on every face (instant readouts)', () => {
     expect(buildKernel(p).tryGet('model', 'drag')).toBeUndefined();
   });
 });
+
+const proc = (globalThis as { process?: { env: Record<string, string | undefined> } }).process;
+/** A 300 mm × 900 mm wing (AR 3) of the given outline, in a 20 m/s wind at α. */
+function wing(code: string | null, aoa: number, holes = 0): Project {
+  const p = emptyProject();
+  const shape = code
+    ? { kind: 'profile' as const, length: 900, outline: { from: 'naca' as const, code, chord: 300 } }
+    : { kind: 'box' as const, width: 300, height: 6, depth: 900, fillet: 0 };
+  add(p, { id: 'w', shape, materialId: 'xps' });
+  for (let i = 0; i < holes; i++) add(p, { id: `h${i}`, shape: { kind: 'cylinder', radius: 40, length: 80 }, position: [code ? 120 : 0, 0, -300 + (600 * i) / Math.max(1, holes - 1)], cutFrom: ['w'] });
+  p.environment.airspeed = 20; p.environment.angleOfAttack = aoa;
+  return p;
+}
+const CL = (p: Project) => (buildKernel(p).get('model', 'lift') as number) / (0.5 * 1.225 * 400 * 0.27);
+const lineSlope = (AR: number) => (2 * Math.PI * AR) / (2 + Math.sqrt(AR * AR + 4));
+
+describe.runIf(!!proc?.env.REPORT)('air: coupled flow report', () => {
+  it('prints lift curves', { timeout: 120000 }, () => {
+    for (const code of ['0012', '2412', null]) {
+      const row = [-4, 0, 4, 8, 12, 16, 20, 30].map((a) => `${a}°:${CL(wing(code, a)).toFixed(2)}`);
+      console.log(`${code ?? 'flat 6 mm'}  ${row.join('  ')}   (lifting line at 4°: ${(lineSlope(3) * 4 * Math.PI / 180).toFixed(2)})`);
+    }
+    console.log('flat plate 4° with 3 holes Ø80:', CL(wing(null, 4, 3)).toFixed(3), ' 2412 4° with 3 holes:', CL(wing('2412', 4, 3)).toFixed(3));
+  });
+});
+
+describe('air on every face: coupled flow (faces that see each other)', () => {
+  it('a cambered profile lifts at 0°; a symmetric one does not', { timeout: 60000 }, () => {
+    expect(CL(wing('2412', 0))).toBeGreaterThan(0.1);
+    expect(Math.abs(CL(wing('0012', 0)))).toBeLessThan(0.02);
+  });
+
+  it('lift grows in proportion to the angle at small angles (lifting-line theory within the stated band)', { timeout: 60000 }, () => {
+    const th = lineSlope(3) * (4 * Math.PI) / 180;
+    // measured: 0012 1.38×, flat 6 mm sheet 0.6× of lifting-line theory (panels too coarse near the edges)
+    for (const code of ['0012', null]) {
+      const c4 = CL(wing(code, 4)), c8 = CL(wing(code, 8));
+      expect(c8 / c4).toBeGreaterThan(1.8); expect(c8 / c4).toBeLessThan(2.2);
+      expect(c4 / th).toBeGreaterThan(0.5); expect(c4 / th).toBeLessThan(1.5);
+    }
+  });
+
+  it('it stalls: past the angle where air breaks away, lift drops', { timeout: 60000 }, () => {
+    for (const code of ['0012', '2412', null]) expect(CL(wing(code, 20))).toBeLessThan(0.5 * Math.max(CL(wing(code, 8)), CL(wing(code, 12))));
+  });
+
+  it('drilling holes through a wing lowers its lift', { timeout: 60000 }, () => {
+    expect(CL(wing(null, 4, 3))).toBeLessThan(CL(wing(null, 4)) * 0.97);
+    expect(CL(wing('2412', 4, 3))).toBeLessThan(CL(wing('2412', 4)) * 0.97);
+  });
+});

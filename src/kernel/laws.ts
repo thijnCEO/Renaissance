@@ -5,8 +5,7 @@ import type { Law, Reader } from './kernel';
 import type { Part, Project } from '../core/model';
 import type { Material } from '../core/materials';
 import { shapeProps } from '../core/shapes';
-import { airLoad } from '../core/air';
-import { modelFaces } from '../sim/airFaces';
+import { modelFaces, modelFlow } from '../sim/airFaces';
 import { atmosphere as isa, geopotential } from '../core/atmosphere';
 import { worldTransform } from '../core/model';
 import { m3, v3, type Mat3, type Vec3 } from '../core/math';
@@ -435,8 +434,8 @@ const windAt = (v: number, aoaDeg: number): Vec3 => [v * Math.cos(rad(aoaDeg)), 
 
 const airOnFaces: L = {
   id: 'air-on-faces', name: 'Air pushing on every face', domain: 'Flow', scope: 'assembly',
-  formula: 'F = Σ faces [ −n·q·cos²θ·A  +  ½ρU_t²·C_f·A ],   q = ½ρV²',
-  explain: 'Air pushes on every face of every part: hardest on faces turned straight into it (the full “stopping pressure” q), less the more a face is tilted, not at all on faces turned away. Air sliding along a face drags it along a little (skin friction). Lift is the part of the total push at right angles to the air, drag the part along it. Nothing decides what is a wing — a big flat face tilted into the air gets pushed, a steel cube has little face area for its weight. Limits of this first air model: it treats each face on its own, so it misses the faster air (and suction) over a curved or tilted top. Wings get far too little lift until the coupled flow model (faces that see each other) lands; drag of blunt things is within ~15 % of measurements.',
+  formula: 'F = Σ faces [ −n·p·A + ½ρU_t²·C_f·A ];  attached: p = ½ρ(V∞² − V²) (all faces coupled);  broken away: p = q·cos²θ',
+  explain: 'Air pushes on every face of every part. Where the air stays attached, every face changes the air at every other face: air speeds up over a curved or tilted top (lower pressure there — Bernoulli), and air leaving a thin trailing edge has to leave smoothly (the Kutta condition), which is what makes a surface turn the air down and get lift. Where the air tears away (a blunt shape, a steep angle — stall), each face is pushed by the air hitting it. Air sliding along every face adds a little friction. Lift is the part of the total push at right angles to the air, drag the part along it. Nothing decides what is a wing: a thin edge facing downstream sheds air, a ball or cube has none, a drilled hole removes faces. Limits: the switch from attached to torn-away air is set by measured stall angles (12–18° at the trailing edge) until a boundary-layer model replaces it; thin flat sheets get ~25 % too little lift on coarse faces; separate bodies don’t shield each other yet.',
   concept: 'lift', confidence: 'estimate', toggleable: true,
   produces: [
     { key: 'lift', label: 'Lift', unit: 'N' }, { key: 'drag', label: 'Drag', unit: 'N' }, { key: 'side', label: 'Side force', unit: 'N' },
@@ -449,7 +448,7 @@ const airOnFaces: L = {
     const cg = r('model', 'cg') as Vec3;
     partIds(c.project).forEach((id) => r(id, 'shape'));
     const u = windAt(v, aoa), uh = v3.scale(u, 1 / v);
-    const l = airLoad(modelFaces(c.project), { rho, mu }, u, [0, 0, 0], [0, 0, 0], cg);
+    const l = modelFlow(c.project).load({ rho, mu }, u, [0, 0, 0], [0, 0, 0], cg);
     const drag = v3.dot(l.F, uh), lift = v3.dot(l.F, [-uh[1], uh[0], 0]), q = 0.5 * rho * v * v;
     return { lift, drag, side: l.F[2], CdA: drag / q, LD: drag > 0 ? lift / drag : 0, pitchM: l.M[2], power: drag * v };
   },
@@ -465,7 +464,7 @@ const pitchStability: L = {
   run: (c, r) => {
     const v = num(r('world', 'v')), rho = num(r('world', 'rho')), mu = num(r('world', 'mu')), aoa = num(r('world', 'aoa'));
     const cg = r('model', 'cg') as Vec3;
-    const at = (a: number) => airLoad(modelFaces(c.project), { rho, mu }, windAt(v, a), [0, 0, 0], [0, 0, 0], cg).M[2];
+    const at = (a: number) => modelFlow(c.project).load({ rho, mu }, windAt(v, a), [0, 0, 0], [0, 0, 0], cg).M[2];
     const dMda = (at(aoa + 1) - at(aoa - 1)) / 2;
     return { dMda, stable: Math.abs(dMda) < 1e-9 ? 'neutral' : dMda > 0 ? 'stable — the nose returns into the wind' : 'unstable — the nose keeps rising' };
   },

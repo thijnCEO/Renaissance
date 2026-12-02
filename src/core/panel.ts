@@ -1,0 +1,414 @@
+// Coupled flow over a body's faces: every face changes the air at every other face.
+//
+// Physics: away from the thin boundary layer, air at these speeds behaves as an incompressible,
+// frictionless ("potential") flow. Its velocity is the gradient of a potential φ that obeys Laplace's
+// equation, and the air may not pass through the body's surface. We solve that on the body's own faces
+// (a panel method, Katz & Plotkin *Low-Speed Aerodynamics* ch. 12, Dirichlet form): each face carries a
+// source (σ = the air's speed into the face) and a doublet μ (unknown). Requiring the potential inside
+// the body to stay undisturbed gives one equation per face; every face appears in every equation — that
+// is how a curved top makes the air over it go faster. Pressure then follows from Bernoulli:
+// p = ½ρ(|Q∞|² − |V|²). Lift needs one more physical fact: air can't turn around a sharp edge it is
+// leaving (the Kutta condition), so a thin sheet of turning air (the wake) leaves every sharp edge that
+// points downstream. Which edges those are depends on where the air comes from — never on what a part is.
+//
+// Linear in the motion: the onset flow is Q∞(r) = Q + r × ω (body frame), so the solution is a sum of six
+// solutions (three directions of travel, three axes of spin). They are solved once per wake layout and
+// summed every step.
+
+import type { Vec3 } from './math';
+
+/** Triangles of one closed body, frame metres. */
+export interface PanelMesh {
+  count: number;
+  /** vertices: 9 per panel (A, B, C), counter-clockwise seen from outside */
+  v: Float64Array;
+  c: Float64Array;
+  n: Float64Array;
+  a: Float64Array;
+  part: Int32Array;
+  /** panels sharing each edge: [panelA, panelB, vertexIndex0, vertexIndex1] per edge (vertex = welded id) */
+  edges: Int32Array;
+  /** neighbour panels across each of the 3 edges (−1 = none), 3 per panel */
+  nbr: Int32Array;
+  size: number;
+  /** typical panel size, m */
+  h: number;
+}
+
+const FOUR_PI = 4 * Math.PI;
+
+/** Solid angle of triangle ABC seen from P (Van Oosterom & Strackee 1983): positive when P is behind
+ *  the triangle (on the side opposite its counter-clockwise normal). */
+export function solidAngle(px: number, py: number, pz: number, v: Float64Array, o: number): number {
+  const ax = v[o] - px, ay = v[o + 1] - py, az = v[o + 2] - pz;
+  const bx = v[o + 3] - px, by = v[o + 4] - py, bz = v[o + 5] - pz;
+  const cx = v[o + 6] - px, cy = v[o + 7] - py, cz = v[o + 8] - pz;
+  const la = Math.hypot(ax, ay, az), lb = Math.hypot(bx, by, bz), lc = Math.hypot(cx, cy, cz);
+  const num = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+  const den = la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (ax * cx + ay * cy + az * cz) * lb + (bx * cx + by * cy + bz * cz) * la;
+  return 2 * Math.atan2(num, den);
+}
+
+/** ∫ dS / r over triangle ABC from P (exact, flat triangle). */
+export function sourceIntegral(px: number, py: number, pz: number, v: Float64Array, o: number, nx: number, ny: number, nz: number): number {
+  // distance of P above the plane (along n) and the solid angle term
+  const z = (px - v[o]) * nx + (py - v[o + 1]) * ny + (pz - v[o + 2]) * nz;
+  let sum = 0;
+  for (let k = 0; k < 3; k++) {
+    const i = o + 3 * k, j = o + 3 * ((k + 1) % 3);
+    const ex = v[j] - v[i], ey = v[j + 1] - v[i + 1], ez = v[j + 2] - v[i + 2];
+    const d = Math.hypot(ex, ey, ez);
+    if (d < 1e-15) continue;
+    const ri = Math.hypot(px - v[i], py - v[i + 1], pz - v[i + 2]);
+    const rj = Math.hypot(px - v[j], py - v[j + 1], pz - v[j + 2]);
+    // signed in-plane distance from the edge line to P (positive inside a counter-clockwise triangle)
+    const qx = px - v[i], qy = py - v[i + 1], qz = pz - v[i + 2];
+    // (e × n) points out of the triangle across this edge
+    const ox = ey * nz - ez * ny, oy = ez * nx - ex * nz, oz = ex * ny - ey * nx;
+    const h = -(qx * ox + qy * oy + qz * oz) / d;
+    const den = ri + rj - d;
+    if (den > 1e-15) sum += h * Math.log((ri + rj + d) / den);
+  }
+  // the solid angle seen from P, positive on the normal side
+  const om = -solidAngle(px, py, pz, v, o);
+  return sum - z * om;
+}
+
+/** Does a ray from P along d hit any panel (other than the two given)? Möller–Trumbore. */
+function rayHits(m: PanelMesh, px: number, py: number, pz: number, d: Vec3, skipA: number, skipB: number): boolean {
+  const v = m.v;
+  for (let t = 0; t < m.count; t++) {
+    if (t === skipA || t === skipB) continue;
+    const o = 9 * t;
+    const e1x = v[o + 3] - v[o], e1y = v[o + 4] - v[o + 1], e1z = v[o + 5] - v[o + 2];
+    const e2x = v[o + 6] - v[o], e2y = v[o + 7] - v[o + 1], e2z = v[o + 8] - v[o + 2];
+    const hx = d[1] * e2z - d[2] * e2y, hy = d[2] * e2x - d[0] * e2z, hz = d[0] * e2y - d[1] * e2x;
+    const det = e1x * hx + e1y * hy + e1z * hz;
+    if (Math.abs(det) < 1e-14) continue;
+    const f = 1 / det, sx = px - v[o], sy = py - v[o + 1], sz = pz - v[o + 2];
+    const u = f * (sx * hx + sy * hy + sz * hz);
+    if (u < 0 || u > 1) continue;
+    const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+    const w = f * (d[0] * qx + d[1] * qy + d[2] * qz);
+    if (w < 0 || u + w > 1) continue;
+    if (f * (e2x * qx + e2y * qy + e2z * qz) > 1e-6) return true;
+  }
+  return false;
+}
+
+function skimsBody(m: PanelMesh, verts: Float64Array, i0: number, i1: number, d: Vec3): boolean {
+  const ax = verts[3 * i0], ay = verts[3 * i0 + 1], az = verts[3 * i0 + 2];
+  const ex = verts[3 * i1] - ax, ey = verts[3 * i1 + 1] - ay, ez = verts[3 * i1 + 2] - az;
+  const el = Math.hypot(ex, ey, ez) || 1e-12;
+  const mx = ax + ex / 2, my = ay + ey / 2, mz = az + ez / 2;
+  let px = ey * d[2] - ez * d[1], py = ez * d[0] - ex * d[2], pz = ex * d[1] - ey * d[0];
+  const pl = Math.hypot(px, py, pz);
+  if (pl < 1e-12) return false;
+  px /= pl; py /= pl; pz /= pl;
+  const h = m.h;
+  for (let t = 0; t < m.count; t++) {
+    const cx = m.c[3 * t] - mx, cy = m.c[3 * t + 1] - my, cz = m.c[3 * t + 2] - mz;
+    const s = cx * d[0] + cy * d[1] + cz * d[2];
+    if (s <= h || s > m.size) continue;
+    if (Math.abs((cx * ex + cy * ey + cz * ez) / el) > el / 2 + h) continue;
+    if (Math.abs(cx * px + cy * py + cz * pz) < h) return true;
+  }
+  return false;
+}
+
+// ─── Solving ───────────────────────────────────────────────────────────────
+
+/** LU factorisation with partial pivoting, in place (row-major n×n). */
+function luFactor(A: Float64Array, n: number): Int32Array {
+  const piv = new Int32Array(n);
+  for (let k = 0; k < n; k++) {
+    let p = k, mx = Math.abs(A[k * n + k]);
+    for (let i = k + 1; i < n; i++) { const v = Math.abs(A[i * n + k]); if (v > mx) { mx = v; p = i; } }
+    piv[k] = p;
+    if (p !== k) for (let j = 0; j < n; j++) { const t = A[k * n + j]; A[k * n + j] = A[p * n + j]; A[p * n + j] = t; }
+    const d = A[k * n + k] || 1e-300;
+    for (let i = k + 1; i < n; i++) {
+      const f = (A[i * n + k] /= d);
+      if (f === 0) continue;
+      const ri = i * n, rk = k * n;
+      for (let j = k + 1; j < n; j++) A[ri + j] -= f * A[rk + j];
+    }
+  }
+  return piv;
+}
+function luSolve(A: Float64Array, n: number, piv: Int32Array, b: Float64Array) {
+  for (let k = 0; k < n; k++) { const p = piv[k]; if (p !== k) { const t = b[k]; b[k] = b[p]; b[p] = t; } }
+  for (let i = 0; i < n; i++) { let s = b[i]; const r = i * n; for (let j = 0; j < i; j++) s -= A[r + j] * b[j]; b[i] = s; }
+  for (let i = n - 1; i >= 0; i--) { let s = b[i]; const r = i * n; for (let j = i + 1; j < n; j++) s -= A[r + j] * b[j]; b[i] = s / A[r + i]; }
+}
+
+/** Onset flow of basis k at point r: k = 0..2 travel (air arriving along +x/+y/+z), 3..5 spin (r × e). */
+function basis(k: number, rx: number, ry: number, rz: number): Vec3 {
+  switch (k) {
+    case 0: return [1, 0, 0];
+    case 1: return [0, 1, 0];
+    case 2: return [0, 0, 1];
+    case 3: return [0, rz, -ry];        // r × x̂
+    case 4: return [-rz, 0, rx];        // r × ŷ
+    default: return [ry, -rx, 0];       // r × ẑ
+  }
+}
+
+/** A wake layout: the sharp edges air leaves from, for one direction of the oncoming air. */
+/** `te`: the direction the trailing edge points (downstream along its faces): the bisector of a sharp
+ *  edge, or the back face's normal for a blunt tail. */
+export interface WakeEdge {
+  up: number; down: number; v0: Vec3; v1: Vec3; te?: Vec3;
+  /** a thin trailing edge: a sharp wedge (faces within THIN_EDGE_DEG of folding flat on each other) or a
+   *  thin blunt tail shed top-and-bottom. Only there can air leave smoothly (Kutta); at a square corner of
+   *  a thick body it breaks away. */
+  thin?: boolean;
+}
+export const THIN_EDGE_DEG = 40;
+
+/** Minimum angle between the faces at an edge for it to count as sharp (air can't follow it). */
+export const SHARP_EDGE_DEG = 30;
+/** An edge sheds a wake when the oncoming air leaves past it: the direction halfway between its two
+ *  faces points downstream within this angle. */
+export const TRAILING_WITHIN_DEG = 75;
+
+/** A blunt tail thinner than this fraction of the body's size sheds one wake (top to bottom), not two. */
+export const THIN_BASE_FRACTION = 0.15;
+
+/**
+ * Sharp edges the air leaves from, coming from direction `dir` (unit, the way the air moves).
+ * A blunt tail (a sheet's square back edge) has two such edges with a narrow face between them that
+ * faces downstream. Air leaving the top and the bottom meets behind that face, so the two edges shed
+ * one wake whose strength is the difference between the top and bottom faces — otherwise the turning
+ * of the air (and the lift) would leak through the gap. A wide back face (a sheet falling face-on) keeps
+ * one wake per edge: the air breaks away all around it.
+ */
+export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array): { wakes: WakeEdge[]; ties: [number, number, number][] } {
+  const ties: [number, number, number][] = [];
+  const raw = rawTrailingEdges(m, dir, verts);
+  const n = m.n, dotN = (a: number, b: number) => n[3 * a] * n[3 * b] + n[3 * a + 1] * n[3 * b + 1] + n[3 * a + 2] * n[3 * b + 2];
+  const facing = (a: number) => n[3 * a] * dir[0] + n[3 * a + 1] * dir[1] + n[3 * a + 2] * dir[2];
+  const cosSharp = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180);
+  const mid = (w: WakeEdge): Vec3 => [(w.v0[0] + w.v1[0]) / 2, (w.v0[1] + w.v1[1]) / 2, (w.v0[2] + w.v1[2]) / 2];
+  const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  // the face on the downstream side of each edge, and its smooth patch (flood fill)
+  const patchOf = new Map<number, Set<number>>();
+  const patch = (start: number) => {
+    let set = patchOf.get(start);
+    if (set) return set;
+    set = new Set([start]);
+    const stack = [start];
+    while (stack.length) {
+      const i = stack.pop()!;
+      for (let k = 0; k < 3; k++) { const j = m.nbr[3 * i + k]; if (j >= 0 && !set.has(j) && dotN(i, j) > cosSharp) { set.add(j); stack.push(j); } }
+    }
+    for (const i of set) patchOf.set(i, set);
+    return set;
+  };
+  const used = new Set<number>(), out: WakeEdge[] = [];
+  raw.forEach((w, idx) => {
+    if (used.has(idx)) return;
+    const base = facing(w.up) > facing(w.down) ? w.up : w.down, side = base === w.up ? w.down : w.up;
+    const P = patch(base);
+    // the matching edge on the other side of the same back face
+    let best = -1, bestD = Infinity;
+    raw.forEach((o, j) => {
+      if (j === idx || used.has(j)) return;
+      const ob = P.has(o.up) ? o.up : P.has(o.down) ? o.down : -1;
+      if (ob < 0) return;
+      const os = ob === o.up ? o.down : o.up;
+      if (dotN(os, side) > -0.5) return;            // must be the opposite side (top ↔ bottom), not a tip
+      const d = dist(mid(o), mid(w));
+      if (d < bestD) { bestD = d; best = j; }
+    });
+    if (best >= 0 && bestD < THIN_BASE_FRACTION * m.size) {
+      const o = raw[best];
+      const other = P.has(o.up) ? o.down : o.up;
+      used.add(idx); used.add(best);
+      // both edges shed (air leaves the top edge and the bottom edge); the narrow back face sits in dead
+      // air between the two sheets, so its strength is tied to the average of the faces above and below
+      // (otherwise the back face soaks up the turning and the lift leaks away — measured: CL ≈ 0)
+      const bn: Vec3 = [n[3 * base], n[3 * base + 1], n[3 * base + 2]];
+      out.push({ ...w, te: bn, thin: true }, { ...o, te: bn, thin: true });
+      const bw = P.has(w.up) ? w.up : w.down, bo = P.has(o.up) ? o.up : o.down;
+      ties.push([bw, side, other], [bo, side, other]);
+      return;
+    }
+    used.add(idx);
+    out.push(w);
+  });
+  return { wakes: out, ties };
+}
+
+function rawTrailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array): WakeEdge[] {
+  const out: WakeEdge[] = [];
+  const cosSharp = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180), cosTrail = Math.cos((TRAILING_WITHIN_DEG * Math.PI) / 180);
+  for (let e = 0; e < m.edges.length; e += 4) {
+    const p = m.edges[e], q = m.edges[e + 1];
+    if (q < 0) continue;
+    const n = m.n;
+    const dot = n[3 * p] * n[3 * q] + n[3 * p + 1] * n[3 * q + 1] + n[3 * p + 2] * n[3 * q + 2];
+    if (dot > cosSharp) continue;                         // smooth: air can follow it
+    // convex? (the other face's centre lies behind this face's plane)
+    const cx = m.c[3 * q] - m.c[3 * p], cy = m.c[3 * q + 1] - m.c[3 * p + 1], cz = m.c[3 * q + 2] - m.c[3 * p + 2];
+    if (cx * n[3 * p] + cy * n[3 * p + 1] + cz * n[3 * p + 2] > 0) continue;
+    const bx = n[3 * p] + n[3 * q], by = n[3 * p + 1] + n[3 * q + 1], bz = n[3 * p + 2] + n[3 * q + 2];
+    const bl = Math.hypot(bx, by, bz);
+    if (bl < 1e-9) continue;                               // a knife edge (zero thickness): shed both ways, skip
+    if ((bx * dir[0] + by * dir[1] + bz * dir[2]) / bl < cosTrail) continue;
+    const i0 = m.edges[e + 2], i1 = m.edges[e + 3];
+    // air leaving here must have somewhere to go: an edge whose downstream path runs straight back into
+    // the body (the upstream rim of a drilled hole, an inside corner of a slot) sheds nothing
+    const mx = (verts[3 * i0] + verts[3 * i1]) / 2 + (bx / bl) * 1e-4, my = (verts[3 * i0 + 1] + verts[3 * i1 + 1]) / 2 + (by / bl) * 1e-4, mz = (verts[3 * i0 + 2] + verts[3 * i1 + 2]) / 2 + (bz / bl) * 1e-4;
+    if (rayHits(m, mx, my, mz, dir, p, q)) continue;
+    // …or skims straight back onto the body: surface lying just under its path downstream (air leaving the
+    // upstream rim of a hole re-attaches on the far side; it isn't free to leave)
+    if (skimsBody(m, verts, i0, i1, dir)) continue;
+    out.push({ up: p, down: q, v0: [verts[3 * i0], verts[3 * i0 + 1], verts[3 * i0 + 2]], v1: [verts[3 * i1], verts[3 * i1 + 1], verts[3 * i1 + 2]], te: [bx / bl, by / bl, bz / bl], thin: dot < -Math.cos((THIN_EDGE_DEG * Math.PI) / 180) });
+  }
+  return out;
+}
+
+export interface PanelSolution {
+  /** doublet strength of each panel for each of the 6 basis motions (6 × N) */
+  mu: Float64Array;
+  wakes: WakeEdge[];
+  dir: Vec3;
+}
+
+/**
+ * Solve the six basis flows for one wake layout (air arriving along `dir`, body frame).
+ * Cost: N² influence terms + N³/3 for the factorisation — done once per layout, not per step.
+ */
+export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLength?: number, layout?: ReturnType<typeof trailingEdges>): PanelSolution {
+  const N = m.count;
+  const A = new Float64Array(N * N);
+  const rhs = Array.from({ length: 6 }, () => new Float64Array(N));
+  const sig = Array.from({ length: 6 }, () => new Float64Array(N));
+  for (let j = 0; j < N; j++) for (let k = 0; k < 6; k++) {
+    const b = basis(k, m.c[3 * j], m.c[3 * j + 1], m.c[3 * j + 2]);
+    // no air through the surface: the sources must cancel the onset flow's normal part, σ = −n·Q∞
+    sig[k][j] = -(b[0] * m.n[3 * j] + b[1] * m.n[3 * j + 1] + b[2] * m.n[3 * j + 2]);
+  }
+  for (let i = 0; i < N; i++) {
+    const px = m.c[3 * i], py = m.c[3 * i + 1], pz = m.c[3 * i + 2];
+    for (let j = 0; j < N; j++) {
+      // doublet: φ = μ·Ω/4π (Ω positive seen from inside); a panel seen from its own centre, inside: ½
+      A[i * N + j] = i === j ? 0.5 : solidAngle(px, py, pz, m.v, 9 * j) / FOUR_PI;
+      // source: φ = −σ/4π ∫dS/r
+      const B = -sourceIntegral(px, py, pz, m.v, 9 * j, m.n[3 * j], m.n[3 * j + 1], m.n[3 * j + 2]) / FOUR_PI;
+      for (let k = 0; k < 6; k++) rhs[k][i] -= B * sig[k][j];
+    }
+  }
+  // wakes: a doublet sheet from each trailing edge, straight downstream, strength μ_up − μ_down
+  const { wakes, ties } = layout ?? trailingEdges(m, dir, verts);
+  const L = wakeLength ?? 30 * m.size;
+  const quad = new Float64Array(9);
+  for (const w of wakes) {
+    // order the edge like the upstream-side panel winds it, so the sheet's normal continues that panel's
+    const far0: Vec3 = [w.v0[0] + dir[0] * L, w.v0[1] + dir[1] * L, w.v0[2] + dir[2] * L];
+    const far1: Vec3 = [w.v1[0] + dir[0] * L, w.v1[1] + dir[1] * L, w.v1[2] + dir[2] * L];
+    const tris = [[w.v1, w.v0, far0], [w.v1, far0, far1]];
+    for (let i = 0; i < N; i++) {
+      let om = 0;
+      for (const t of tris) { quad.set([...t[0], ...t[1], ...t[2]]); om += solidAngle(m.c[3 * i], m.c[3 * i + 1], m.c[3 * i + 2], quad, 0); }
+      A[i * N + w.up] += om / FOUR_PI;
+      A[i * N + w.down] -= om / FOUR_PI;
+    }
+  }
+  // dead-air back faces: μ_base = ½(μ_above + μ_below) replaces their no-flow condition
+  for (const [b, u, l] of ties) {
+    A.fill(0, b * N, (b + 1) * N);
+    A[b * N + b] = 1; A[b * N + u] -= 0.5; A[b * N + l] -= 0.5;
+    for (let k = 0; k < 6; k++) rhs[k][b] = 0;
+  }
+  const piv = luFactor(A, N);
+  const mu = new Float64Array(6 * N);
+  for (let k = 0; k < 6; k++) { luSolve(A, N, piv, rhs[k]); mu.set(rhs[k], k * N); }
+  return { mu, wakes, dir };
+}
+
+/**
+ * Surface pressure of the attached (potential) flow on each panel, Pa, for travel velocity `Q` of the
+ * oncoming air and spin ω (body frame).
+ */
+export function panelPressures(m: PanelMesh, s: PanelSolution, rho: number, Q: Vec3, w: Vec3, out = new Float64Array(m.count)): Float64Array {
+  const N = m.count;
+  const coef = [Q[0], Q[1], Q[2], w[0], w[1], w[2]];
+  const mu = new Float64Array(N);
+  for (let k = 0; k < 6; k++) { const c = coef[k]; if (c === 0) continue; for (let i = 0; i < N; i++) mu[i] += c * s.mu[k * N + i]; }
+  for (let i = 0; i < N; i++) {
+    const nx = m.n[3 * i], ny = m.n[3 * i + 1], nz = m.n[3 * i + 2];
+    const cx = m.c[3 * i], cy = m.c[3 * i + 1], cz = m.c[3 * i + 2];
+    // surface gradient of μ from neighbours on the same smooth surface (least squares in the tangent plane)
+    let sxx = 0, sxy = 0, syy = 0, bx = 0, by = 0;
+    // tangent basis
+    let tx = Math.abs(nx) < 0.9 ? 1 : 0, ty = Math.abs(nx) < 0.9 ? 0 : 1, tz = 0;
+    const d0 = tx * nx + ty * ny + tz * nz; tx -= d0 * nx; ty -= d0 * ny; tz -= d0 * nz;
+    const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+    const ux = ny * tz - nz * ty, uy = nz * tx - nx * tz, uz = nx * ty - ny * tx;
+    let used = 0;
+    for (let k = 0; k < 3; k++) {
+      const j = m.nbr[3 * i + k];
+      if (j < 0) continue;
+      if (nx * m.n[3 * j] + ny * m.n[3 * j + 1] + nz * m.n[3 * j + 2] < Math.cos((SHARP_EDGE_DEG * Math.PI) / 180)) continue;
+      const dx = m.c[3 * j] - cx, dy = m.c[3 * j + 1] - cy, dz = m.c[3 * j + 2] - cz;
+      const a = dx * tx + dy * ty + dz * tz, b = dx * ux + dy * uy + dz * uz, dm = mu[j] - mu[i];
+      sxx += a * a; sxy += a * b; syy += b * b; bx += a * dm; by += b * dm; used++;
+    }
+    let ga = 0, gb = 0;
+    const det = sxx * syy - sxy * sxy;
+    if (used >= 2 && Math.abs(det) > 1e-30) { ga = (syy * bx - sxy * by) / det; gb = (sxx * by - sxy * bx) / det; }
+    // onset flow here, its part along the surface, minus the surface gradient of μ (μ = −φ: the doublet
+    // layer's jump in potential; a sphere gets μ = −½·U·a·cosθ and surface speed 1.5·U·sinθ — panel.test.ts)
+    const qx = Q[0] + (cy * w[2] - cz * w[1]), qy = Q[1] + (cz * w[0] - cx * w[2]), qz = Q[2] + (cx * w[1] - cy * w[0]);
+    const qn = qx * nx + qy * ny + qz * nz;
+    const vx = qx - qn * nx - (ga * tx + gb * ux), vy = qy - qn * ny - (ga * ty + gb * uy), vz = qz - qn * nz - (ga * tz + gb * uz);
+    out[i] = 0.5 * rho * (qx * qx + qy * qy + qz * qz - (vx * vx + vy * vy + vz * vz));
+  }
+  return out;
+}
+
+// ─── Building the mesh ────────────────────────────────────────────────────
+
+/** Weld triangle corners into shared vertices and find which panels share each edge. */
+export function panelMesh(verts9: Float64Array, part: Int32Array): { mesh: PanelMesh; verts: Float64Array } {
+  const N = verts9.length / 9;
+  const key = (x: number, y: number, z: number) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)},${Math.round(z * 1e6)}`;
+  const ids = new Map<string, number>(), verts: number[] = [], tri = new Int32Array(N * 3);
+  for (let t = 0; t < N; t++) for (let k = 0; k < 3; k++) {
+    const o = 9 * t + 3 * k, kk = key(verts9[o], verts9[o + 1], verts9[o + 2]);
+    let id = ids.get(kk);
+    if (id === undefined) { id = verts.length / 3; ids.set(kk, id); verts.push(verts9[o], verts9[o + 1], verts9[o + 2]); }
+    tri[3 * t + k] = id;
+  }
+  const c = new Float64Array(3 * N), n = new Float64Array(3 * N), a = new Float64Array(N);
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let t = 0; t < N; t++) {
+    const o = 9 * t;
+    const e1 = [verts9[o + 3] - verts9[o], verts9[o + 4] - verts9[o + 1], verts9[o + 5] - verts9[o + 2]];
+    const e2 = [verts9[o + 6] - verts9[o], verts9[o + 7] - verts9[o + 1], verts9[o + 8] - verts9[o + 2]];
+    const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const l = Math.hypot(cr[0], cr[1], cr[2]);
+    a[t] = l / 2;
+    for (let k = 0; k < 3; k++) {
+      n[3 * t + k] = l > 0 ? cr[k] / l : 0;
+      c[3 * t + k] = (verts9[o + k] + verts9[o + 3 + k] + verts9[o + 6 + k]) / 3;
+      lo[k] = Math.min(lo[k], verts9[o + k], verts9[o + 3 + k], verts9[o + 6 + k]);
+      hi[k] = Math.max(hi[k], verts9[o + k], verts9[o + 3 + k], verts9[o + 6 + k]);
+    }
+  }
+  // edges: directed (i→j) in a panel's winding; its partner panel winds it j→i
+  const directed = new Map<string, number>();
+  for (let t = 0; t < N; t++) for (let k = 0; k < 3; k++) directed.set(`${tri[3 * t + k]}>${tri[3 * t + (k + 1) % 3]}`, t);
+  const nbr = new Int32Array(3 * N).fill(-1), edges: number[] = [];
+  for (let t = 0; t < N; t++) for (let k = 0; k < 3; k++) {
+    const i = tri[3 * t + k], j = tri[3 * t + (k + 1) % 3];
+    const other = directed.get(`${j}>${i}`) ?? -1;
+    nbr[3 * t + k] = other;
+    if (other > t || other < 0) edges.push(t, other, i, j);
+  }
+  const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  const h = 1.5 * Math.sqrt(a.reduce((x, y) => x + y, 0) / Math.max(1, N));
+  return { mesh: { count: N, v: verts9, c, n, a, part, edges: Int32Array.from(edges), nbr, size, h }, verts: Float64Array.from(verts) };
+}

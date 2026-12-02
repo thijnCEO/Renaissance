@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import type { SimScene, SimBody, SimCollider } from './simScene';
 import { pairFriction } from '../core/friction';
 import type { Vec3 } from '../core/math';
-import { airLoad, type AirProps, type AirLoad } from '../core/air';
+import type { AirProps, AirLoad } from '../core/air';
 
 type JoltModule = Awaited<ReturnType<typeof initJolt>>;
 let J: JoltModule | null = null;
@@ -89,6 +89,8 @@ export class Simulation {
   /** latest air load on each moving body (world frame, moments about its centre of mass) */
   readonly airLoads = new Map<string, AirLoad>();
   private air: SimOptions['air'];
+  /** the air model of each moving body, built when air first touches it */
+  readonly flows = new Map<string, import('../core/flow').BodyFlow>();
   private stepCount = 0;
   private tq: InstanceType<JoltModule['Vec3']>;
 
@@ -266,12 +268,14 @@ export class Simulation {
   private updateAir() {
     const air = this.air!;
     for (const b of this.scene.bodies) {
-      if (!b.faces || b.anchored) continue;
+      if (!b.makeFlow || b.anchored) continue;
+      let flow = this.flows.get(b.id);
+      if (!flow) this.flows.set(b.id, (flow = b.makeFlow()));
       const id = this.bodies.get(b.id)!;
       const r = this.bi.GetRotation(id), lv = this.bi.GetLinearVelocity(id), av = this.bi.GetAngularVelocity(id);
       const q = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()), qi = q.clone().invert();
       const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
-      const load = airLoad(b.faces, air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0]);
+      const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0]);
       const F = new THREE.Vector3(...load.F).applyQuaternion(q), M = new THREE.Vector3(...load.M).applyQuaternion(q);
       this.airLoads.set(b.id, { F: F.toArray() as Vec3, M: M.toArray() as Vec3 });
     }

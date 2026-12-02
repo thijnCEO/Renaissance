@@ -113,7 +113,7 @@ function Aerodynamics() {
   const lw = kernel.tryGet('model', 'LW') as number | undefined;
   return (
     <Section title="Lift & drag">
-      <p className="hint small">Air pushing on every face of the model, held still in this wind. First air model: faces are treated one by one, so wings get too little lift until faces that see each other land. Drag of blunt shapes is within about 15 %.</p>
+      <p className="hint small">Air pushing on every face of the model, held still in this wind. Where air stays attached, faces see each other (air speeds up over curved tops); where it tears away, each face is pushed on its own. Estimates: compare designs, check the Why? for limits.</p>
       <NumberField label="Air arrives from below by" unit="°" step={1} value={aoa} onChange={(v) => setEnvironment({ angleOfAttack: v })} title="Angle of attack: how far the air comes up from under the nose (−X end)" />
       {on ? (
         <>

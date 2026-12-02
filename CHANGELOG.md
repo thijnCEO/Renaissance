@@ -12,7 +12,8 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 - The **Lift & drag** readouts (World tab) are now sums of those face forces: lift, drag, side force, drag area, lift-to-drag, nose-down moment, power, and whether the nose returns into the wind. Each has a Why?.
 - **World → Wind in Play** (speed and direction): anchor a model and turn it up for a wind tunnel.
 - Examples: **Sheet and ball let go from 5 m** (and tilted 30°). The sheet lands about 0.2 s after the ball; with the air law off, both land together.
-- Honest limit: this first model treats faces one by one. It can't make air speed up over a curved top, so wings get far too little lift for now, and sheets drift but don't flutter. Next: faces that see each other (coupled flow).
+- **Faces see each other (coupled flow).** Where air stays attached, every face changes the air at every other face: air speeds up over curved and tilted tops, and air leaving a thin trailing edge must leave smoothly. Lift comes out of that. A cambered profile lifts at 0°, lift grows with angle, wings stall past about 12–18°, and drilled holes lower lift. A ball, a cube or a sheet falling face-down has no thin trailing edge, so air tears away from it and each face is pushed on its own. Measured numbers and limits are in HANDOFF §0.
+- Honest limits: thin flat sheets get about 25 % too little lift on coarse faces; tilted sheets drift but don't flutter yet; the switch to stalled flow uses measured stall angles until a boundary-layer model replaces it.
 
 ## [Unreleased] — 2026-12-02 (session 3)
 

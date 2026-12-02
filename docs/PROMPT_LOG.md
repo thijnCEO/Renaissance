@@ -438,3 +438,10 @@
 > Also before I forget. Holes etc should react to air flow of course. If I cut holes in a wing surface area decreases. Slopes speed air up (how lift works, turbines) do research and remember my rule
 
 **Interpretation:** the air layer must work on the *real* geometry — after cuts. A hole in a wing removes surface for air to push on (and lets air through), so lift and drag change by themselves. Air speeding up over sloped and curved surfaces (lower pressure on top of a wing, the flow around turbine blades) must come out of the flow model, not a rule. The next session researches which air model can do this (and how fast it runs in the browser) before building, and keeps the rule: physics and shapes decide, never a label.
+
+### 58 — Heat, and how everything couples
+> And what about heat? Radiator style for example. Air takes heat for example. What if there's a hole. And how does heat disperse on a plain. You know what I mean right? Butterfly effect. Research this too and how it all works together like in the real world.
+>
+> Add to logs
+
+**Interpretation:** heat must emerge from the same world, coupled to everything else, never as a feature: heat spreads through solid material (across a plate, out from a hot spot); flows across contacts between parts (a battery pressed on a mount, a bolted joint); is carried away by air — faster where air moves faster, so fins ("radiator style") and holes change the cooling by themselves (a hole removes material and surface but can let cooling air through); and radiates. And it feeds back ("butterfly effect"): parts expand and clearances close, materials soften or melt (structure check weakens), friction makes heat, hot air rises. Research how these couple in the real world and how simulators do it, before building layer 3. Rule: physics and shapes decide, never a label.

@@ -1,22 +1,29 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: 2026-12-01, session 1 (continued, local only — no GitHub remote yet). State: **green** (typecheck clean, 61/61 tests, build OK).
+> Last updated: end of session 1 (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (66/66 tests).
 
-## 0. Work in progress right now (update before/after every step)
+## 0. Work in progress right now — READ FIRST (end of session 1)
 
-- **Fixed:** Play crashed ("expected instance of p") because rounded boxes produced ~1000-point hull clouds that Rapier's WASM hull builder rejected. Now: exact primitive colliders (round-cuboid, ball, cylinder, capsule), small hulls for frustums/facets/wings/hollow walls, bounding-box fallback + `sim.warnings` (never crash). Regression test `src/sim/colliders.test.ts`. Vite also excludes Rapier from pre-bundling. 66 tests.
-- **Current step:** remove preset hinge/slider from UI + hinge example; remove remaining eyebrows; don't report joined overlaps as collisions. Then rigid-cluster editing (⌥ to detach) and grab-and-drag in Play.
-- **Decisions this round (owner prompts #32–34 in docs/PROMPT_LOG.md):**
-  - **No preset mechanisms.** Remove "hinge"/"slider" connection types and the hinge example from the UI. Connections = how material is joined only (fused / glued / bolted / press-fit). Mechanisms must be *built* from shapes and emerge from contact (pin in a hole, clearance, stoppers, living hinges…). The engine's revolute/prismatic code in `src/sim` stays but is not exposed.
-  - Remove all curved accent bars on rounded cards (toasts, callouts, messages, chips) and mouse focus rings — "eyebrows".
-  - Overlaps between parts joined on purpose (fused/glued/bolted/press-fit) are not reported as collisions.
-- **Next steps after that, in order:**
-  1. Emergent-mechanism test in Node: two leaves with tube knuckles (fused), clearance gap, loose pin with stopper heads → leaf swings under gravity; same without stoppers on a tilted axis → pin slides out.
-  2. **Holes & cuts** (boolean subtract via `manifold-3d`): a part can be marked "cut" and removes material from what it overlaps — rendering, collisions and exact mass all follow. Enables pin holes, grooves, mounts, serrations.
-  3. Clearance measurement tool (gap between two parts, min distance readout).
-  4. Pull-out tool (fused feature grown from a surface), loop cuts.
-  5. Layer 2 air, layer 3 heat (docs/simulation-principle.md).
+**State:** green — typecheck clean, 66/66 tests, `npm run build` OK. Repo: https://github.com/thijnCEO/Renaissance (branch `main`). Every owner prompt verbatim + interpretation: `docs/PROMPT_LOG.md` (#1–#37). Screenshots referenced there: `docs/screenshots/1–9.webp` (8–9 = top hinge leaf dragged straight off its "hinge" → proves the abstract hinge is wrong).
+
+**Hard rules (owner):** (1) build a *world*, not features — `docs/simulation-principle.md`; (2) if it wouldn't work in real life it must not work in the sim, and vice versa — because of physics, shapes, connections, never a label; (3) no preset mechanisms (no "hinge" type) — the user builds mechanisms from shapes; (4) no "vibecoded tells" (pills, dashed help boxes, curved accent bars on rounded cards = "eyebrows", uppercase tracked labels, gradients); (5) TypeScript everywhere, Rust only as Tauri shell; (6) log every prompt + decision + WIP in PROMPT_LOG / HANDOFF / CHANGELOG after every step; commit as you go.
+
+**Exactly where it stopped (do these next, in order):**
+1. **Physical mechanism tests** (`src/sim/mechanisms.test.ts`, not written yet) — replace the two abstract-hinge tests in `src/sim/sim.test.ts` ("gravity on: the tilted leaf…", "without the stop…"), keep the ball-on-floor and battery-in-tube tests. Planned geometry (mm, axis along Z through pin centre (0,101,0)):
+   - bottom leaf box 10×96×50 at y 0–96, **anchored**; two knuckles = hollow open tubes r 4.5 / wall 1.5 (inner r 3.0), length 10, centred z = ±20, rotated x=90 so their axis is Z, **fused** to the bottom leaf;
+   - top leaf box 10×100×50 starting at y ≈105 from the pin, tilted 10° left about the pin; one knuckle (same tube) length 24 centred z = 0, **fused** to the top leaf (3 mm axial gaps to the bottom knuckles);
+   - **loose pin**: steel cylinder r 2.5 (0.5 mm radial clearance), length 55 along Z; **stopper heads**: cylinders r 4.5, length 2 at z = ±26.5, fused to the pin; no joint between pin and knuckles (contact only); stop post as before.
+   - Expect: top leaf swings down under gravity and rests on the stop; pin stays within ~1 mm; leaf stays on the pin. Second case: no stopper heads, whole assembly rotated so the pin axis slopes 45° → pin slides out (> 30 mm), top leaf falls off.
+   - Risks: contact stability at 0.5 mm clearance (hollow tubes become 16 convex wall segments; segment shrink 0.3 mm) — if jittery, raise solver iterations / substeps in `src/sim/runtime.ts`.
+2. **Remove preset mechanisms from the UI**: in `src/ui/Connections.tsx` limit the kind `<select>` to fused / bonded / bolted / press (show legacy hinge/slider as a disabled option if a file has one), stop rendering `MovingJointControls`; remove the hinge example + Examples `<select>` in `src/App.tsx` / `src/app/examples.ts`. Keep engine revolute/prismatic code dormant (documented). Keep "Fixed in place when playing" (anchored).
+3. **Eyebrows**: remove curved inset accent bars on rounded cards — CSS `.toast.ok/.warn` (inset 2px shadow), `.callout`, `.callout.danger`, `.msg.assistant`, `.msg.error`, `.gizmo-readout`, `.gizmo-tag.snap`, `.concept-item.active`, `.quick-prompt`; replace with a small status dot + words. Remove mouse-focus rings on HUD buttons (`:focus:not(:focus-visible){outline:none}`).
+4. **Collision report**: in `checkInterference` callers (App.tsx `ViewOverlay`) don't list pairs joined by fused/bonded/bolted/press joints (intended overlap); show "N joined contacts (intended)" separately.
+5. **Rigid-cluster editing**: gizmo drag moves everything rigidly joined (union-find over rigid joints, same as `buildSimScene`) unless **⌥ held → detach** (remove those joints, toast "Detached from X — undo to reattach").
+6. **Grab-and-drag in Play** (posing with physics): pointer-down on a part while playing → spring "hand" (force k·(target − grabPoint) − c·v at the grab point each step; target on a camera-facing plane); release on pointer-up. Replace the current click-to-push in `src/viewport/Viewport.tsx` (`pushPart`).
+7. Verify Play in the browser (Space): falling, battery in tube, the physical hinge built by hand. Then **holes & cuts** (manifold-3d boolean subtract), clearance measuring, pull-out tool, loop cuts, layer 2 air + wind-tunnel lens, layer 3 heat + hover loupe, flight paths, live AI test (owner added a key in their browser; never test with a key yourself without asking).
+
+**Done this session (details in CHANGELOG):** foundation; kernel + Why?/Learn; design system; providers; gizmo/attitude/dimensions; shapes; keymap; connections & structure check; copy/paste/patterns; smart guides; lift & drag; Play mode core (Rapier, `src/sim/`: rigid clusters from rigid joints, exact mass/inertia, primitive + hull colliders, hollow parts as wall segments, ground, materials → friction/bounce, Play bar, Space / ⇧Space).
 
 ## 1. What Renaissance is (owner's vision)
 

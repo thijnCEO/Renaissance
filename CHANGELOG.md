@@ -4,6 +4,13 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-01 (session 1)
 
+### Added — Play mode core (layer 1 of docs/simulation-principle.md)
+- `src/sim/`: `simScene.ts` (rigid clusters via union-find over rigid joints — fused/bonded/bolted/press; exact cluster mass/CoM/principal inertia via `symmetricEigen`; exact primitive colliders + small hulls; hollow parts as convex wall segments), `runtime.ts` (Rapier 0.21 world, fixed 1/240 s, ground, friction/restitution from materials, safe collider fallback + warnings), `controller.ts` (play/pause/step/reset/speed, push).
+- Play bar (Space play/pause, ⇧Space reset, slow-mo 0.1–2×, floor toggle); viewport reads live poses; editing tools hidden while playing; "Fixed in place when playing" toggle.
+- New connection kind **fused** (one piece / printed together). Hinge/slider kinds exist in the engine but are being **removed from the UI** (owner: no preset mechanisms).
+- Fixed: Play crash "expected instance of p" (Rapier WASM hull failure on 1000-point rounded-box clouds).
+- Docs: `docs/simulation-principle.md`, `docs/PROMPT_LOG.md` (all prompts verbatim + interpretation).
+
 ### Added — lift & drag (instant estimates, any object in air)
 - Kernel laws: `part-drag` (wetted area × skin friction by Reynolds — laminar → Schlichting transitional formula, no jump — × form factor for wings/bodies), `wing-lift` (finite-wing lift slope 2π/(1+2/AR), NACA camber zero-lift angle, C_L,max 1.3 stall cap), `total-drag` (parasite + induced, e ≈ 0.8), `lift-vs-weight` (L/W, stall speed, speed needed). All labelled *estimate*, all explainable.
 - World tab → **Lift & drag**: wing angle to air, lift, lift ÷ weight ("Enough lift to fly"), stall speed, speed needed, aspect ratio, total drag, L/D, power. Stall warning. Not shown above the Kármán line or in vacuum.

@@ -245,3 +245,14 @@
 > also why can i just move shit like this? if this was really a hinge with connector shouldnt it just go side to side, still connected? of course with keybind or something so it stays attached. find the logical thing to do please
 
 **Interpretation & decision:** (1) editing respects real connections — dragging a part moves its whole rigidly-joined cluster (fused/glued/bolted/press); hold ⌥ while dragging to deliberately detach (breaks those joints, with feedback); (2) posing respects physics — in Play/paused, grab-and-drag any part with a spring "hand"; motion is decided by contacts/gravity, so mechanisms move the way their shapes allow (a leaf on a pin swings, a loose pin slides out). No hinge-specific code.
+
+### 37 — End of session 1
+> end gracefully. context getting full. add EVERYTHING in the handoff prompt/system. even screenshots please
+>
+> heres my git:
+>
+> git remote add origin https://github.com/thijnCEO/Renaissance.git
+> git branch -M main
+> git push -u origin main
+
+**Outcome:** HANDOFF §0 rewritten with the exact in-flight state and next steps; screenshots 1–9 in `docs/screenshots/`; pushed to https://github.com/thijnCEO/Renaissance (branch `main`).

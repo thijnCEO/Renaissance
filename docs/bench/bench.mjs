@@ -36,14 +36,16 @@ console.log(JSON.stringify(res, null, 1));
 if (shot) await pg.screenshot({ path: shot });
 // play
 const play = await pg.evaluate(async () => {
-  const { play, usePlay, activeSim, reset } = await import('/src/sim/controller.ts');
+  const { play, usePlay, activeSim, reset } = window.__renaissance.sim;
   const S = window.__renaissance.store; S.getState().select([]);
-  const t0 = performance.now(); await play(); const start = performance.now() - t0;
-  const fr = []; let last = performance.now(); const t1 = last;
-  while (performance.now() - t1 < 6000) { await new Promise(requestAnimationFrame); const t = performance.now(); fr.push(t - last); last = t; }
-  const real = (performance.now() - t1) / 1000, simT = activeSim()?.time ?? usePlay.getState().time; const s = [...fr].sort((a, b) => a - b);
-  const r = { startMs: +start.toFixed(0), real: +real.toFixed(2), simTime: +simT.toFixed(2), frames: fr.length, firstFrame: +fr.slice(0, 3).map((x) => Math.round(x)).join('|') || fr.slice(0, 3).map((x) => Math.round(x)).join('|'), medianFrame: +s[s.length >> 1].toFixed(1), p95: +s[Math.floor(s.length * .95)].toFixed(1), worst: +s.at(-1).toFixed(0) };
-  reset(); return r;
+  const once = async () => {
+    // the page's own frames, from pressing Play until 6 s after it runs
+    const fr = []; let last = performance.now(), start = null; const t0 = last; play();
+    while (start === null || performance.now() - start < 6000) { await new Promise(requestAnimationFrame); const t = performance.now(); fr.push(t - last); last = t; if (start === null && activeSim()) start = t; if (t - t0 > 90000) break; }
+    const s = [...fr].sort((a, b) => a - b), r = { prepareMs: Math.round(start - t0), simTimeAfter6s: +(activeSim()?.time ?? 0).toFixed(2), pace: usePlay.getState().pace, medianFrame: +s[s.length >> 1].toFixed(1), worstFrame: Math.round(s.at(-1)), error: usePlay.getState().error };
+    reset(); await new Promise((r) => setTimeout(r, 300)); return r;
+  };
+  return [await once(), await once()];
 });
 console.log('play', JSON.stringify(play));
 await b.close();

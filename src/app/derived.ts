@@ -11,6 +11,7 @@ import { computeAllParts, totalMassProps, type MassProps } from '../core/massPro
 import { atmosphere, flightState } from '../core/atmosphere';
 import type { Project } from '../core/model';
 import { flowLength } from '../sim/airFaces';
+import { useAirReadout } from '../sim/airReadout';
 import { buildKernel } from '../kernel/world';
 
 /** Remember a result per project state (a project is never changed in place: every edit makes a new one). */
@@ -33,7 +34,10 @@ export const kernelOf = perProject((p) => buildKernel(p));
 
 export const useMaterials = () => materialsOf(useStore((s) => s.project));
 export const useMass = () => massOf(useStore((s) => s.project));
-export const useKernel = () => kernelOf(useStore((s) => s.project));
+export function useKernel() {
+  useAirReadout((s) => s.version);   // the air's numbers arrive a moment later, from the background
+  return kernelOf(useStore((s) => s.project));
+}
 
 /** The project once it has been still for a moment. For answers that take real work and don't matter while
  *  something is being dragged (what touches what): they follow when you pause. */

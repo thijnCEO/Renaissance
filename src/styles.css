@@ -586,6 +586,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .playbar .hud-button input { accent-color: var(--sanguine); margin: 0 4px 0 0; }
 .playbar .speed { font-family: var(--font-mono); font-size: 11px; min-width: 34px; }
 .play-time { font: 450 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--instrument); min-width: 62px; text-align: center; }
+.play-pace { font-size: 11px; color: var(--warn); white-space: nowrap; }
+.play-hint.wide { color: var(--text-2); min-width: 190px; }
 .play-hint { font-size: 11px; color: var(--text-3); padding: 0 8px; }
 .play-error { font-size: 11px; color: var(--danger); padding: 0 8px; }
 .moving-joint { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-l); background: var(--surface-2); }

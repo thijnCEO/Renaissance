@@ -272,6 +272,11 @@ export class Simulation {
   // ─── Air: the push of moving air on every face (core/air.ts) ─────────────
   // Each body's faces live in its own frame; the wind and the body's motion are turned into that frame,
   // the faces' forces are added up, and the total is turned back and applied at the centre of mass.
+  /** Build a moving body's air model now (it is otherwise built at the first step that needs it). */
+  prepareAir(bodyId: string) {
+    const b = this.scene.bodies.find((x) => x.id === bodyId);
+    if (b?.makeFlow && !b.anchored && !this.flows.has(bodyId)) this.flows.set(bodyId, b.makeFlow());
+  }
   private updateAir() {
     const air = this.air!;
     for (const b of this.scene.bodies) {
@@ -280,12 +285,15 @@ export class Simulation {
       if (!flow) this.flows.set(b.id, (flow = b.makeFlow()));
       const id = this.bodies.get(b.id)!;
       const r = this.bi.GetRotation(id), lv = this.bi.GetLinearVelocity(id), av = this.bi.GetAngularVelocity(id);
-      const q = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()), qi = q.clone().invert();
+      // the air's frame: the body's, turned to its first part's axes (SimBody.airFrame)
+      const turn = b.airFrame ? new THREE.Quaternion(...b.airFrame) : new THREE.Quaternion();
+      const qi = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()).multiply(turn).invert();
       const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
       const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0]);
       // kept in the body's own frame: between updates the body may turn (a rotor at 400 rpm turns 10° in
       // 1/240 s), and the push turns with it
-      this.airLoads.set(b.id, { F: load.F, M: load.M });
+      const back = (v: Vec3) => new THREE.Vector3(...v).applyQuaternion(turn).toArray() as Vec3;
+      this.airLoads.set(b.id, { F: back(load.F), M: back(load.M) });
     }
   }
   private applyAir() {
@@ -379,6 +387,14 @@ export class Simulation {
     const s = 1000 / K;
     out.compose(new THREE.Vector3(t.GetX() * s, t.GetY() * s, t.GetZ() * s), new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()), new THREE.Vector3(1, 1, 1));
     return out.multiply(sb.partLocal.get(partId)!);
+  }
+
+  /** A body's pose for drawing: position (mm) and quaternion, written to out[at…at+6]. */
+  bodyPose(bodyId: string, out: Float32Array, at: number) {
+    const id = this.bodies.get(bodyId)!, t = this.bi.GetPosition(id), s = 1000 / K;
+    out[at] = t.GetX() * s; out[at + 1] = t.GetY() * s; out[at + 2] = t.GetZ() * s;
+    const r = this.bi.GetRotation(id);
+    out[at + 3] = r.GetX(); out[at + 4] = r.GetY(); out[at + 5] = r.GetZ(); out[at + 6] = r.GetW();
   }
 
   /** Body orientation (for tests / readouts). */

@@ -9,7 +9,7 @@ import type { Faces } from '../core/air';
 import { BodyFlow } from '../core/flow';
 import { partGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
-import { matterParts, unionSkin } from '../core/cuts';
+import { matterParts, unionSkin, cutResult } from '../core/cuts';
 import { decimate, splitConforming } from '../core/decimate';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree?: MeshBVH };
@@ -227,6 +227,21 @@ export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, 
 
 /** The air model of one set of parts moving as one (faces for the per-face push, panels for the coupled flow). */
 export function flowOf(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {
+  // Same shapes in the same places relative to one another → same air (copies of a rotor; pressing Play
+  // again), to about 1 µm and 0.0006°. Preparing it takes seconds for a 30-blade rotor, so it is kept, with the wakes it has solved.
+  const key = JSON.stringify(parts.map((p) => {
+    const cut = cutResult(project, p);
+    return [p.shape, p.shell.hollow ? p.shell : null, cut?.key ?? null, toFrame(p).elements.map((v, i) => Math.round(v * (i < 12 ? 1e8 : 1e6)) || 0)];
+  }));
+  let f = bodyFlows.get(key);
+  if (f) { bodyFlows.delete(key); bodyFlows.set(key, f); return f; }
+  f = makeFlow(project, parts, toFrame);
+  bodyFlows.set(key, f);
+  if (bodyFlows.size > 24) bodyFlows.delete(bodyFlows.keys().next().value!);
+  return f;
+}
+const bodyFlows = new Map<string, BodyFlow>();
+function makeFlow(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {
   return new BodyFlow(facesOf(project, parts, toFrame), facesOf(project, parts, toFrame, PANEL_OPTIONS));
 }
 

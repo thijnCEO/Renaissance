@@ -24,7 +24,7 @@
 - Physics rule holds: tools only shape and place parts; strength, contact and air still come from geometry + materials.
 
 ## Plan (numbered; mark done)
-1. **Speed.** Profile editing + Play with a 40-part turbine (Chrome perf, `performance.now` marks): React re-renders per frame, `partGeometry`/manifold rebuilds per edit, kernel recompute, interference; `preserveDrawingBuffer: true` in `Viewport.tsx` (only for screenshots); air solve + physics → Web Worker; "running at N× real time" in the Play bar. Measure before/after.
+1. **Speed.** ✅ done (session 7, HANDOFF §0). Profile editing + Play with a 40-part turbine (Chrome perf, `performance.now` marks): React re-renders per frame, `partGeometry`/manifold rebuilds per edit, kernel recompute, interference; `preserveDrawingBuffer: true` in `Viewport.tsx` (only for screenshots); air solve + physics → Web Worker; "running at N× real time" in the Play bar. Measure before/after.
 2. **Connect many at once (#85):** select blades + cone (cone last) → "Connect all to Cone 1" (fused / glued / bolted) — one joint per part at its contact point (`findContact`).
 3. **Edit many at once (#89):** with several parts of the same shape kind selected, the Shape fields edit all (blank where they differ; typing sets all; +/− steps all).
 4. **Fit with clearance (#86):** "Fit inside" for a rod/pole and a hollow tube: coaxial + a radial gap you type (e.g. 4 mm → tube inner Ø = pole Ø + 8, or report the gap); and drag that stops at contact (no clip-through) unless ⌘ held; show the gap live.

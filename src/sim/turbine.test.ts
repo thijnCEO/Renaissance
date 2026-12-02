@@ -6,6 +6,10 @@ import { Simulation, initPhysics } from './runtime';
 import { turbineExample } from '../app/examples';
 import { panelPressures, type PanelMesh, type PanelSolution } from '../core/panel';
 import { physical } from '../core/flow';
+import * as THREE from 'three';
+import { v3, type Vec3 } from '../core/math';
+
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 beforeAll(async () => { await initPhysics(); });
 const proc = (globalThis as { process?: { env: Record<string, string | undefined> } }).process;
@@ -90,17 +94,21 @@ describe('turbine rotor: the coupled air is physical (session 5b)', () => {
     const b = scene.bodies.find((x) => x.id === scene.bodyOfPart.get('hub'))!;
     // the flow's insides (private): its panels, wind/spin bins and solves
     const f = b.makeFlow!() as unknown as { mesh: PanelMesh; bin: (d: number[], s: number[]) => unknown; solution: (b: unknown) => PanelSolution | null };
-    return { f, m: f.mesh, names: b.parts };
+    // the air lives in the frame of the body's first part (SimBody.airFrame): the world's axes seen from there
+    const un = new THREE.Quaternion(...b.airFrame!).invert();
+    const seen = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(un).toArray() as Vec3;
+    return { f, m: f.mesh, names: b.parts, X: seen(1, 0, 0), Y: seen(0, 1, 0) };
   };
+  const at = (a: Float64Array, i: number): Vec3 => [a[3 * i], a[3 * i + 1], a[3 * i + 2]];
   /** torque about the shaft (N·m) from the attached-flow pressure on all panels, wind 8 m/s, at rpm */
   const torque = (r: ReturnType<typeof rotor>, rpm: number) => {
     const w = (rpm * 2 * Math.PI) / 60;
-    const sol = r.f.solution(r.f.bin([1, 0, 0], [w / 8, 0, 0]))!;
+    const sol = r.f.solution(r.f.bin(r.X, v3.scale(r.X, w / 8)))!;
     expect(sol).not.toBeNull();
     expect(physical(sol, r.m)).toBe(true);
-    const p = panelPressures(r.m, sol, 1.225, [8, 0, 0], [w, 0, 0]);
+    const p = panelPressures(r.m, sol, 1.225, v3.scale(r.X, 8), v3.scale(r.X, w));
     let M = 0;
-    for (let i = 0; i < r.m.count; i++) M += -p[i] * r.m.a[i] * (r.m.c[3 * i + 1] * r.m.n[3 * i + 2] - r.m.c[3 * i + 2] * r.m.n[3 * i + 1]);
+    for (let i = 0; i < r.m.count; i++) M += -p[i] * r.m.a[i] * v3.dot(r.X, cross(at(r.m.c, i), at(r.m.n, i)));
     return M;
   };
 
@@ -114,9 +122,9 @@ describe('turbine rotor: the coupled air is physical (session 5b)', () => {
     const shaft = r.names.indexOf('shaft');
     for (const k of blades) expect(counts.get(k)).toBeGreaterThan(150);
     expect(counts.get(shaft) ?? 0).toBeLessThan(150);
-    for (let i = 0; i < r.m.count; i++) if (blades.includes(r.m.part[i]) && Math.abs(r.m.c[3 * i + 1]) > 0.03) {
+    for (let i = 0; i < r.m.count; i++) if (blades.includes(r.m.part[i]) && Math.abs(v3.dot(r.Y, at(r.m.c, i))) > 0.03) {
       // pitch 0: blade faces are along the shaft (x), along the blade, or across it — never in between
-      const nx = Math.abs(r.m.n[3 * i]);
+      const nx = Math.abs(v3.dot(r.X, at(r.m.n, i)));
       expect(nx > 0.9998 || nx < 0.02).toBe(true);
     }
   });

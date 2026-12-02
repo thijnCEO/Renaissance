@@ -121,7 +121,8 @@ export class BodyFlow {
       s = solvePanels(this.mesh!, this.verts!, b.dir, undefined, b.layout, b.spin);
       this.solveMs += performance.now() - t0; this.solves++;
       if (!physical(s, this.mesh!)) { s = null; this.rejected++; }
-      if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value!);
+      // (about 60 kB each; identical loose parts share one flow and tumble through many directions)
+      if (this.cache.size > 400) this.cache.delete(this.cache.keys().next().value!);
       this.cache.set(b.key, s);
     }
     return s;

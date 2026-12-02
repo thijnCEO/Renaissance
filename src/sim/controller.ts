@@ -1,22 +1,26 @@
-// Play-mode controller: starts/stops the simulation from the current project
-// and exposes its live state to the viewport. The project itself is never
-// changed by playing — Reset returns everything to how you built it.
+// Play-mode controller: starts/stops the simulation from the current project and exposes its live state to
+// the viewport. The project itself is never changed by playing — Reset returns everything to how you built
+// it. The physics runs in a background thread (simWorker.ts): each drawn frame asks it to move on and shows
+// the latest poses it sent, so the page never waits for it.
 
 import { create } from 'zustand';
+import * as THREE from 'three';
 import { useStore } from '../app/store';
 import type { Project } from '../core/model';
 import { kernelOf } from '../app/derived';
-import { buildSimScene } from './simScene';
-import { Simulation, initPhysics } from './runtime';
-import joltWasm from 'jolt-physics/jolt-physics.wasm.wasm?url';
+import type { FromWorker, ReadyInfo, ToWorker } from './protocol';
 
 export type PlayStatus = 'stopped' | 'loading' | 'playing' | 'paused';
 
 interface PlayState {
   status: PlayStatus;
+  /** what is being prepared (while loading) */
+  preparing: string | null;
   speed: number;
   ground: boolean;
   time: number;
+  /** simulated seconds per real second lately, as a share of what was asked for (1 = keeping up) */
+  pace: number;
   /** force the hand is pulling with right now, N (null when not holding) */
   pull: number | null;
   error: string | null;
@@ -25,30 +29,87 @@ interface PlayState {
 }
 
 export const usePlay = create<PlayState>((set) => ({
-  status: 'stopped', speed: 1, ground: true, time: 0, pull: null, error: null,
+  status: 'stopped', preparing: null, speed: 1, ground: true, time: 0, pace: 1, pull: null, error: null,
   setSpeed: (speed) => set({ speed }),
   setGround: (ground) => set({ ground }),
 }));
 
-let sim: Simulation | null = null;
-export const activeSim = () => sim;
+/** The running simulation as the page sees it: the latest poses. */
+export class SimView {
+  time = 0;
+  hand: { from: THREE.Vector3; force: number } | null = null;
+  private part = new Map<string, { body: number; local: THREE.Matrix4 }>();
+  private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
+  constructor(readonly info: ReadyInfo, public poses: Float32Array) {
+    for (const p of info.parts) this.part.set(p.id, { body: p.body, local: new THREE.Matrix4().fromArray(p.local) });
+  }
+  /** Current world matrix of a part, in mm. */
+  partMatrix(id: string, out: THREE.Matrix4): THREE.Matrix4 | null {
+    const p = this.part.get(id);
+    if (!p) return null;
+    const o = p.body * 7, a = this.poses;
+    return out.compose(this.v.set(a[o], a[o + 1], a[o + 2]), this.q.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]), this.one).multiply(p.local);
+  }
+  /** can the hand pull it? (parts fixed in place can't be) */
+  movable(id: string): boolean { const p = this.part.get(id); return !!p && !this.info.bodies[p.body].anchored; }
+}
+
+let worker: Worker | null = null;
+let view: SimView | null = null;
+let run = 0;
+/** waiting for an answer to 'advance' */
+let busy = false;
+/** real time not yet asked for, s */
+let owed = 0;
+export const activeSim = () => view;
+
+/** A background thread with the physics and the air. */
+export const newSimWorker = () => new Worker(new URL('./simWorker.ts', import.meta.url), { type: 'module' });
+const send = (m: ToWorker) => worker?.postMessage(m);
+
+function fail(message: string) {
+  worker?.terminate(); worker = null; view = null; busy = false;
+  usePlay.setState({ status: 'stopped', preparing: null, error: message });
+}
+
+function listen(m: FromWorker) {
+  if (m.t === 'airResult' || m.run !== run) return;      // an older Play's answer
+  switch (m.t) {
+    case 'progress': usePlay.setState({ preparing: m.text }); break;
+    case 'ready':
+      view = new SimView(m.info, m.poses);
+      busy = false; owed = 0;
+      usePlay.setState({ status: 'playing', preparing: null, time: 0, pace: 1 });
+      if (m.info.warnings.length) useStore.getState().setNotice(m.info.warnings[0]);
+      break;
+    case 'poses': {
+      busy = false;
+      if (!view) return;
+      view.poses = m.poses; view.time = m.time;
+      view.hand = m.hand ? { from: new THREE.Vector3(...m.hand.from), force: m.hand.force } : null;
+      pace.done += m.did;
+      if (usePlay.getState().status === 'paused') publish();   // one step, or posing by hand
+      break;
+    }
+    case 'error': fail(m.message); break;
+  }
+}
 
 export async function play() {
   const { status } = usePlay.getState();
-  if (status === 'paused') { usePlay.setState({ status: 'playing' }); return; }
+  if (status === 'paused') { owed = 0; usePlay.setState({ status: 'playing' }); return; }
   if (status !== 'stopped') return;
-  usePlay.setState({ status: 'loading', error: null });
-  try {
-    await initPhysics({ wasmUrl: joltWasm });
-    const project = useStore.getState().project;
-    const kernel = kernelOf(project);
-    const g = (kernel.tryGet('world', 'g') as number | undefined) ?? 9.80665;
-    sim = new Simulation(buildSimScene(project), { gravity: g, ground: usePlay.getState().ground, air: airFor(project, kernel) });
-    usePlay.setState({ status: 'playing', time: 0 });
-  } catch (e) {
-    sim = null;
-    usePlay.setState({ status: 'stopped', error: (e as Error).message });
+  const project = useStore.getState().project, kernel = kernelOf(project);
+  usePlay.setState({ status: 'loading', preparing: 'Building the world…', error: null });
+  if (!worker) {
+    // kept for the next Play: its engines are loaded and it remembers the air of shapes it has seen
+    try { worker = newSimWorker(); } catch (e) { fail((e as Error).message); return; }
+    worker.onmessage = (e: MessageEvent<FromWorker>) => listen(e.data);
+    worker.onerror = (e) => fail(e.message || 'The physics stopped unexpectedly.');
   }
+  run++; busy = false;
+  const g = (kernel.tryGet('world', 'g') as number | undefined) ?? 9.80665;
+  send({ t: 'play', run, project, gravity: g, ground: usePlay.getState().ground, air: airFor(project, kernel) });
 }
 
 /** The air Play runs in: the world's density and viscosity (planet, altitude, chamber) and the wind.
@@ -65,39 +126,54 @@ export const pause = () => { if (usePlay.getState().status === 'playing') usePla
 export const togglePlay = () => (usePlay.getState().status === 'playing' ? pause() : play());
 
 export function reset() {
-  sim?.dispose();
-  sim = null;
-  usePlay.setState({ status: 'stopped', time: 0 });
+  // still preparing: the worker can't be interrupted, so it goes and a fresh one is made next time
+  if (usePlay.getState().status === 'loading') { worker?.terminate(); worker = null; }
+  send({ t: 'reset' });
+  run++; view = null; busy = false; holding = false;
+  usePlay.setState({ status: 'stopped', preparing: null, time: 0, pull: null });
 }
 
 /** Advance one 60th of a second while paused. */
 export function stepOnce() {
-  if (!sim) return;
-  sim.advance(1 / 60, 1);
-  usePlay.setState({ time: sim.time });
+  if (!view || busy) return;
+  busy = true;
+  send({ t: 'advance', dt: 1 / 60 });
 }
 
+/** asked for and done since the last look, simulated s */
+const pace = { asked: 0, done: 0, since: 0 };
 let lastPublish = 0;
-/** Called every rendered frame by the viewport. */
+function publish() { if (view) usePlay.setState({ time: view.time, pull: view.hand?.force ?? null }); }
+
+/** Called every drawn frame by the viewport. */
 export function tick(dt: number) {
-  const status = usePlay.getState().status;
-  if (!sim || (status !== 'playing' && !(status === 'paused' && holding))) return;
-  sim.advance(Math.min(dt, 1 / 20), usePlay.getState().speed);
+  const { status, speed } = usePlay.getState();
+  if (!view || (status !== 'playing' && !(status === 'paused' && holding))) return;
   const now = performance.now();
-  if (now - lastPublish > 100) { lastPublish = now; usePlay.setState({ time: sim.time, pull: sim.hand ? sim.hand.force : null }); }
+  owed = Math.min(owed + Math.min(dt, 1 / 20), 1 / 20);
+  pace.asked += Math.min(dt, 1 / 20) * speed;
+  if (!busy) { busy = true; send({ t: 'advance', dt: owed * speed }); owed = 0; }
+  if (now - lastPublish > 100) { lastPublish = now; publish(); }
+  if (now - pace.since > 700) {
+    if (pace.asked > 0 && now - pace.since < 2000) usePlay.setState({ pace: Math.min(1, pace.done / pace.asked) });
+    pace.asked = pace.done = 0; pace.since = now;
+  }
 }
 
 // ─── The hand (Play and pause only) ─────────────────────────────────────
 // Grab a part and pull it with a spring; physics decides how it moves. While paused, holding a part
 // runs the world so you can pose things (it stops again when you let go).
 let holding = false;
+const target = new THREE.Vector3();
 /** Start pulling `partId` at a world point (mm). Returns false if it is fixed in place. */
 export function grabPart(partId: string, pointMm: [number, number, number]): boolean {
-  if (!sim) return false;
-  holding = sim.grab(partId, pointMm);
-  return holding;
+  if (!view?.movable(partId)) return false;
+  target.set(...pointMm);
+  send({ t: 'grab', part: partId, point: pointMm });
+  holding = true;
+  return true;
 }
-export const pullTo = (targetMm: [number, number, number]) => sim?.pull(targetMm);
-export function releasePart() { sim?.release(); holding = false; usePlay.setState({ pull: null }); }
-export const handInfo = () => (sim?.hand ? { from: sim.handPoint(), to: sim.hand.target.clone().multiplyScalar(1000), force: sim.hand.force } : null);
+export function pullTo(targetMm: [number, number, number]) { target.set(...targetMm); send({ t: 'pull', target: targetMm }); }
+export function releasePart() { send({ t: 'release' }); holding = false; if (view) view.hand = null; usePlay.setState({ pull: null }); }
+export const handInfo = () => (holding && view?.hand ? { from: view.hand.from, to: target, force: view.hand.force } : null);
 export const isHolding = () => holding;

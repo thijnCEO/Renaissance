@@ -3,6 +3,7 @@
 
 import { useMemo, useState } from 'react';
 import { useStore } from '../app/store';
+import { useAirReadout } from '../sim/airReadout';
 import { useKernel } from '../app/derived';
 import { atmosphere } from '../core/atmosphere';
 import { PRESETS, worldOf, type WorldPreset, type WorldSettings } from '../kernel/world';
@@ -109,12 +110,15 @@ function Aerodynamics() {
   const aoa = useStore((s) => s.project.environment.angleOfAttack ?? 4);
   const setEnvironment = useStore((s) => s.setEnvironment);
   const kernel = useKernel();
-  const on = kernel.tryGet('model', 'drag') !== undefined;
+  const on = !kernel.isDisabled('air-on-faces');
+  const working = useAirReadout((s) => s.working);
+  const known = on && kernel.tryGet('model', 'drag') !== undefined;
   const lw = kernel.tryGet('model', 'LW') as number | undefined;
   return (
     <Section title="Lift & drag">
       <p className="hint small">Air pushing on every face of the model, held still in this wind. Where air stays attached, faces see each other (air speeds up over curved tops); where it tears away, each face is pushed on its own. Estimates: compare designs, check the Why? for limits.</p>
       <NumberField label="Air arrives from below by" unit="°" step={1} value={aoa} onChange={(v) => setEnvironment({ angleOfAttack: v })} title="Angle of attack: how far the air comes up from under the nose (−X end)" />
+      {on && !known && <p className="hint small" role="status">{working ? 'Working out the air on every face… you can keep building.' : 'No moving air here: set an airspeed, or add a part.'}</p>}
       {on ? (
         <>
           {lw != null && <p className={`verdict ${lw >= 1 ? 'ok' : 'warn'}`}>{lw >= 1 ? 'Enough lift to fly' : 'Not enough lift to fly'}</p>}

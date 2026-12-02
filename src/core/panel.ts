@@ -15,6 +15,7 @@
 // solutions (three directions of travel, three axes of spin). They are solved once per wake layout and
 // summed every step.
 
+import { LU_WASM } from './luWasm';
 import type { Vec3 } from './math';
 
 /** Triangles of one closed body, frame metres. */
@@ -118,8 +119,35 @@ function skimsBody(m: PanelMesh, verts: Float64Array, i0: number, i1: number, d:
 
 // ─── Solving ───────────────────────────────────────────────────────────────
 
-/** LU factorisation with partial pivoting, in place (row-major n×n). */
-function luFactor(A: Float64Array, n: number): Int32Array {
+/**
+ * LU factorisation with partial pivoting, in place (row-major n×n). The costliest step of the air (n³).
+ * Done by a small WebAssembly routine with vector instructions (scripts/wasm/lu.ts; timings in HANDOFF §0);
+ * where the browser can't run it, by the plain loop below. Same method, answers equal to rounding.
+ */
+export function luFactor(A: Float64Array, n: number): Int32Array {
+  const w = luWasm();
+  if (!w) return luFactorPlain(A, n);
+  // [A | pivots | scratch] in the routine's own memory, starting after its first page
+  const base = 65536, aBytes = n * n * 8, pivAt = base + aBytes, workAt = (pivAt + n * 4 + 15) & ~15, end = workAt + (n * 32 + 128) * 8;
+  const have = w.memory.buffer.byteLength;
+  if (end > have) { try { w.memory.grow(Math.ceil((end - have) / 65536)); } catch { return luFactorPlain(A, n); } }
+  new Float64Array(w.memory.buffer, base, n * n).set(A.length === n * n ? A : A.subarray(0, n * n));
+  w.lu(base, n, pivAt, workAt);
+  A.set(new Float64Array(w.memory.buffer, base, n * n));
+  return new Int32Array(w.memory.buffer, pivAt, n).slice();
+}
+let luModule: { lu: (a: number, n: number, piv: number, work: number) => void; memory: WebAssembly.Memory } | null | undefined;
+function luWasm() {
+  if (luModule === undefined) {
+    try {
+      const bytes = Uint8Array.from(atob(LU_WASM), (c) => c.charCodeAt(0)), memory = new WebAssembly.Memory({ initial: 2 });
+      const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory } });
+      luModule = { lu: inst.exports.lu as (a: number, n: number, piv: number, work: number) => void, memory };
+    } catch { luModule = null; }       // no vector instructions here
+  }
+  return luModule;
+}
+export function luFactorPlain(A: Float64Array, n: number): Int32Array {
   const piv = new Int32Array(n);
   for (let k = 0; k < n; k++) {
     let p = k, mx = Math.abs(A[k * n + k]);
@@ -136,7 +164,7 @@ function luFactor(A: Float64Array, n: number): Int32Array {
   }
   return piv;
 }
-function luSolve(A: Float64Array, n: number, piv: Int32Array, b: Float64Array) {
+export function luSolve(A: Float64Array, n: number, piv: Int32Array, b: Float64Array) {
   for (let k = 0; k < n; k++) { const p = piv[k]; if (p !== k) { const t = b[k]; b[k] = b[p]; b[p] = t; } }
   for (let i = 0; i < n; i++) { let s = b[i]; const r = i * n; for (let j = 0; j < i; j++) s -= A[r + j] * b[j]; b[i] = s; }
   for (let i = n - 1; i >= 0; i--) { let s = b[i]; const r = i * n; for (let j = i + 1; j < n; j++) s -= A[r + j] * b[j]; b[i] = s / A[r + i]; }

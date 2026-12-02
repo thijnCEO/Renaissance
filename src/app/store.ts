@@ -9,7 +9,7 @@ import {
   emptyProject, newId, ROOT, isAncestor, worldTransform, worldToLocal, migrateProject,
   type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
 } from '../core/model';
-import { findContact } from '../viewport/contacts';
+import { findContact, TOUCH_MM } from '../viewport/contacts';
 import { overlapsOf } from '../viewport/interference';
 import { nodeBounds } from '../viewport/explode';
 import { defaultShape, type ShapeKind } from '../core/shapes';
@@ -292,12 +292,12 @@ export const useStore = create<State>((set, get) => ({
     });
     const created: string[] = [];
     get().commit((p) => {
-      ids.forEach((id, i) => {
-        if (!p.nodes[id]) return;
-        const nid = cloneSubtree(p, snapshotOf(p, [id]), id, p.nodes[id].parentId);
-        const n = p.nodes[nid];
-        n.position = v3.add(n.position, deltas[i].dp);
-        n.rotation = v3.add(n.rotation, deltas[i].dr);
+      const there = ids.map((id, i) => ({ id, i })).filter((x) => p.nodes[x.id]);
+      const made = cloneSubtrees(p, snapshotOf(p, there.map((x) => x.id)), there.map((x) => ({ root: x.id, parentId: p.nodes[x.id].parentId })));
+      made.forEach((nid, k) => {
+        const n = p.nodes[nid], d = deltas[there[k].i];
+        n.position = v3.add(n.position, d.dp);
+        n.rotation = v3.add(n.rotation, d.dr);
         if (!repeat) n.name = `${n.name} copy`;
         created.push(nid);
       });
@@ -314,10 +314,10 @@ export const useStore = create<State>((set, get) => ({
     if (!clip) return;
     const created: string[] = [];
     get().commit((p) => {
-      for (const root of clip.roots) {
-        const parent = clip.nodes[root].parentId && p.nodes[clip.nodes[root].parentId!] ? clip.nodes[root].parentId : null;
-        created.push(cloneSubtree(p, clip, root, parent));
-      }
+      created.push(...cloneSubtrees(p, clip, clip.roots.map((root) => {
+        const home = clip.nodes[root].parentId;
+        return { root, parentId: home && p.nodes[home] ? home : null };
+      })));
     });
     set({ selection: created });
   },
@@ -325,13 +325,16 @@ export const useStore = create<State>((set, get) => ({
     const tops = topLevelOf(get().project, ids);
     if (!tops.length || count < 2) return;
     const created: string[] = [];
+    // which copy came from which original, to repeat the connections to parts that aren't copied
+    const pairs: { from: string; to: string }[] = [];
     get().commit((p) => {
-      for (const id of tops) {
-        const snap = snapshotOf(p, [id]);
-        const base = p.nodes[id];
-        for (let k = 1; k < count; k++) {
-          const nid = cloneSubtree(p, snap, id, base.parentId);
+      const snap = snapshotOf(p, tops);
+      for (let k = 1; k < count; k++) {
+        const made = cloneSubtrees(p, snap, tops.map((root) => ({ root, parentId: p.nodes[root].parentId })));
+        for (const [ti, id] of tops.entries()) {
+          const base = p.nodes[id], nid = made[ti];
           const n = p.nodes[nid];
+          pairs.push({ from: id, to: nid });
           n.name = `${base.name} ${k + 1}`;
           if (mode.kind === 'linear') {
             n.position = v3.add(base.position, v3.scale(mode.step, k));
@@ -361,6 +364,17 @@ export const useStore = create<State>((set, get) => ({
         }
       }
     });
+    // A blade welded to a hub, repeated round it: each copy that touches the hub is welded to it the same way.
+    const inCopy = new Set(tops), made = get().project;
+    const extra: Joint[] = [];
+    for (const { from, to } of pairs) for (const j of made.joints ?? []) {
+      const other = j.a === from ? j.b : j.b === from ? j.a : null;
+      if (!other || inCopy.has(other) || created.includes(other) || made.nodes[to]?.type !== 'part') continue;
+      const c = findContact(made, to, other);
+      if (!c || c.distance > TOUCH_MM) continue;
+      extra.push({ ...structuredClone(j), id: newId(), a: to, b: other, point: worldToLocal(made.nodes, to, [c.point.x, c.point.y, c.point.z]).map((x) => Math.round(x * 100) / 100) as Vec3 });
+    }
+    if (extra.length) get().live((p) => { (p.joints ??= []).push(...extra); });
     set({ selection: [...tops, ...created] });
   },
 
@@ -543,8 +557,9 @@ export function snapshotOf(p: Project, roots: string[]): Snapshot {
   return { roots, nodes, children, joints };
 }
 
-/** Insert a copy of one snapshot subtree under `parentId`; returns the new root id. */
-export function cloneSubtree(p: Project, snap: Snapshot, root: string, parentId: string | null): string {
+/** Insert copies of snapshot subtrees, each under its own parent; returns the new root ids in order.
+ *  Connections between the copied parts are copied too, also from one subtree to another. */
+export function cloneSubtrees(p: Project, snap: Snapshot, roots: { root: string; parentId: string | null }[]): string[] {
   const map = new Map<string, string>();
   const make = (id: string, parent: string | null): string => {
     const nid = newId();
@@ -558,11 +573,16 @@ export function cloneSubtree(p: Project, snap: Snapshot, root: string, parentId:
     }
     return nid;
   };
-  const nid = make(root, parentId);
+  const out = roots.map((r) => make(r.root, r.parentId));
   for (const j of snap.joints) {
     if (map.has(j.a) && map.has(j.b)) (p.joints ??= []).push({ ...structuredClone(j), id: newId(), a: map.get(j.a)!, b: map.get(j.b)! });
   }
-  return nid;
+  // a copied hole cuts the copied parts, not the originals (one copied on its own still cuts what it did)
+  for (const nid of map.values()) {
+    const n = p.nodes[nid];
+    if (n.type === 'part' && n.cutFrom?.some((t) => map.has(t))) n.cutFrom = n.cutFrom.map((t) => map.get(t) ?? t);
+  }
+  return out;
 }
 
 function pruneSelection() {
@@ -578,6 +598,7 @@ function removeNode(p: Project, id: string) {
   const parentKey = n.parentId ?? ROOT;
   p.children[parentKey] = (p.children[parentKey] ?? []).filter((c) => c !== id);
   delete p.nodes[id];
+  if (p.joints?.some((j) => j.a === id || j.b === id)) p.joints = p.joints.filter((j) => j.a !== id && j.b !== id);
 }
 
 /** Rotation by `ang` radians about the unit axis `a` (Rodrigues). */

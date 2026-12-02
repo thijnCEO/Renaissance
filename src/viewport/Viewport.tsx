@@ -33,7 +33,7 @@ function SimDriver() {
   useFrame((_, dt) => {
     const sim = activeSim();
     if (!sim) return;
-    invalidate();   // while a simulation exists, keep drawing
+    if (status === 'playing' || isHolding()) invalidate();   // keep drawing while it runs
     tick(dt);
     for (const [id, obj] of partMeshes) {
       if (sim.partMatrix(id, obj.matrix)) obj.matrixWorldNeedsUpdate = true;
@@ -290,6 +290,7 @@ const noRaycast = () => {};
 function DrawOnChange() {
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => useStore.subscribe(() => invalidate(2)), [invalidate]);
+  useEffect(() => usePlay.subscribe(() => invalidate()), [invalidate]);
   return null;
 }
 

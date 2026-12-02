@@ -247,6 +247,22 @@ export function massRemovedBy(p: Project, cutId: string, density: (partId: strin
   return c.cutFrom.reduce((s, t) => s + removedByCut(p, cutId, t) * density(t), 0);
 }
 
+/** The middle (world mm) of the space two parts share, after their cuts; null when their solids don't overlap. */
+export function overlapCentre(p: Project, a: string, b: string): Vec3 | null {
+  const A = p.nodes[a], B = p.nodes[b];
+  if (!wasm || !isMatter(A) || !isMatter(B)) return null;
+  const solid = (n: Part) => cutResult(p, n)?.solid ?? partSolid(n);
+  const { R, t } = relativePose(p, a, b);
+  const placed = solid(B).transform(mat4(R, t)), common = solid(A).intersect(placed);
+  let out: Vec3 | null = null;
+  if (!common.isEmpty() && common.volume() > 1e-6) {
+    const c = manifoldProps(common).centroid.map((x) => x * 1000) as Vec3, W = worldTransform(p.nodes, a), r = m3.mulVec(W.R, c);
+    out = [r[0] + W.t[0], r[1] + W.t[1], r[2] + W.t[2]];
+  }
+  placed.delete(); common.delete();
+  return out;
+}
+
 /** Triangle mesh of a cut part (local mm): positions + indices. */
 export function cutMesh(r: CutResult): { positions: Float32Array; indices: Uint32Array } {
   const mesh = r.solid.getMesh();

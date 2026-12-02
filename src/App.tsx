@@ -222,19 +222,26 @@ function ViewOverlay() {
 }
 
 function PlayBar() {
-  const { status, speed, ground, time, pull, error, setSpeed, setGround } = usePlay();
+  const { status, preparing, speed, ground, time, pace, pull, error, setSpeed, setGround } = usePlay();
   const active = status !== 'stopped';
   return (
     <div className={`playbar ${active ? 'active' : ''}`} role="toolbar" aria-label="Simulation">
       <button className={`hud-button ${status === 'playing' ? 'on' : ''}`} onClick={() => togglePlay()} title={status === 'playing' ? 'Pause (Space)' : 'Play — gravity, collisions and joints come alive (Space)'}>
         <Icon name={status === 'playing' ? 'pause' : 'play'} size={15} /> {status === 'playing' ? 'Pause' : status === 'paused' ? 'Resume' : status === 'loading' ? 'Starting…' : 'Play'}
       </button>
-      {active && (
+      {status === 'loading' && (
+        <>
+          <span className="play-hint wide" role="status">{preparing}</span>
+          <button className="hud-button" onClick={reset} title="Stop preparing">Cancel</button>
+        </>
+      )}
+      {active && status !== 'loading' && (
         <>
           <button className="hud-button" onClick={stepOnce} disabled={status !== 'paused'} title="Advance 1/60 s"><Icon name="step" size={15} /></button>
           <button className="hud-button" onClick={reset} title="Reset to how you built it (⇧Space)"><Icon name="reset" size={15} /></button>
           <span className="hud-sep" />
           <span className="play-time">{time.toFixed(2)} s</span>
+          {status === 'playing' && pace < 0.93 && <span className="play-pace" title="Why? This model has more contacts and air to work out than your computer manages in real time. Nothing is skipped: it shows the same motion, slower.">running at {(speed * pace).toFixed(pace * speed < 0.1 ? 2 : 1)}× real time</span>}
           <span className="hud-sep" />
           {[0.1, 0.25, 0.5, 1, 2].map((v) => (
             <button key={v} className={`hud-button speed ${speed === v ? 'on' : ''}`} onClick={() => setSpeed(v)} title={v < 1 ? 'Slow motion' : v > 1 ? 'Fast forward' : 'Real time'}>{v}×</button>
@@ -246,7 +253,7 @@ function PlayBar() {
           <input type="checkbox" checked={ground} onChange={(e) => setGround(e.target.checked)} /> Floor
         </label>
       )}
-      {active && <span className="play-hint" title="Why? The hand is a spring: it pulls harder the further the part lags behind your cursor, like a rubber band, up to 5 × the part's weight (at least 2 N). Physics decides how the part moves.">{pull != null ? `Pulling with ${pull < 10 ? pull.toFixed(2) : pull.toFixed(1)} N` : 'Drag a part to pull it'}</span>}
+      {active && status !== 'loading' && <span className="play-hint" title="Why? The hand is a spring: it pulls harder the further the part lags behind your cursor, like a rubber band, up to 5 × the part's weight (at least 2 N). Physics decides how the part moves.">{pull != null ? `Pulling with ${pull < 10 ? pull.toFixed(2) : pull.toFixed(1)} N` : 'Drag a part to pull it'}</span>}
       {error && <span className="play-error">{error}</span>}
     </div>
   );

@@ -5,7 +5,7 @@ import type { Law, Reader } from './kernel';
 import type { Part, Project } from '../core/model';
 import type { Material } from '../core/materials';
 import { shapeProps } from '../core/shapes';
-import { modelFaces, modelFlow } from '../sim/airFaces';
+import { hasFaces, modelAirLoad } from '../sim/airReadout';
 import { atmosphere as isa, geopotential } from '../core/atmosphere';
 import { worldTransform } from '../core/model';
 import { m3, v3, type Mat3, type Vec3 } from '../core/math';
@@ -442,13 +442,13 @@ const airOnFaces: L = {
     { key: 'CdA', label: 'Drag area (C_d·A)', unit: 'm²' }, { key: 'LD', label: 'Lift-to-drag ratio', unit: '' },
     { key: 'pitchM', label: 'Nose-down moment about the centre of mass', unit: 'N·m' }, { key: 'power', label: 'Power to overcome drag', unit: 'W' },
   ],
-  applies: (c, r) => flowing(r) && modelFaces(c.project).count > 0,
+  applies: (c, r) => flowing(r) && hasFaces(c.project),
   run: (c, r) => {
     const v = num(r('world', 'v')), rho = num(r('world', 'rho')), mu = num(r('world', 'mu')), aoa = num(r('world', 'aoa'));
     const cg = r('model', 'cg') as Vec3;
     partIds(c.project).forEach((id) => r(id, 'shape'));
     const u = windAt(v, aoa), uh = v3.scale(u, 1 / v);
-    const l = modelFlow(c.project).load({ rho, mu }, u, [0, 0, 0], [0, 0, 0], cg);
+    const l = modelAirLoad(c.project, { rho, mu }, u, cg);
     const drag = v3.dot(l.F, uh), lift = v3.dot(l.F, [-uh[1], uh[0], 0]), q = 0.5 * rho * v * v;
     return { lift, drag, side: l.F[2], CdA: drag / q, LD: drag > 0 ? lift / drag : 0, pitchM: l.M[2], power: drag * v };
   },
@@ -460,11 +460,11 @@ const pitchStability: L = {
   explain: 'Tip the model’s nose up a little into the air. If the air’s push then turns the nose back down, the model is stable in pitch: it weathervanes into the wind like an arrow. That happens when the air pushes mostly behind the centre of mass. Moving heavy parts forward, or adding face area at the back, makes it more stable. Worked out from the same face forces as lift and drag (same limits).',
   concept: 'balance', confidence: 'estimate', toggleable: false,
   produces: [{ key: 'dMda', label: 'Nose-down moment per degree', unit: 'N·m/°' }, { key: 'stable', label: 'Pitch', unit: '' }],
-  applies: (c, r) => flowing(r) && modelFaces(c.project).count > 0 && !c.project.environment.world?.disabled?.includes('air-on-faces'),
+  applies: (c, r) => flowing(r) && hasFaces(c.project) && !c.project.environment.world?.disabled?.includes('air-on-faces'),
   run: (c, r) => {
     const v = num(r('world', 'v')), rho = num(r('world', 'rho')), mu = num(r('world', 'mu')), aoa = num(r('world', 'aoa'));
     const cg = r('model', 'cg') as Vec3;
-    const at = (a: number) => modelFlow(c.project).load({ rho, mu }, windAt(v, a), [0, 0, 0], [0, 0, 0], cg).M[2];
+    const at = (a: number) => modelAirLoad(c.project, { rho, mu }, windAt(v, a), cg).M[2];
     const dMda = (at(aoa + 1) - at(aoa - 1)) / 2;
     return { dMda, stable: Math.abs(dMda) < 1e-9 ? 'neutral' : dMda > 0 ? 'stable — the nose returns into the wind' : 'unstable — the nose keeps rising' };
   },

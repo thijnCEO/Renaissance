@@ -10,6 +10,7 @@ export default defineConfig({
   optimizeDeps: { include: ['@react-three/postprocessing', 'postprocessing'], exclude: ['manifold-3d', 'jolt-physics'] },
   clearScreen: false,
   server: { port: 1420, strictPort: true },
+  worker: { format: 'es' },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   build: { target: 'safari16', chunkSizeWarningLimit: 2000 },
   // physics tests do seconds of real work; on a busy machine the default 5 s limit fails right answers

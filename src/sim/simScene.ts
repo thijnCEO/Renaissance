@@ -60,6 +60,9 @@ export interface SimBody {
   /** builds the air around it (faces + panels, body frame, origin = centre of mass); moving bodies only.
    *  Built on first use, so a world without air pays nothing. */
   makeFlow?: () => BodyFlow;
+  /** the frame the air is worked out in: the body's frame turned by this quaternion (its first part's own
+   *  axes), so the same shape has the same air however it was placed */
+  airFrame?: [number, number, number, number];
 }
 
 export interface SimJoint {
@@ -371,9 +374,13 @@ export function buildSimScene(project: Project): SimScene {
     ids.forEach((pid) => bodyOfPart.set(pid, id));
     const anchored = ids.some((pid) => (project.nodes[pid] as Part).anchored);
     const toM = new THREE.Matrix4().makeScale(1e-3, 1e-3, 1e-3);
-    const makeFlow = anchored ? undefined : () => flowOf(project, ids.map((pid) => project.nodes[pid] as Part), (p) => toM.clone().multiply(partLocal.get(p.id)!));
+    // Thirty loose blades round a cone are thirty times the same blade: seen along its own axes the air is the
+    // same, so it is prepared and solved once (session 7; before, each blade solved its own).
+    const turn = new THREE.Quaternion().setFromRotationMatrix(partLocal.get(ids[0])!);
+    const unturn = new THREE.Matrix4().makeRotationFromQuaternion(turn.clone().invert());
+    const makeFlow = anchored ? undefined : () => flowOf(project, ids.map((pid) => project.nodes[pid] as Part), (p) => toM.clone().multiply(unturn).multiply(partLocal.get(p.id)!));
     bodies.push({
-      id, parts: ids, anchored, makeFlow,
+      id, parts: ids, anchored, makeFlow, airFrame: [turn.x, turn.y, turn.z, turn.w],
       mass: Math.max(mp.mass, 1e-6), com,
       principal: eig.values.map((v) => Math.max(v, 1e-9)) as Vec3,
       frame: [q.x, q.y, q.z, q.w], colliders, partLocal,

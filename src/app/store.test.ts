@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useStore } from './store';
-import { emptyProject, worldTransform } from '../core/model';
+import { emptyProject, worldTransform, jointWorldPoint, type Part } from '../core/model';
+import { rigidRoots } from '../core/structure';
+import { bladedRotorExample } from './examples';
 import { m3, v3, type Vec3 } from '../core/math';
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
@@ -84,6 +86,38 @@ describe('duplicate, paste, patterns', () => {
     const local = (id: string) => m3.mul(m3.transpose(hub.R), worldTransform(st().project.nodes, id).R);
     const L0 = local(ids[0]), L1 = local(ids[1]);
     expect(v3.dot(m3.mulVec(L0, [1, 0, 0]), [0, 1, 0])).toBeCloseTo(v3.dot(m3.mulVec(L1, [1, 0, 0]), [0, 1, 0]), 6);
+  });
+
+  it('copies of several connected parts stay connected to each other, and copied holes cut the copies', () => {
+    st().loadProject(bladedRotorExample());
+    const ids = Object.keys(st().project.nodes), before = st().project.joints!.length, past = st().past.length;
+    st().pattern(ids, 3, { kind: 'linear', step: [0, 0, 600] });
+    const p = st().project;
+    expect(p.joints).toHaveLength(3 * before);
+    expect(st().past).toHaveLength(past + 1);
+    const cuts = Object.values(p.nodes).filter((n): n is Part => n.type === 'part' && !!n.cutFrom);
+    expect(new Set(cuts.map((c) => c.cutFrom![0])).size).toBe(3);         // each copy's hole is in its own cone
+    const find = rigidRoots(p);
+    expect(new Set(Object.values(p.nodes).filter((n) => n.name.startsWith('Cone')).map((n) => find(n.id))).size).toBe(3);   // and three separate rotors
+  });
+
+  it('a blade fused to a cone, copied round it: every copy that touches the cone is fused to it', () => {
+    st().loadProject(bladedRotorExample({ blades: 1 }));
+    st().pattern(['blade0'], 12, { kind: 'circular', axis: 1, totalDeg: 360, about: 'cone' });
+    const p = st().project, find = rigidRoots(p), blades = st().selection;
+    expect(blades).toHaveLength(12);
+    for (const b of blades) expect(find(b)).toBe(find('cone'));
+    expect(p.joints!.filter((j) => j.a === 'cone' || j.b === 'cone').length).toBe(1 + 12);          // shaft + 12 blades
+    const copy = p.joints!.find((j) => j.a === blades[6])!, at = jointWorldPoint(p.nodes, copy), hub = worldTransform(p.nodes, 'cone').t;
+    expect(Math.hypot(at[1] - hub[1], at[2] - hub[2])).toBeLessThan(50);                             // where it really touches
+  });
+
+  it('deleting a part removes its connections', () => {
+    st().loadProject(bladedRotorExample());
+    const n = st().project.joints!.length;
+    st().deleteNodes(['blade3']);
+    expect(st().project.joints).toHaveLength(n - 1);
+    st().undo(); expect(st().project.joints).toHaveLength(n);
   });
 
   it('a cut moved into a part starts cutting it; the ticks are yours after that (owner #75)', () => {

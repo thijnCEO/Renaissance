@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
 import type { Project } from '../core/model';
 import { partGeometry } from './geometry';
-import { isMatter, matterParts } from '../core/cuts';
+import { isMatter, matterParts, overlapCentre } from '../core/cuts';
 import { worldMatrix } from './interference';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree: MeshBVH };
@@ -30,6 +30,14 @@ export function findContact(project: Project, a: string, b: string): Contact | n
   const gb = partGeometry(project, B) as BVHGeom;
   const ma = worldMatrix(project, a), mb = worldMatrix(project, b);
   const bToA = ma.clone().invert().multiply(mb);
+  // One part sunk into the other (a blade in a hub): they meet all over the space they share, so the contact
+  // is the middle of it. (The closest-point search doesn't see surfaces that cross: it reported a blade sunk
+  // 7 mm into a cone as 16 mm away from it, session 7.)
+  const centre = ga.boundsTree.intersectsGeometry(gb, bToA) ? overlapCentre(project, a, b) : null;
+  if (centre) {
+    const c = new THREE.Vector3(...centre);
+    return { distance: 0, pa: c.clone(), pb: c.clone(), point: c };
+  }
   const t1 = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
   const t2 = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
   const hit = ga.boundsTree.closestPointToGeometry(gb, bToA, t1, t2);
@@ -37,15 +45,11 @@ export function findContact(project: Project, a: string, b: string): Contact | n
   const pa = t1.point.clone().applyMatrix4(ma);
   // target2 is reported in the frame of geometry b
   const pb = t2.point.clone().applyMatrix4(mb);
-  // overlapping parts: closest-point distance is 0 but the points may sit on a surface; use the overlap centre
-  let distance = Math.max(0, t1.distance);
+  const distance = Math.max(0, t1.distance);
   let point = pa.clone().add(pb).multiplyScalar(0.5);
+  // faces lying against each other: any spot on them is "closest"; use the middle of where they meet
   const boxA = ga.boundingBox!.clone().applyMatrix4(ma), boxB = gb.boundingBox!.clone().applyMatrix4(mb);
-  if (distance <= TOUCH_MM && boxA.intersectsBox(boxB)) {
-    const overlap = boxA.clone().intersect(boxB);
-    if (!overlap.isEmpty()) point = overlap.getCenter(new THREE.Vector3());
-    distance = Math.min(distance, TOUCH_MM);
-  }
+  if (distance <= TOUCH_MM) point = boxA.min.clone().max(boxB.min).add(boxA.max.clone().min(boxB.max)).multiplyScalar(0.5);
   return { distance, pa, pb, point };
 }
 

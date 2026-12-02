@@ -81,6 +81,9 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
     }
     return n;
   };
+  // original triangles near one new triangle, each once (`seen` = the round it was last added in)
+  const near: number[] = [], seen = new Int32Array(nT0);
+  let mark = 0;
   /** best place for the merged corner (one of the two ends or the middle: no new points off the surface) */
   const plan = (u: number, v: number): [number, number, number, number] | null => {
     if (pinned[u] && pinned[v]) return null;
@@ -107,7 +110,6 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
     // midpoints against
     // the original triangles around the corners its own corners have swallowed (a centre farther than
     // `tol` from all of those counts as off the surface — conservative: at worst a merge is skipped)
-    const near: number[] = [];
     if (!ranked.length) return null;
     // is the original surface under the fan smooth (every triangle within SMOOTH_DEG of the first)?
     let first = -1, smooth = true;
@@ -124,8 +126,8 @@ export function decimate(tris: Float64Array, tol: number, opts: { minTris?: numb
       let worst = r[3];
       for (let f = 0; f < nf && worst <= tol; f++) {
         const o = 9 * f;
-        near.length = 0;
-        for (let k = 0; k < 3; k++) { const w = fanIds[3 * f + k]; for (const s of w === u ? [u, v] : [w]) for (const i of absorbed[s]) for (const t of origVT[i]) near.push(t); }
+        near.length = 0; mark++;
+        for (let k = 0; k < 3; k++) { const w = fanIds[3 * f + k]; for (const s of w === u ? [u, v] : [w]) for (const i of absorbed[s]) for (const t of origVT[i]) if (seen[t] !== mark) { seen[t] = mark; near.push(t); } }
         for (const [a, b, c] of SAMPLES) {
           const px = a * fan[o] + b * fan[o + 3] + c * fan[o + 6], py = a * fan[o + 1] + b * fan[o + 4] + c * fan[o + 7], pz = a * fan[o + 2] + b * fan[o + 5] + c * fan[o + 8];
           // (only whether this raises `worst` matters, and below a quarter of `tol` only roughly: it
@@ -226,7 +228,7 @@ function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: n
   const acx = t[o + 6] - ax, acy = t[o + 7] - ay, acz = t[o + 8] - az;
   const apx = px - ax, apy = py - ay, apz = pz - az;
   const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
-  const at = (x: number, y: number, z: number) => Math.hypot(px - x, py - y, pz - z);
+  const at = (x: number, y: number, z: number) => { const dx = px - x, dy = py - y, dz = pz - z; return Math.sqrt(dx * dx + dy * dy + dz * dz); };
   if (d1 <= 0 && d2 <= 0) return at(ax, ay, az);
   const bpx = px - t[o + 3], bpy = py - t[o + 4], bpz = pz - t[o + 5];
   const d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;

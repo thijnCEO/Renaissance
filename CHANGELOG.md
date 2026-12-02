@@ -9,6 +9,13 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
   - Only what changed is redrawn (one row, one part), and the 3D view draws nothing while nothing moves (it used to redraw 60 times a second).
 - **Renaming:** typing no longer touches the model until Enter (one undo step); Escape keeps the old name; the text is selected when you start.
 - Folding a group is no longer an edit. ⌥-click a fold arrow folds or opens everything inside it. Selecting a part in the 3D view scrolls its row into sight.
+- **Play no longer freezes the page.** Physics and air now run in a background thread. On 129 parts the page stood still for 8 s when you pressed Play; now its slowest frame is about 50 ms. Preparing the air takes 3–4 s the first time for 30-blade rotors (it says what it is doing, and you can cancel), and is remembered: pressing Play again starts at once.
+  - If a model is too heavy for real time, the Play bar says so ("running at 0.4× real time"). Nothing is skipped; you see the same motion, slower.
+  - Identical shapes share their air: 30 loose blades are worked out once, not 30 times. The air's equations are solved 5× faster (343 → 65 ms for 1200 panels) by a small vector routine; same numbers.
+- **World → Lift & drag** is worked out in the background too: you can keep building while it says "working out the air".
+- **Copies keep their connections.** Copying or repeating several connected parts (a whole rotor) used to leave every copy in loose pieces. Copied holes now cut the copies. A blade fused to a cone and repeated round it: every copy that touches the cone is fused to it.
+- Fixed: for a part sunk into another (a blade in a hub) the app put the connection in the wrong place (it thought the blade was up to 16 mm away). It is now the middle of the space they share.
+- Deleting a part also removes its connections.
 - New example: "Turbine, 30 blades round a cone" (43 parts), used for measuring speed.
 
 ## [Unreleased] — 2026-12-02 (session 5b)

@@ -368,3 +368,23 @@
 > Yes and pick up where you have to with my notes and test idea. And the holes and cuts.
 
 **Interpretation:** yes, start the new session from here. It should pick up exactly where session 2 stopped, with all the owner's notes (prompt log, HANDOFF §0.5 ideas), the turbine test idea (#45) and next task holes & cuts. **Outcome:** session 3 created as a cloud session on `thijnCEO/Renaissance` (main), with the brief below; session 2 stops building.
+
+### 49 — Session 3 brief (delivered to the new session when session 2 handed off)
+> Continue Renaissance (https://github.com/thijnCEO/Renaissance, branch main). You are session 3; session 2 handed off to you at commit c85fecc.
+>
+> Read in this order before doing anything:
+> 1. docs/HANDOFF_PROMPT.md — the full brief: my vision, my examples and thought experiments (including #22, the turbine in the wind tunnel), rules, design rules, how to work with me.
+> 2. HANDOFF.md §0 (exact state, owner decisions, known limitations, next steps) and §0.5 (all my ideas and theories).
+> 3. docs/plan.md (detailed plan: holes & cuts, friction pairs, and the turbine acceptance test under layer 2 air).
+> 4. docs/PROMPT_LOG.md (all my prompts verbatim, #1–#48, with interpretations).
+> 5. docs/SESSIONS.md (who did what) — add your row as session 3 when you start.
+> Then: npm install, npm test (84 should pass), npm run build, npm run dev.
+>
+> Next task: holes & cuts with manifold-3d. A part can remove material from the parts it intersects (grooves, drilled holes, cut-outs), with exact mass properties, correct rendering and correct colliders. Rapier 0.21 has convexDecomposition / voxels; check that a 6 mm hole stays open to a 5 mm pin. Then rebuild the pin hinge example the real way: knuckles drilled with holes, a pin through the holes. Keep it general — physics and shapes decide, never a feature label.
+> After that, in order: evaluate Jolt Physics for the "thin walls under hard levering" limitation (HANDOFF §0); friction pairs (#44); clearance measurement, pull-out tool, loop cuts; then layer 2 air with the turbine test (#45).
+>
+> Rules: build a world, not features; if it wouldn't work in real life it must not work in the sim, and vice versa. Every number gets a plain-language Why?. Calm, artisan Leonardo × defense design with no vibecoded tells. TypeScript everywhere. Check it in the browser before saying it works (a dev-only hook window.__renaissance = { store, camera, size } helps Playwright checks). After every step: log my prompts verbatim + your interpretation in docs/PROMPT_LOG.md, update HANDOFF §0 + CHANGELOG.md, run npm test, commit, merge into main and push. Explain things to me in plain language; I have no physics background.
+
+**Interpretation:** session 3 builds, in order: (1) holes & cuts — any shape can be *empty space* that removes material from the parts it was cut into, and mass, looks, the collision check and Play all follow from the resulting geometry; measure whether Rapier's own decomposition keeps a 6 mm hole open for a 5 mm pin; rebuild the pin hinge with drilled knuckles; (2) Jolt evaluation for thin walls under levering; (3) friction pairs; (4) clearance, pull-out, loop cuts; (5) air layer + turbine test. No "hole feature": a hole is just a cylinder of empty space.
+
+**Outcome (#49, step 1 — holes & cuts):** done and verified in tests and in the browser. A part's Inspector has "Empty space (cut)": switch it on and the shape removes material from the parts it overlaps (tick which ones). Mass/CoM/inertia = the exact shape minus the removed piece (within 0.02 %); rendering and the collision check use the real boolean result (manifold-3d); Play builds convex pieces split around each cut so holes stay open. Rapier's own decomposition (VHACD) was measured and **closes** the 6 mm hole to a 5 mm pin, so it isn't used. Big side-find: Rapier's contact geometry had a fixed ~0.2–0.3 mm error because we ran it in metres; running it in centimetres fixed it, and contact accuracy went from ≈1 mm to **0.06 mm**. The pin hinge is now solid knuckles, each drilled; everything still swings, rests, slides and holds as before.

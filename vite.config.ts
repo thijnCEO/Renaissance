@@ -7,10 +7,10 @@ export default defineConfig({
   // one copy of React / three / fiber for every package (postprocessing, drei …)
   resolve: { dedupe: ['react', 'react-dom', 'three', '@react-three/fiber'] },
   // Rapier's WASM bindings must not be pre-bundled (duplicate class instances → "expected instance of …")
-  optimizeDeps: { include: ['@react-three/postprocessing', 'postprocessing'], exclude: ['@dimforge/rapier3d-compat'] },
+  optimizeDeps: { include: ['@react-three/postprocessing', 'postprocessing'], exclude: ['@dimforge/rapier3d-compat', 'manifold-3d'] },
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   build: { target: 'safari16', chunkSizeWarningLimit: 2000 },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts'], setupFiles: ['src/test-setup.ts'] },
 });

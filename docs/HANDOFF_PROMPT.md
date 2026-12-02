@@ -5,7 +5,7 @@ You are continuing **Renaissance**, my macOS app for engineering modelling and r
 Repo: https://github.com/thijnCEO/Renaissance (branch `main`). Stack: Tauri 2 (thin Rust shell only) + React + three.js / react-three-fiber + a TypeScript physics kernel + Rapier (WASM) for dynamics + zustand. TypeScript everywhere; Rust only for the native shell — "no 500 different languages".
 
 ## First steps
-1. Clone, `npm install`, `npm test` (66 should pass), `npm run build`, `npm run dev` (http://localhost:1420), `npm run tauri dev` for the native app.
+1. Clone, `npm install`, `npm test` (101 should pass), `npm run build`, `npm run dev` (http://localhost:1420), `npm run tauri dev` for the native app.
 2. Read in this order: `HANDOFF.md` (§0 exact state, §0.5 my ideas), **`docs/plan.md` (the detailed plan for the next steps, from the session-2 planning pass)**, `docs/simulation-principle.md`, `docs/PROMPT_LOG.md` (all of my prompts verbatim + interpretation), `CHANGELOG.md`, `docs/design-system.md`, `docs/screenshots/README.md` (open the screenshots), `reports/Simulation stack for Renaissance.md`, `research_notes/` (structures & joints, thermal, aerodynamics, libraries, Isaac Sim/Gazebo, design).
 
 ## The core philosophy (most important — my own words, summarised)
@@ -52,7 +52,7 @@ Exact mass/CoM/inertia for all shapes (box with fillets, cylinder/tube/N-sided c
 
 ## Exactly where it stopped — do these in order (details in HANDOFF §0 and `docs/plan.md`)
 Done in session 2: contact accuracy (≈1 mm), a pin hinge built only from parts (swings and rests at the geometric 36.6°), no preset hinges, **sliding in a bore fixed** (round rods collide as capsules: a pin slides out at 60° and friction holds it at 20°), eyebrows removed, a collision report that ignores intended joins, rigid-cluster editing with ⌥-detach, and a **spring hand in Play/pause**. All of it is verified in the browser; 84 tests pass. Next:
-1. **Holes & cuts** (manifold-3d): parts that subtract material, with exact mass properties, rendering and colliders (Rapier 0.21 has `convexDecomposition`/`voxels`; check that a 6 mm hole stays open to a 5 mm pin). Then rebuild the pin hinge the real way: drilled knuckles and a pin through holes.
+1. ~~**Holes & cuts**~~ done in session 3: any part can be "empty space (cut)"; mass, rendering, collisions and Play follow; the pin hinge has drilled knuckles. Contact accuracy is now 0.06 mm (Rapier runs in centimetres).
 2. **Thin walls under hard levering** (known limitation in HANDOFF §0): evaluate **Jolt Physics** (`jolt-physics` WASM) behind the same `Simulation` interface. It's the second Rapier contact weakness, and Jolt can also do per-contact friction (needed for friction pairs).
 3. **Friction pairs** (my #44, spec in `docs/plan.md`).
 4. Clearance measurement, pull-out tool, loop cuts, then layer 2 air: wind, per-surface forces, the wind-tunnel lens and **the turbine test** (#45). Then layer 3 heat, flight paths, and a live AI test (I'll add my key later).

@@ -3,12 +3,16 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles.css';
 import { useStore } from './app/store';
+import { initCuts } from './core/cuts';
+import manifoldWasm from 'manifold-3d/manifold.wasm?url';
 
 // Dev only: lets browser checks (Playwright) read and drive the app state. Not in production builds.
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__renaissance = { store: useStore };
 
-createRoot(document.getElementById('root')!).render(
+// The geometry kernel (holes & cuts, WebAssembly) loads before the first frame, so every part is
+// measured and drawn with its holes from the start.
+initCuts({ wasmUrl: manifoldWasm }).finally(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
-);
+));

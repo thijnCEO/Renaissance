@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getGeometry } from './viewport/geometry';
+import { partGeometry } from './viewport/geometry';
 import { worldMatrix } from './viewport/interference';
 import { useThemeSync } from './app/theme';
 import { useStore, type RightTab } from './app/store';
@@ -145,7 +145,7 @@ function ViewOverlay() {
     let r = 100;
     for (const n of Object.values(project.nodes)) {
       if (n.type !== 'part') continue;
-      const b = getGeometry(n.shape, n.shell).boundingBox!.clone().applyMatrix4(worldMatrix(project, n.id));
+      const b = partGeometry(project, n).boundingBox!.clone().applyMatrix4(worldMatrix(project, n.id));
       r = Math.max(r, Math.abs(b.min.z), Math.abs(b.max.z), Math.abs(b.min.x), Math.abs(b.max.x));
     }
     return Math.ceil(r * (1 + 2.2 * view.explode) + 10);
@@ -263,11 +263,12 @@ function AttitudeSlot() {
 
 function StatusBar() {
   const { total } = useMass();
-  const parts = useStore((s) => Object.values(s.project.nodes).filter((n) => n.type === 'part').length);
+  const parts = useStore((s) => Object.values(s.project.nodes).filter((n) => n.type === 'part' && !n.cutFrom).length);
+  const cuts = useStore((s) => Object.values(s.project.nodes).filter((n) => n.type === 'part' && !!n.cutFrom).length);
   const selection = useStore((s) => s.selection.length);
   return (
     <footer className="statusbar">
-      <span>{parts} parts</span>
+      <span>{parts} parts{cuts ? ` · ${cuts} cut${cuts > 1 ? 's' : ''}` : ''}</span>
       {selection > 0 && <span>{selection} selected</span>}
       <span className="spacer" />
       <span>Mass <strong>{fmtMass(total.mass)}</strong></span>

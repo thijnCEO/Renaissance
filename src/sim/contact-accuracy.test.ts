@@ -31,6 +31,8 @@ describe('contact accuracy (pin resting in a bore)', () => {
   for (const [tubeR, wall, clearance] of [[4.5, 1.5, 0.5], [10, 3, 0.25], [10, 3, 0.5], [10, 3, 2], [25, 3, 1]] as const) {
     it(`tube r ${tubeR} mm, wall ${wall} mm, clearance ${clearance} mm`, () => {
       const r = restDepth(tubeR, wall, clearance);
+      const proc = (globalThis as { process?: { env: Record<string, string | undefined>; stderr: { write(s: string): void } } }).process;
+      if (proc?.env.REPORT) proc.stderr.write(`ACC r${tubeR} c${clearance}: sank ${r.sank.toFixed(3)} expected ${r.expected} err ${(r.sank - r.expected).toFixed(3)} side ${r.sideways.toFixed(3)}\n`);
       expect(Math.abs(r.sank - r.expected)).toBeLessThan(CONTACT_ACCURACY_MM);
       expect(r.sideways).toBeLessThan(clearance + CONTACT_ACCURACY_MM);
     });

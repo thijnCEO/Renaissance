@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useStore } from '../app/store';
-import { getGeometry } from './geometry';
+import { partGeometry } from './geometry';
 import { worldMatrix } from './interference';
 
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -26,7 +26,7 @@ export function CameraRig() {
     const box = new THREE.Box3();
     for (const n of Object.values(project.nodes)) {
       if (n.type !== 'part' || !n.visible || (ids.size && !ids.has(n.id))) continue;
-      box.union(getGeometry(n.shape, n.shell).boundingBox!.clone().applyMatrix4(worldMatrix(project, n.id)));
+      box.union(partGeometry(project, n).boundingBox!.clone().applyMatrix4(worldMatrix(project, n.id)));
     }
     if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(200, 200, 200));
     const center = box.getCenter(new THREE.Vector3());

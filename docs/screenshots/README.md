@@ -25,3 +25,10 @@ Taken in the in-app browser while testing. Roughly in order: the first v0.1 rend
 | 25 / 26 | Collision report on the pin hinge in Codex (light) / Atelier (dark): "No unintended overlaps · 9 joined contacts (intended)". The status is a dot plus words, with no curved accent bar. |
 | 27 | ⌥-drag on the pin hinge's top leaf: "Detached from Top knuckle — ⌘Z to reattach." |
 | 28 | The hand while paused: grabbing the leaf that rests on the post and pulling it right. It swings about the pin (thin ink line to the cursor); the clock runs only while holding. |
+
+## Session 3 — `verification/29–31.jpg`
+| File | What it shows |
+|---|---|
+| 29-drilled-hole-selected.jpg | The pin hinge rebuilt the real way: solid knuckles, each drilled. The selected "Hole Ø6 in top knuckle" is empty space, drawn as a faint sanguine volume; the Inspector shows "Empty space (cut)" and which parts it cuts. Outliner lists holes as "cut" with no mass. |
+| 30-drilled-hinge-played.jpg | Play on the drilled hinge: the top leaf swings down and rests on the post, held by the pin in the drilled holes. Status bar: "12 parts · 3 cuts". |
+| 31-hole-and-pin-clearance.jpg | Looking along the pin axis: the drilled hole in the top knuckle with the pin inside and a visible ring of clearance. |

@@ -28,6 +28,11 @@ export interface Part extends NodeBase {
   materialId: string;
   /** kg. When set (e.g. a bought-in battery or motor), overrides material density. */
   massOverride: number | null;
+  /**
+   * Set → this part is empty space, not material: it removes material from the listed parts
+   * (a drilled hole, a groove, a cut-out). It has no mass and doesn't collide. See core/cuts.ts.
+   */
+  cutFrom?: string[];
 }
 
 export interface Group extends NodeBase {

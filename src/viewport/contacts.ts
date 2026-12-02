@@ -3,8 +3,9 @@
 
 import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
-import type { Project, Part } from '../core/model';
-import { getGeometry } from './geometry';
+import type { Project } from '../core/model';
+import { partGeometry } from './geometry';
+import { isMatter, matterParts } from '../core/cuts';
 import { worldMatrix } from './interference';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree: MeshBVH };
@@ -24,9 +25,9 @@ export const TOUCH_MM = 0.5;
 
 export function findContact(project: Project, a: string, b: string): Contact | null {
   const A = project.nodes[a], B = project.nodes[b];
-  if (A?.type !== 'part' || B?.type !== 'part') return null;
-  const ga = getGeometry(A.shape, A.shell) as BVHGeom;
-  const gb = getGeometry(B.shape, B.shell) as BVHGeom;
+  if (!isMatter(A) || !isMatter(B)) return null; // empty space (a cut) touches nothing
+  const ga = partGeometry(project, A) as BVHGeom;
+  const gb = partGeometry(project, B) as BVHGeom;
   const ma = worldMatrix(project, a), mb = worldMatrix(project, b);
   const bToA = ma.clone().invert().multiply(mb);
   const t1 = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
@@ -50,10 +51,10 @@ export function findContact(project: Project, a: string, b: string): Contact | n
 
 /** Touching pairs that have no joint yet (candidates to connect). */
 export function suggestConnections(project: Project, partId?: string): { a: string; b: string; contact: Contact }[] {
-  const parts = Object.values(project.nodes).filter((n): n is Part => n.type === 'part');
+  const parts = matterParts(project);
   const joined = new Set((project.joints ?? []).map((j) => [j.a, j.b].sort().join('|')));
   const out: { a: string; b: string; contact: Contact }[] = [];
-  const boxes = new Map(parts.map((p) => [p.id, getGeometry(p.shape, p.shell).boundingBox!.clone().applyMatrix4(worldMatrix(project, p.id)).expandByScalar(TOUCH_MM)]));
+  const boxes = new Map(parts.map((p) => [p.id, partGeometry(project, p).boundingBox!.clone().applyMatrix4(worldMatrix(project, p.id)).expandByScalar(TOUCH_MM)]));
   for (let i = 0; i < parts.length; i++) {
     for (let j = i + 1; j < parts.length; j++) {
       const a = parts[i].id, b = parts[j].id;

@@ -5,9 +5,10 @@
 
 import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
-import type { Project, Part } from '../core/model';
+import type { Project } from '../core/model';
 import { worldTransform, isRigidJoint } from '../core/model';
-import { getGeometry } from './geometry';
+import { partGeometry, getGeometry } from './geometry';
+import { matterParts } from '../core/cuts';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree: MeshBVH };
 
@@ -28,9 +29,10 @@ function pointInside(geom: BVHGeom, pLocal: THREE.Vector3): boolean {
 }
 
 export function checkInterference(project: Project): [string, string][] {
-  const parts = Object.values(project.nodes).filter((n): n is Part => n.type === 'part');
+  // cuts are empty space: they never collide; parts they cut are checked with their holes
+  const parts = matterParts(project);
   const items = parts.map((p) => {
-    const geom = getGeometry(p.shape, p.shell) as BVHGeom;
+    const geom = partGeometry(project, p) as BVHGeom;
     const m = worldMatrix(project, p.id);
     const box = geom.boundingBox!.clone().applyMatrix4(m);
     return { id: p.id, geom, m, inv: m.clone().invert(), box };
@@ -51,6 +53,29 @@ export function checkInterference(project: Project): [string, string][] {
       }
       if (hit) out.push([a.id, b.id]);
     }
+  }
+  return out;
+}
+
+/** Material parts that the given part's own shape overlaps (what it would cut if it were empty space). */
+export function overlapsOf(project: Project, id: string): string[] {
+  const me0 = project.nodes[id];
+  if (me0?.type !== 'part') return [];
+  // judge against the parts as they'd be without this cut (its own hole would only touch it at the walls)
+  const me = { ...me0, cutFrom: undefined };
+  project = { ...project, nodes: { ...project.nodes, [id]: me } };
+  const g = getGeometry(me.shape, me.shell) as BVHGeom;
+  const m = worldMatrix(project, id);
+  const box = g.boundingBox!.clone().applyMatrix4(m);
+  const out: string[] = [];
+  for (const p of matterParts(project)) {
+    if (p.id === id) continue;
+    const pg = partGeometry(project, p) as BVHGeom;
+    const pm = worldMatrix(project, p.id);
+    if (!box.intersectsBox(pg.boundingBox!.clone().applyMatrix4(pm))) continue;
+    const toP = pm.clone().invert().multiply(m);
+    const v = new THREE.Vector3().fromBufferAttribute(g.attributes.position as THREE.BufferAttribute, 0).applyMatrix4(toP);
+    if (pg.boundsTree.intersectsGeometry(g, toP) || pointInside(pg, v)) out.push(p.id);
   }
   return out;
 }

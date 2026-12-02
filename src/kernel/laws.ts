@@ -530,7 +530,7 @@ const flightBalance: L = {
 
 // ─── Assembly ──────────────────────────────────────────────────────────────
 
-const partIds = (p: Project) => Object.values(p.nodes).filter((n) => n.type === 'part').map((n) => n.id);
+const partIds = (p: Project) => Object.values(p.nodes).filter((n) => n.type === 'part' && !Array.isArray(n.cutFrom)).map((n) => n.id);
 
 const weakestLink: L = {
   id: 'weakest-link', name: 'Weakest link', domain: 'Materials', scope: 'assembly',

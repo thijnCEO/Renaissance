@@ -7,6 +7,7 @@ import type { Project } from '../core/model';
 import { allMaterials } from '../app/store';
 import { loadPath } from '../core/structure';
 import { shapeProps } from '../core/shapes';
+import { isCut } from '../core/cuts';
 
 export type WorldPreset = 'earth' | 'mars' | 'moon' | 'orbit' | 'lab';
 export type AtmosphereKind = 'isa' | 'mars' | 'lab' | 'none';
@@ -78,7 +79,7 @@ export function buildKernel(project: Project): Kernel<Ctx> {
   entities.set('model', { scope: 'assembly', ctx: { project, path } });
 
   for (const n of Object.values(project.nodes)) {
-    if (n.type !== 'part') continue;
+    if (n.type !== 'part' || isCut(n)) continue; // cuts are empty space, not parts with physics
     const material = lookup.get(n.materialId);
     entities.set(n.id, { scope: 'part', ctx: { project, part: n, material, path } });
     const js = (project.joints ?? []).filter((j) => j.a === n.id || j.b === n.id);

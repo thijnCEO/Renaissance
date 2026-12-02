@@ -27,9 +27,10 @@ export interface PinHingeOptions {
 
 /**
  * A hinge built the way a real one is — from ordinary parts, nothing labelled "hinge":
- * two leaves, short hollow tubes ("knuckles") fused to each leaf, a loose steel pin through the
- * knuckles with a little clearance, and caps ("stoppers") fused to the pin ends. The top leaf starts
- * tilted 10° to the left. Whether it swings, stays on, or falls off is decided by contact physics.
+ * two leaves, solid round knuckles fused to each leaf and **drilled** through (each knuckle has a
+ * cylinder of empty space — a cut — through its axis), a loose steel pin through the holes with a
+ * little clearance, and caps ("stoppers") fused to the pin ends. The top leaf starts tilted 10° to
+ * the left. Whether it swings, stays on, or falls off is decided by contact physics.
  * Pin axis = world Z through (0, 101, 0) before tilting.
  */
 export function pinHingeExample(o: PinHingeOptions = {}): Project {
@@ -51,8 +52,11 @@ export function pinHingeExample(o: PinHingeOptions = {}): Project {
   const fuse = (a: string, b: string, world: THREE.Vector3) =>
     (p.joints ??= []).push({ id: `j${n++}`, a, b, kind: 'fused', point: worldToLocal(p.nodes, a, tw(world)) });
 
-  const knuckleR = 4.5, wall = 1.5, pinR = knuckleR - wall - clearance;
-  const tube = (length: number) => ({ shape: { kind: 'cylinder' as const, radius: knuckleR, length }, shell: { hollow: true, wall, openEnds: true } });
+  const knuckleR = 4.5, holeR = 3, pinR = holeR - clearance;
+  const knuckle = (length: number) => ({ shape: { kind: 'cylinder' as const, radius: knuckleR, length } });
+  // a drilled hole: a cylinder of empty space through the knuckle's axis, a little longer than the knuckle
+  const drill = (id: string, into: string, length: number, z: number) =>
+    part(p, { id, name: `Hole Ø${2 * holeR} in ${p.nodes[into].name.toLowerCase()}`, shape: { kind: 'cylinder', radius: holeR, length: length + 2 }, ...at(new THREE.Vector3(0, 101, z), [90, 0, 0]), cutFrom: [into] });
   const lean = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), 10 * D); // top leaf direction
 
   part(p, { id: 'base', name: 'Base plate', shape: { kind: 'box', width: 200, height: 10, depth: 120, fillet: 2 }, ...at(new THREE.Vector3(-30, -5, 0)), anchored: true, materialId: 'birch-ply' });
@@ -69,7 +73,8 @@ export function pinHingeExample(o: PinHingeOptions = {}): Project {
     fuse('base', 'bottom', new THREE.Vector3(0, 0, 0));
     for (const z of [-20, 20]) {
       const k = `knuckle${z < 0 ? 'L' : 'R'}`, ear = `ear${z < 0 ? 'L' : 'R'}`;
-      part(p, { id: k, name: `Bottom knuckle ${z < 0 ? 'left' : 'right'}`, ...tube(10), ...at(new THREE.Vector3(0, 101, z), [90, 0, 0]) });
+      part(p, { id: k, name: `Bottom knuckle ${z < 0 ? 'left' : 'right'}`, ...knuckle(10), ...at(new THREE.Vector3(0, 101, z), [90, 0, 0]) });
+      drill(`hole${z < 0 ? 'L' : 'R'}`, k, 10, z);
       part(p, { id: ear, name: `Ear ${z < 0 ? 'left' : 'right'}`, shape: { kind: 'box', width: 6, height: 3, depth: 10, fillet: 0 }, ...at(new THREE.Vector3(0, 96, z)) });
       fuse('bottom', ear, new THREE.Vector3(0, 95, z));
       fuse(ear, k, new THREE.Vector3(0, 97, z));
@@ -77,10 +82,11 @@ export function pinHingeExample(o: PinHingeOptions = {}): Project {
     // top leaf: only as deep as its knuckle (24 mm), so it clears the bottom knuckles; starts 4 mm from the axis
     if (topLeaf) {
       part(p, { id: 'top', name: 'Top leaf (10° left)', shape: { kind: 'box', width: 10, height: 100, depth: 24, fillet: 0 }, ...at(lean.clone().multiplyScalar(54).add(P), [0, 0, 10]) });
-      part(p, { id: 'knuckleTop', name: 'Top knuckle', ...tube(24), ...at(P.clone(), [90, 0, 0]) });
+      part(p, { id: 'knuckleTop', name: 'Top knuckle', ...knuckle(24), ...at(P.clone(), [90, 0, 0]) });
+      drill('holeTop', 'knuckleTop', 24, 0);
       fuse('top', 'knuckleTop', lean.clone().multiplyScalar(4.25).add(P));
     }
-    // the loose pin: no connection to anything — it is held only by the knuckles around it
+    // the loose pin: no connection to anything — it is held only by the holes around it
     part(p, { id: 'pin', name: `Pin (${clearance} mm clearance)`, shape: { kind: 'cylinder', radius: pinR, length: 55 }, ...at(P.clone(), [90, 0, 0]), materialId: 'ss-304' });
     if (stoppers) for (const z of [-28.5, 28.5]) {
       const id = `stopper${z < 0 ? 'L' : 'R'}`;

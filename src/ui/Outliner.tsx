@@ -87,7 +87,7 @@ function Row({ id, depth, dragId, setDragId }: { id: string; depth: number; drag
         {Array.from({ length: depth }, (_, k) => <span key={k} className="guide" style={{ left: 15 + k * 14 }} />)}
         {clash && <span className="clash-dot" title="Overlaps another part" />}
         {!isGroup && floating && <span className="float-dot" title="Not attached to anything — it would fall off" />}
-        <span className="row-mass">{m > 0 ? fmtMass(m) : ''}</span>
+        <span className="row-mass">{m > 0 ? fmtMass(m) : node.type === 'part' && node.cutFrom ? 'cut' : ''}</span>
         <button
           className="eye"
           title={node.visible ? 'Hide' : 'Show'}

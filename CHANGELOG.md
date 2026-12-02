@@ -2,6 +2,19 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-02 (session 3)
+
+### Added — holes, grooves and cut-outs (removing material)
+- Any part can become **empty space**: Inspector → "Material or empty space" → *Empty space (cut)*. It removes material from the parts it overlaps (tick which ones, each with how much it removes and a Why?). A cylinder through a part is a drilled hole; a box across a bar is a groove. There is no "hole feature" — just a shape of empty space.
+- Everything follows from the resulting geometry: **mass, centre of mass and inertia** (the exact shape minus the removed piece, within 0.02 %), **what you see** (the real boolean result, via manifold-3d), the **collision check** (a 5 mm pin in a 6 mm hole is not an overlap; a 7 mm one is), contacts, STL export, and **Play** (collider pieces split around each cut, so a hole stays open: the chord of each piece intrudes ≈ 0.014 mm into a 6 mm hole).
+- A hole moves with the part it is drilled into; select the hole alone to move it (re-drill). Holes show as a faint sanguine volume; the Outliner lists them as "cut"; the status bar counts "12 parts · 3 cuts". Cuts have no mass, belong to no body and never collide.
+- **Pin hinge example rebuilt the real way**: solid knuckles, each drilled Ø6, a Ø5 pin through the holes. It swings and rests on the post at the geometric angle, the pin slides out at 60° and holds at 20° without stoppers, and the stoppers hold it — all from shapes and contact.
+- Measured and rejected: Rapier's built-in convex decomposition (VHACD) makes 8 pieces that bulge into the hole — a 5 mm pin no longer passes a 6 mm hole.
+
+### Fixed — contact accuracy ≈ 1 mm → 0.06 mm
+- Rapier now runs in **centimetres** (`UNITS_PER_M = 100` in `src/sim/runtime.ts`; everything outside stays metres/mm). In metres its shape queries carried a fixed error of ~0.27 mm on convex pieces and ~0.16 mm on boxes — enough to jam a 5 mm pin dropped into a 6 mm hole. Now a pin resting in a bore lands within 0.06 mm of the geometric answer for every tested size (was up to 0.85 mm). Stated accuracy `CONTACT_ACCURACY_MM` 1.0 → 0.1.
+- Consequence (correct physics): with exact contacts, the hand's gentle 80 mm drag (≈ 0.3 N) no longer beats the friction of a leaf resting on a pin; a 250 mm drag (≈ 1 N) pulls it out.
+
 ## [Unreleased] — 2026-12-02 (session 2)
 
 ### Added — the hand: grab and pull parts while playing (or paused)

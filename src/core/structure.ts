@@ -9,13 +9,15 @@ import type { Vec3, Mat3 } from './math';
 import { m3, v3 } from './math';
 import { ROOT, descendantParts, worldTransform, jointWorldPoint, isRigidJoint, type Joint, type Part, type Project } from './model';
 import { shapeProps, sectionFactors, sidesOf, insetRadius, wingSection } from './shapes';
+import { isCut, isMatter } from './cuts';
 
 export const jointsOf = (p: Project): Joint[] => p.joints ?? [];
 
 /** Top-level body each part belongs to. */
 export function bodyIndex(p: Project): Map<string, string> {
   const out = new Map<string, string>();
-  for (const top of p.children[ROOT] ?? []) for (const id of descendantParts(p, top)) out.set(id, top);
+  // cuts (holes, grooves) are empty space: they belong to no body and carry no load
+  for (const top of p.children[ROOT] ?? []) for (const id of descendantParts(p, top)) if (isMatter(p.nodes[id])) out.set(id, top);
   return out;
 }
 
@@ -229,5 +231,10 @@ export function rigidRiders(p: Project, ids: string[]): { moving: Set<string>; r
   ids.forEach(visit);
   const movingParts = [...moving].filter((id) => p.nodes[id]?.type === 'part');
   const movesWithAncestor = (id: string) => { for (let n = p.nodes[id]; n?.parentId; n = p.nodes[n.parentId]) if (moving.has(n.parentId)) return true; return false; };
-  return { moving, riders: rigidClusterOf(p, movingParts).filter((id) => !moving.has(id) && !movesWithAncestor(id)) };
+  const riders = rigidClusterOf(p, movingParts).filter((id) => !moving.has(id) && !movesWithAncestor(id));
+  // a hole goes where its material goes: a cut rides along when every part it cuts moves
+  const goes = new Set([...movingParts, ...riders]);
+  for (const n of Object.values(p.nodes))
+    if (n.type === 'part' && isCut(n) && !moving.has(n.id) && !movesWithAncestor(n.id) && n.cutFrom!.length && n.cutFrom!.every((t) => goes.has(t) || !p.nodes[t])) riders.push(n.id);
+  return { moving, riders };
 }

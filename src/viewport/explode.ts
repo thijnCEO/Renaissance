@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { ROOT, type Project } from '../core/model';
-import { getGeometry } from './geometry';
+import { partGeometry } from './geometry';
 import { worldMatrix } from './interference';
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
@@ -25,7 +25,7 @@ export function nodeBounds(project: Project, id: string, cache = new Map<string,
   const box = new THREE.Box3();
   const n = project.nodes[id];
   if (n?.type === 'part') {
-    box.copy(getGeometry(n.shape, n.shell).boundingBox!).applyMatrix4(worldMatrix(project, id));
+    box.copy(partGeometry(project, n).boundingBox!).applyMatrix4(worldMatrix(project, id));
   }
   for (const c of project.children[id] ?? []) box.union(nodeBounds(project, c, cache));
   cache.set(id, box);

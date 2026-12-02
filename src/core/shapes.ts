@@ -231,7 +231,7 @@ export function skinProps(poly: [number, number][], t: number, L: number): GeomP
 
 // ─── Combining ─────────────────────────────────────────────────────────────
 
-function subtract(outer: GeomProps, inner: GeomProps): GeomProps {
+export function subtract(outer: GeomProps, inner: GeomProps): GeomProps {
   const V = outer.volume - inner.volume;
   if (V <= 0) return { volume: 0, centroid: [0, 0, 0], second: m3.zero() };
   const c: Vec3 = [0, 1, 2].map(

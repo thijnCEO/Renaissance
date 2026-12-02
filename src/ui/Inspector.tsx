@@ -6,7 +6,9 @@ import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
 import { PatternSection } from './Pattern';
 import { nodeMassProps } from '../core/massProperties';
 import { MATERIAL_CATEGORIES, specificStiffness, specificStrength, type Material } from '../core/materials';
-import type { Part, Group, SceneNode } from '../core/model';
+import type { Part, Group, SceneNode, Project } from '../core/model';
+import { cutResult } from '../core/cuts';
+import { overlapsOf } from '../viewport/interference';
 import { defaultShape, type Shape } from '../core/shapes';
 import { NumberField, Vec3Field, Toggle, Section, Stat } from './fields';
 import { mass as fmtMass, volume as fmtVol, fixed } from './format';
@@ -65,6 +67,7 @@ function BodyLine({ node }: { node: SceneNode }) {
   const project = useStore((s) => s.project);
   const body = bodyOf(node.id);
   const isBody = body === node.id;
+  if (node.type === 'part' && node.cutFrom) return <div className="body-line">Empty space — it removes material and moves with the parts it cuts.</div>;
   return (
     <div className="body-line">
       {isBody
@@ -159,6 +162,63 @@ function SidesField({ part }: { part: Part }) {
   );
 }
 
+/**
+ * Material or empty space. Any shape can become a cut: a cylinder becomes a drilled hole, a box a
+ * groove or slot. It removes material from the parts it was cut into — their mass, look, collision
+ * check and Play shape all change, exactly as drilling would (core/cuts.ts).
+ */
+function CutSection({ part }: { part: Part }) {
+  const project = useStore((s) => s.project);
+  const { updateNode, setNotice } = useStore.getState();
+  const materials = useMaterials();
+  const isCut = !!part.cutFrom;
+  const makeCut = (on: boolean) => {
+    if (!on) return updateNode(part.id, { cutFrom: undefined });
+    const into = overlapsOf(project, part.id);
+    updateNode(part.id, { cutFrom: into });
+    setNotice(into.length
+      ? `Now empty space: removes material from ${into.map((id) => project.nodes[id]?.name ?? id).join(', ')}.`
+      : 'Now empty space — move it into a part, then tick that part below to cut it.');
+  };
+  if (!isCut) {
+    return (
+      <Section title="Material or empty space">
+        <Toggle label="Empty space (cut)" checked={false} hint="Turns this shape into a hole, groove or cut-out. It removes material from the parts it overlaps: a cylinder through a part is a drilled hole. Mass, looks, collisions and Play all follow." onChange={makeCut} />
+      </Section>
+    );
+  }
+  const candidates = [...new Set([...part.cutFrom!, ...overlapsOf(project, part.id)])].filter((id) => project.nodes[id]?.type === 'part');
+  return (
+    <Section title="Empty space (cut)">
+      <Toggle label="Empty space (cut)" checked hint="Switch off to make this shape solid material again." onChange={makeCut} />
+      <p className="hint small">Removes material from the ticked parts — like drilling or milling them. It has no mass and never collides.</p>
+      {candidates.length === 0 && <p className="hint small">It doesn't overlap any part yet. Move it into the part you want to cut.</p>}
+      {candidates.map((id) => {
+        const target = project.nodes[id] as Part;
+        const on = part.cutFrom!.includes(id);
+        const r = on ? removedBy(project, part.id, id) : 0;
+        const dens = materials.get(target.materialId)?.density ?? 0;
+        return (
+          <div key={id}>
+            <Toggle
+              label={target.name}
+              checked={on}
+              hint={on ? `Removes ${fixed(r * 1e9, 3)} mm³ (${fmtMass(r * dens)} of ${materials.get(target.materialId)?.name ?? 'material'}). Why? Removed volume = the overlap of this shape with the part; mass = that volume × the material's density.` : 'Tick to cut this part too.'}
+              onChange={(v) => updateNode(part.id, { cutFrom: v ? [...part.cutFrom!, id] : part.cutFrom!.filter((x) => x !== id) })}
+            />
+          </div>
+        );
+      })}
+    </Section>
+  );
+}
+
+/** Volume (m³) a cut removes from one target, on its own. */
+function removedBy(project: Project, cutId: string, targetId: string): number {
+  const only = { ...project, nodes: Object.fromEntries(Object.entries(project.nodes).map(([k, n]) => [k, n.type === 'part' && n.cutFrom && k !== cutId ? { ...n, cutFrom: [] } : n])) };
+  return cutResult(only, only.nodes[targetId] as Part)?.removed.volume ?? 0;
+}
+
 function PartInspector({ part }: { part: Part }) {
   const { updateNode } = useStore.getState();
   const materials = useMaterials();
@@ -190,7 +250,9 @@ function PartInspector({ part }: { part: Part }) {
         )}
       </Section>
 
-      <Section title="Material" right={<><button className="link" onClick={() => setDialog(true)}><Icon name="plus" size={12} /> Custom</button><ResetButton title="Reset material" onClick={() => updateNode(part.id, { materialId: 'al-6061-t6', massOverride: null })} /></>}>
+      <CutSection part={part} />
+
+      {!part.cutFrom && <Section title="Material" right={<><button className="link" onClick={() => setDialog(true)}><Icon name="plus" size={12} /> Custom</button><ResetButton title="Reset material" onClick={() => updateNode(part.id, { materialId: 'al-6061-t6', massOverride: null })} /></>}>
         <label className="field">
           <span className="field-label">Material</span>
           <select value={part.materialId} onChange={(e) => updateNode(part.id, { materialId: e.target.value })}>
@@ -214,11 +276,11 @@ function PartInspector({ part }: { part: Part }) {
         {part.massOverride != null && (
           <NumberField label="Known mass" unit="g" min={0} value={Math.round(part.massOverride * 1e6) / 1000} onChange={(v) => updateNode(part.id, { massOverride: v / 1000 })} />
         )}
-      </Section>
+      </Section>}
 
       <TransformSection node={part} />
-      <ConnectionsSection part={part} />
-      <StrengthSection part={part} />
+      {!part.cutFrom && <ConnectionsSection part={part} />}
+      {!part.cutFrom && <StrengthSection part={part} />}
       <PatternSection ids={[part.id]} />
 
       {mp && (

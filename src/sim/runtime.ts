@@ -18,11 +18,18 @@ export const STEP = 1 / 960;
 /** Rapier's tolerances (allowed overlap, contact prediction) assume objects about this many metres
  *  big. Its default (1 m) allows 1 mm of overlap — as big as a hinge's clearance. 0.05 m → 0.05 mm. */
 export const LENGTH_UNIT = 0.05;
+/** Rapier runs in centimetres (100 units per metre); everything outside this file stays in metres / mm.
+ *  Why: Rapier's shape queries carry a fixed numeric tolerance. With metres as the unit it was ~0.27 mm on
+ *  convex pieces and ~0.16 mm even on plain boxes — half of a pin's 0.5 mm clearance, enough to jam a 5 mm
+ *  pin in a 6 mm hole. In centimetres the same queries are exact to ~0.002 mm (measured, session 3). */
+export const UNITS_PER_M = 100;
+const K = UNITS_PER_M;
 /** How closely contacts are resolved — the honest accuracy statement shown to the user. Measured
- *  (src/sim/contact-accuracy.test.ts): a pin resting in a bore lands within ~0.85 mm of where geometry
- *  puts it for small pins with ≤ 0.5 mm clearance, within ~0.1 mm for 1–2 mm clearances. Owner accepted
- *  ≈1 mm (prompt #42). Round pins collide as exact capsules so they can also slide (see simScene). */
-export const CONTACT_ACCURACY_MM = 1.0;
+ *  (src/sim/contact-accuracy.test.ts, `REPORT=1` prints it): a pin resting in a bore lands within 0.06 mm
+ *  of where geometry puts it, for 0.25–2 mm clearances and 2.5–22 mm pins. (Session 2 measured up to
+ *  0.85 mm and stated 1 mm; the cause was Rapier running in metres — see UNITS_PER_M.) Round pins collide
+ *  as exact capsules so they can also slide (see simScene). */
+export const CONTACT_ACCURACY_MM = 0.1;
 /** How stiff contacts are, as a spring frequency (Rapier default 30 Hz). At 30 Hz a hinge leaf landing on
  *  its stop levers the knuckle ~7 mm through its 1.5 mm wall; at STEP 1/960 s, 240 Hz keeps knuckle and pin
  *  within ~1.6 mm under every tested pull; higher becomes unstable (measured, session 2). */
@@ -57,15 +64,15 @@ export class Simulation {
   private acc = 0;
 
   constructor(readonly scene: SimScene, opts: SimOptions) {
-    this.world = new RAPIER.World({ x: 0, y: -opts.gravity, z: 0 });
+    this.world = new RAPIER.World({ x: 0, y: -opts.gravity * K, z: 0 });
     this.step = opts.step ?? STEP;
     this.world.timestep = this.step;
     if (opts.iterations) this.world.numSolverIterations = opts.iterations;
-    this.world.lengthUnit = LENGTH_UNIT;
+    this.world.lengthUnit = LENGTH_UNIT * K;
     (this.world.integrationParameters as unknown as { contact_natural_frequency: number }).contact_natural_frequency = opts.contactHz ?? CONTACT_FREQUENCY_HZ;
     if (opts.ground) {
-      const g = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, scene.groundY - 0.05, 0));
-      this.world.createCollider(RAPIER.ColliderDesc.cuboid(200, 0.05, 200).setFriction(0.8).setRestitution(0.2), g);
+      const g = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, (scene.groundY - 0.05) * K, 0));
+      this.world.createCollider(RAPIER.ColliderDesc.cuboid(200 * K, 0.05 * K, 200 * K).setFriction(0.8).setRestitution(0.2), g);
     }
     this.warnings.push(...scene.warnings);
     for (const b of scene.bodies) this.bodies.set(b.id, this.addBody(b));
@@ -77,26 +84,26 @@ export class Simulation {
 
   private addBody(b: SimBody): RAPIER.RigidBody {
     const desc = (b.anchored ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic())
-      .setTranslation(b.com[0], b.com[1], b.com[2])
+      .setTranslation(b.com[0] * K, b.com[1] * K, b.com[2] * K)
       .setCcdEnabled(true).setCanSleep(false);
     if (!b.anchored) {
       const [x, y, z, w] = b.frame;
-      desc.setAdditionalMassProperties(b.mass, { x: 0, y: 0, z: 0 }, { x: b.principal[0], y: b.principal[1], z: b.principal[2] }, { x, y, z, w });
+      desc.setAdditionalMassProperties(b.mass, { x: 0, y: 0, z: 0 }, { x: b.principal[0] * K * K, y: b.principal[1] * K * K, z: b.principal[2] * K * K }, { x, y, z, w });
     }
     const body = this.world.createRigidBody(desc);
     for (const c of b.colliders) {
       const make = (): RAPIER.ColliderDesc | null => {
         const s = c.shape;
         switch (s.kind) {
-          case 'hull': return RAPIER.ColliderDesc.convexHull(s.points);
-          case 'roundCuboid': return s.radius > 1e-4 ? RAPIER.ColliderDesc.roundCuboid(s.half[0], s.half[1], s.half[2], s.radius) : RAPIER.ColliderDesc.cuboid(s.half[0], s.half[1], s.half[2]);
-          case 'ball': return RAPIER.ColliderDesc.ball(s.radius);
-          case 'cylinder': return RAPIER.ColliderDesc.cylinder(s.halfHeight, s.radius);
-          case 'capsule': return RAPIER.ColliderDesc.capsule(s.halfHeight, s.radius);
+          case 'hull': return RAPIER.ColliderDesc.convexHull(s.points.map((v) => v * K));
+          case 'roundCuboid': return s.radius > 1e-4 ? RAPIER.ColliderDesc.roundCuboid(s.half[0] * K, s.half[1] * K, s.half[2] * K, s.radius * K) : RAPIER.ColliderDesc.cuboid(s.half[0] * K, s.half[1] * K, s.half[2] * K);
+          case 'ball': return RAPIER.ColliderDesc.ball(s.radius * K);
+          case 'cylinder': return RAPIER.ColliderDesc.cylinder(s.halfHeight * K, s.radius * K);
+          case 'capsule': return RAPIER.ColliderDesc.capsule(s.halfHeight * K, s.radius * K);
         }
       };
       const finish = (cd: RAPIER.ColliderDesc) => cd
-        .setTranslation(c.position[0], c.position[1], c.position[2])
+        .setTranslation(c.position[0] * K, c.position[1] * K, c.position[2] * K)
         .setRotation({ x: c.rotation[0], y: c.rotation[1], z: c.rotation[2], w: c.rotation[3] })
         .setDensity(0).setFriction(c.friction).setRestitution(c.restitution);
       try {
@@ -105,7 +112,7 @@ export class Simulation {
         this.world.createCollider(finish(cd), body);
       } catch {
         // a hull the engine can't build: fall back to the part's bounding box (never crash Play)
-        this.world.createCollider(finish(RAPIER.ColliderDesc.cuboid(...c.fallbackHalf)), body);
+        this.world.createCollider(finish(RAPIER.ColliderDesc.cuboid(c.fallbackHalf[0] * K, c.fallbackHalf[1] * K, c.fallbackHalf[2] * K)), body);
         this.warnings.push(`Simplified collision shape for ${c.partId}`);
       }
     }
@@ -115,11 +122,12 @@ export class Simulation {
   private addJoint(j: SimJoint): RAPIER.ImpulseJoint | null {
     const A = this.bodies.get(j.bodyA), B = this.bodies.get(j.bodyB);
     if (!A || !B) return null;
-    const v = (p: Vec3) => ({ x: p[0], y: p[1], z: p[2] });
+    const v = (p: Vec3, s = 1) => ({ x: p[0] * s, y: p[1] * s, z: p[2] * s });
     const data = j.kind === 'hinge'
-      ? RAPIER.JointData.revolute(v(j.anchorA), v(j.anchorB), v(j.axis))
-      : RAPIER.JointData.prismatic(v(j.anchorA), v(j.anchorB), v(j.axis));
-    if (j.limits) { data.limitsEnabled = true; data.limits = [j.limits[0], j.limits[1]]; }
+      ? RAPIER.JointData.revolute(v(j.anchorA, K), v(j.anchorB, K), v(j.axis))
+      : RAPIER.JointData.prismatic(v(j.anchorA, K), v(j.anchorB, K), v(j.axis));
+    const lim = j.kind === 'slider' ? K : 1;
+    if (j.limits) { data.limitsEnabled = true; data.limits = [j.limits[0] * lim, j.limits[1] * lim]; }
     const joint = this.world.createImpulseJoint(data, A, B, true) as RAPIER.RevoluteImpulseJoint | RAPIER.PrismaticImpulseJoint;
     joint.setContactsEnabled(j.collide);
     if (j.drive) joint.configureMotorPosition(j.drive.target, j.drive.stiffness, Math.max(j.damping, 0.05 * j.drive.stiffness));
@@ -139,7 +147,7 @@ export class Simulation {
     const rb = bid ? this.bodies.get(bid) : undefined;
     if (!bid || !sb || !rb || sb.anchored) return false;
     const p = new THREE.Vector3(pointMm[0] / 1000, pointMm[1] / 1000, pointMm[2] / 1000);
-    const t = rb.translation(), r = rb.rotation();
+    const t = this.pos(rb), r = rb.rotation();
     const local = p.clone().sub(new THREE.Vector3(t.x, t.y, t.z)).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w).invert());
     const w = 2 * Math.PI * HAND_HZ;
     // A hand's strength doesn't depend on what it holds: light parts get the spring of a 100 g part and
@@ -162,22 +170,25 @@ export class Simulation {
   handPoint(): THREE.Vector3 | null {
     const h = this.hand; const rb = h ? this.bodies.get(h.bodyId) : undefined;
     if (!h || !rb) return null;
-    const t = rb.translation(), r = rb.rotation();
+    const t = this.pos(rb), r = rb.rotation();
     return h.local.clone().applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w)).add(new THREE.Vector3(t.x, t.y, t.z)).multiplyScalar(1000);
   }
   private applyHand() {
     const h = this.hand; const rb = h ? this.bodies.get(h.bodyId) : undefined;
     if (!h || !rb) return;
-    const t = rb.translation(), r = rb.rotation(), lv = rb.linvel(), av = rb.angvel();
+    const t = this.pos(rb), r = rb.rotation(), lv = rb.linvel(), av = rb.angvel();
     const arm = h.local.clone().applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w));
     const p = arm.clone().add(new THREE.Vector3(t.x, t.y, t.z));
-    const v = new THREE.Vector3(lv.x, lv.y, lv.z).add(new THREE.Vector3(av.x, av.y, av.z).cross(arm));
+    const v = new THREE.Vector3(lv.x / K, lv.y / K, lv.z / K).add(new THREE.Vector3(av.x, av.y, av.z).cross(arm));
     const F = h.target.clone().sub(p).multiplyScalar(h.k).sub(v.multiplyScalar(h.c));
     if (F.length() > h.maxF) F.setLength(h.maxF);
     h.force = F.length();
     rb.resetForces(true);
-    rb.addForceAtPoint({ x: F.x, y: F.y, z: F.z }, { x: p.x, y: p.y, z: p.z }, true);
+    rb.addForceAtPoint({ x: F.x * K, y: F.y * K, z: F.z * K }, { x: p.x * K, y: p.y * K, z: p.z * K }, true);
   }
+
+  /** A body's position in metres (Rapier works in UNITS_PER_M units). */
+  private pos(rb: RAPIER.RigidBody) { const t = rb.translation(); return { x: t.x / K, y: t.y / K, z: t.z / K }; }
 
   /** Advance by real time dt (s), at the given speed; fixed internal steps keep it stable and repeatable. */
   advance(dt: number, speed = 1) {
@@ -198,7 +209,7 @@ export class Simulation {
 
   /** Give a body a shove (N·s, world). */
   push(bodyId: string, impulse: Vec3) {
-    this.bodies.get(bodyId)?.applyImpulse({ x: impulse[0], y: impulse[1], z: impulse[2] }, true);
+    this.bodies.get(bodyId)?.applyImpulse({ x: impulse[0] * K, y: impulse[1] * K, z: impulse[2] * K }, true);
   }
 
   /** Current world matrix of a part, in mm. */
@@ -208,7 +219,7 @@ export class Simulation {
     const sb = bid ? this.scene.bodies.find((b) => b.id === bid) : undefined;
     if (!body || !sb) return null;
     const t = body.translation(), r = body.rotation();
-    out.compose(new THREE.Vector3(t.x * 1000, t.y * 1000, t.z * 1000), new THREE.Quaternion(r.x, r.y, r.z, r.w), new THREE.Vector3(1, 1, 1));
+    out.compose(new THREE.Vector3((t.x * 1000) / K, (t.y * 1000) / K, (t.z * 1000) / K), new THREE.Quaternion(r.x, r.y, r.z, r.w), new THREE.Vector3(1, 1, 1));
     return out.multiply(sb.partLocal.get(partId)!);
   }
 
@@ -221,7 +232,7 @@ export class Simulation {
   bodySpeed(bodyId: string): { lin: number; ang: number } {
     const b = this.bodies.get(bodyId)!;
     const l = b.linvel(), a = b.angvel();
-    return { lin: Math.hypot(l.x, l.y, l.z), ang: Math.hypot(a.x, a.y, a.z) };
+    return { lin: Math.hypot(l.x, l.y, l.z) / K, ang: Math.hypot(a.x, a.y, a.z) };
   }
 
   dispose() { this.world.free(); }

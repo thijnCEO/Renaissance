@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import type { Project, Part } from '../core/model';
-import { getGeometry } from '../viewport/geometry';
+import { partGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
 import { useStore } from './store';
 
@@ -81,13 +81,13 @@ export async function exportSTL() {
   const visit = (id: string) => { ids.add(id); (project.children[id] ?? []).forEach(visit); };
   selection.forEach(visit);
   const parts = Object.values(project.nodes).filter(
-    (n): n is Part => n.type === 'part' && n.visible && (selection.length === 0 || ids.has(n.id)),
+    (n): n is Part => n.type === 'part' && !n.cutFrom && n.visible && (selection.length === 0 || ids.has(n.id)), // cuts are empty space: nothing to print
   );
   if (!parts.length) return;
   const root = new THREE.Group();
   const yUpToZUp = new THREE.Matrix4().makeRotationX(Math.PI / 2);
   for (const p of parts) {
-    const mesh = new THREE.Mesh(getGeometry(p.shape, p.shell));
+    const mesh = new THREE.Mesh(partGeometry(project, p));
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(yUpToZUp).multiply(worldMatrix(project, p.id));
     root.add(mesh);

@@ -19,7 +19,14 @@ describe('rigid clusters in edit mode', () => {
     const p = pinHingeExample();
     expect(rigidClusterOf(p, ['top']).sort()).toEqual(['knuckleTop', 'top']);
     expect(rigidClusterOf(p, ['pin']).sort()).toEqual(['pin', 'stopperL', 'stopperR']);
-    expect(rigidRiders(p, ['top']).riders).toEqual(['knuckleTop']);
+    // the hole drilled in the top knuckle goes where the knuckle goes; the bottom knuckles' holes stay
+    expect(rigidRiders(p, ['top']).riders.sort()).toEqual(['holeTop', 'knuckleTop']);
+  });
+
+  it('a hole moves with the part it is drilled into, and can be moved on its own', () => {
+    const p = pinHingeExample();
+    expect(rigidRiders(p, ['knuckleL']).riders).toContain('holeL');      // moving the bottom leaf's cluster
+    expect(rigidRiders(p, ['holeL']).riders).toEqual([]);                 // moving just the hole re-drills it
   });
 
   it('moving the top leaf carries its fused knuckle; the loose pin stays', () => {

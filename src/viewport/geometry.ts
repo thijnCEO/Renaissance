@@ -8,6 +8,8 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { MeshBVH } from 'three-mesh-bvh';
 import type { Shape, Shell } from '../core/shapes';
 import { wingSection, sidesOf, insetRadius } from '../core/shapes';
+import type { Project, Part } from '../core/model';
+import { cutResult, cutMesh } from '../core/cuts';
 
 const SEG = 72;
 const CREASE = (35 * Math.PI) / 180;
@@ -139,6 +141,38 @@ export function getGeometry(shape: Shape, shell: Shell): THREE.BufferGeometry {
       const first = cache.keys().next().value!;
       cache.get(first)?.dispose();
       cache.delete(first);
+    }
+  }
+  return g;
+}
+
+// ─── Parts with holes / grooves (cuts) ─────────────────────────────────────
+
+const cutCache = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * The geometry of a part as it really is: its shape minus whatever cuts remove from it
+ * (holes, grooves — core/cuts.ts). Parts without cuts get the plain shape mesh. Local frame, mm.
+ */
+export function partGeometry(project: Project, part: Part): THREE.BufferGeometry {
+  const r = cutResult(project, part);
+  if (!r) return getGeometry(part.shape, part.shell);
+  let g = cutCache.get(r.key);
+  if (!g) {
+    const { positions, indices } = cutMesh(r);
+    const indexed = new THREE.BufferGeometry();
+    indexed.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    indexed.setIndex(new THREE.BufferAttribute(indices, 1));
+    g = toCreasedNormals(indexed, CREASE);
+    indexed.dispose();
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    (g as THREE.BufferGeometry & { boundsTree?: MeshBVH }).boundsTree = new MeshBVH(g);
+    cutCache.set(r.key, g);
+    if (cutCache.size > 200) {
+      const first = cutCache.keys().next().value!;
+      cutCache.get(first)?.dispose();
+      cutCache.delete(first);
     }
   }
   return g;

@@ -14,7 +14,8 @@ import { partMassProps, combine, type MassProps } from '../core/massProperties';
 import { symmetricEigen, m3, type Vec3 } from '../core/math';
 import { sidesOf, insetRadius } from '../core/shapes';
 import { materialLookup } from '../app/store';
-import { getGeometry } from '../viewport/geometry';
+import { getGeometry, partGeometry } from '../viewport/geometry';
+import { matterParts, cutPieces, cutsInto } from '../core/cuts';
 import { worldMatrix } from '../viewport/interference';
 
 export type ColliderShape =
@@ -230,7 +231,8 @@ function shrink(points: number[][]): number[][] {
 
 export function buildSimScene(project: Project): SimScene {
   const lookup = materialLookup(project);
-  const parts = Object.values(project.nodes).filter((n): n is Part => n.type === 'part');
+  // cuts are empty space: they're not bodies; their effect is in the shapes of the parts they cut
+  const parts = matterParts(project);
 
   // rigid clusters: the same definition edit mode uses (core/structure.ts)
   const find = rigidRoots(project);
@@ -265,11 +267,18 @@ export function buildSimScene(project: Project): SimScene {
       const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scl = new THREE.Vector3();
       local.decompose(pos, rot, scl);
       const pose = { position: [pos.x / 1000, pos.y / 1000, pos.z / 1000] as Vec3, rotation: [rot.x, rot.y, rot.z, rot.w] as [number, number, number, number] };
-      const ext = getGeometry(part.shape, part.shell).boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5 / 1000);
+      const ext = partGeometry(project, part).boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5 / 1000);
       const fallbackHalf: Vec3 = [ext.x, ext.y, ext.z];
-      const prim = primitiveCollider(part);
-      const rod = roundRodColliders(part);
-      if (rod) {
+      // holes / grooves: convex pieces split around each cut, so a hole stays a hole (core/cuts.ts)
+      const pieces = cutsInto(project, id).length ? cutPieces(project, part, partHulls(part)) : null;
+      const prim = pieces ? null : primitiveCollider(part);
+      const rod = pieces ? null : roundRodColliders(part);
+      if (pieces) {
+        for (const piece of pieces) {
+          const pts = shrink(piece).map((p) => new THREE.Vector3(...p).applyMatrix4(local));
+          colliders.push({ partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) }, position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution });
+        }
+      } else if (rod) {
         // a solid round rod/pin: exactly round sides (capsule) + flat end discs
         colliders.push({ partId: id, shape: rod.capsule, ...pose, fallbackHalf, friction, restitution });
         for (const disc of rod.discs) {
@@ -287,7 +296,7 @@ export function buildSimScene(project: Project): SimScene {
           });
         }
       }
-      const box = getGeometry(part.shape, part.shell).boundingBox!.clone().applyMatrix4(worldMatrix(project, id));
+      const box = partGeometry(project, part).boundingBox!.clone().applyMatrix4(worldMatrix(project, id));
       groundY = Math.min(groundY, box.min.y);
     }
     const id = `body:${root}`;

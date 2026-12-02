@@ -4,7 +4,8 @@
 
 import type { Vec3, Mat3 } from './math';
 import { m3, v3, symmetricEigenvalues } from './math';
-import { shapeProps } from './shapes';
+import { shapeProps, subtract } from './shapes';
+import { isCut, cutResult } from './cuts';
 import type { Material } from './materials';
 import type { Part, Project } from './model';
 import { worldTransform, descendantParts } from './model';
@@ -27,7 +28,11 @@ export const EMPTY_MASS: MassProps = { mass: 0, volume: 0, com: [0, 0, 0], inert
 const inertiaFromSecond = (J: Mat3): Mat3 => m3.sub(m3.scale(m3.identity(), m3.trace(J)), J);
 
 export function partMassProps(project: Project, part: Part, material: Material | undefined): MassProps {
-  const g = shapeProps(part.shape, part.shell);
+  if (isCut(part)) return { ...EMPTY_MASS }; // empty space has no mass
+  let g = shapeProps(part.shape, part.shell);
+  // holes / grooves: the exact shape minus the material the cuts removed
+  const cut = cutResult(project, part);
+  if (cut) g = subtract(g, cut.removed);
   if (g.volume <= 0) return { ...EMPTY_MASS };
   const density = part.massOverride != null ? part.massOverride / g.volume : material?.density ?? 0;
   const mass = density * g.volume;

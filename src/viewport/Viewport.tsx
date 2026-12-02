@@ -17,7 +17,8 @@ import { rigidClusterOf, rigidRiders } from '../core/structure';
 import { explodeOffsets, nodeBounds } from './explode';
 import { usePlay, activeSim, tick, grabPart, pullTo, releasePart, handInfo, isHolding } from '../sim/controller';
 import { m3, v3, type Vec3, type Mat3 } from '../core/math';
-import { getGeometry } from './geometry';
+import { getGeometry, partGeometry } from './geometry';
+import { isCut } from '../core/cuts';
 import { worldMatrix } from './interference';
 
 /** Live meshes by part id — Play mode writes their matrices every frame. */
@@ -224,7 +225,7 @@ function Scene() {
     const b = new THREE.Box3();
     for (const p of Object.values(project.nodes)) {
       if (p.type !== 'part') continue;
-      const g = getGeometry(p.shape, p.shell);
+      const g = partGeometry(project, p);
       b.union(g.boundingBox!.clone().applyMatrix4(worldMatrix(project, p.id)));
     }
     return b.isEmpty() ? new THREE.Box3(new THREE.Vector3(-100, -100, -100), new THREE.Vector3(100, 100, 100)) : b;
@@ -248,7 +249,8 @@ function Scene() {
         const selected = highlighted.has(p.id);
         const hovered = !selected && hoverBody != null && bodyOf(p.id) === hoverBody;
         const clash = clashing.has(p.id);
-        const geometry = getGeometry(p.shape, p.shell);
+        if (isCut(p)) return playing ? null : <CutGhost key={p.id} part={p} matrix={m} selected={selected} clipPlanes={clipPlanes} />;
+        const geometry = partGeometry(project, p);
         const isMetal = mat?.category === 'Metal';
         const floating = view.connections && kernel.tryGet(p.id, 'attached') === false;
         const sf = view.structure ? (kernel.tryGet(p.id, 'sf') as number | undefined) : undefined;
@@ -594,3 +596,31 @@ export function Viewport() {
   );
 }
 
+
+/**
+ * A cut (hole, groove) drawn as what it is: empty space. A faint sanguine volume with ink edges, so it can
+ * be seen, selected and moved; the parts it cuts show the real hole. Hidden while playing.
+ */
+function CutGhost({ part, matrix, selected, clipPlanes }: { part: Part; matrix: THREE.Matrix4; selected: boolean; clipPlanes: THREE.Plane[] }) {
+  const geometry = getGeometry(part.shape, part.shell);
+  return (
+    <Select enabled={selected}>
+      <mesh
+        geometry={geometry}
+        matrix={matrix}
+        matrixAutoUpdate={false}
+        renderOrder={3}
+        onClick={(e) => {
+          e.stopPropagation();
+          const st = useStore.getState();
+          if (e.metaKey || e.shiftKey) st.toggleSelect(part.id); else st.select([part.id]);
+        }}
+      >
+        <meshBasicMaterial color={theme3d.danger} transparent opacity={selected ? 0.16 : 0.07} depthWrite={false} clippingPlanes={clipPlanes} side={THREE.DoubleSide} />
+        <lineSegments geometry={edgesOf(geometry)} renderOrder={4}>
+          <lineBasicMaterial color={selected ? theme3d.selection : theme3d.danger} transparent opacity={selected ? 0.9 : 0.55} depthTest={false} clippingPlanes={clipPlanes} />
+        </lineSegments>
+      </mesh>
+    </Select>
+  );
+}

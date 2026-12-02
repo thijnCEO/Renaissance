@@ -7,7 +7,8 @@ import { pinHingeExample } from '../app/examples';
 import { buildSimScene } from './simScene';
 import { Simulation, initPhysics, CONTACT_ACCURACY_MM } from './runtime';
 import { checkInterference, splitJoined } from '../viewport/interference';
-import type { Project } from '../core/model';
+import type { Part, Project } from '../core/model';
+import { cutsInto } from '../core/cuts';
 
 beforeAll(async () => { await initPhysics(); });
 
@@ -30,6 +31,19 @@ describe('pin hinge built from parts', () => {
     const p = pinHingeExample();
     expect(p.joints!.every((j) => j.kind === 'fused')).toBe(true);
     expect(p.joints!.some((j) => j.a === 'pin' && j.b.startsWith('knuckle'))).toBe(false); // the pin is loose
+  });
+
+  it('the knuckles are solid metal drilled through: the pin sits in real holes', () => {
+    const p = pinHingeExample();
+    for (const k of ['knuckleL', 'knuckleR', 'knuckleTop']) {
+      expect((p.nodes[k] as Part).shell.hollow).toBe(false);
+      expect(cutsInto(p, k)).toHaveLength(1);
+    }
+    // without the holes, the pin would sit inside solid knuckles — impossible, and reported
+    const undrilled = pinHingeExample();
+    for (const h of ['holeL', 'holeR', 'holeTop']) { delete undrilled.nodes[h]; undrilled.children.root = undrilled.children.root.filter((x) => x !== h); }
+    const withPin = splitJoined(undrilled, checkInterference(undrilled)).overlaps.filter(([a, b]) => a === 'pin' || b === 'pin').map(([a, b]) => (a === 'pin' ? b : a)).sort();
+    expect(withPin).toEqual(['knuckleL', 'knuckleR', 'knuckleTop']);
   });
 
   it('is clean geometry: no part overlaps another unless they are fused (clearance is real)', () => {
@@ -120,7 +134,10 @@ describe('pin hinge built from parts', () => {
   });
 
   it('hand: pulling the pin out along its axis — stoppers stop it; without them it comes out', () => {
-    const along = (f: THREE.Vector3) => f.clone().add(new THREE.Vector3(0, 0, 80));
+    // The hand is a 1 Hz spring for a ≤100 g part: ≈ 4 N per metre of drag. The top leaf's weight presses
+    // the pin, so friction holds it with ≈ 0.3–0.4 N (μ 0.575 × the share of ≈ 0.7 N the pin carries).
+    // Dragging 80 mm (0.3 N) doesn't beat that — like a real stuck pin. Dragging 250 mm (≈ 1 N) does.
+    const along = (f: THREE.Vector3) => f.clone().add(new THREE.Vector3(0, 0, 250));
     const withStops = pullFor(pinHingeExample(), 'pin', (s) => pos(s, 'pin'), along);
     expect(pos(withStops, 'pin').z).toBeLessThan(2.5 + 0.5 + 3 * CONTACT_ACCURACY_MM);
     withStops.dispose();

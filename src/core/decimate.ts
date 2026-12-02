@@ -189,3 +189,133 @@ function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: n
   const den = 1 / (va + vb + vc), v = vb * den, w = vc * den;
   return at(ax + abx * v + acx * w, ay + aby * v + acy * w, az + abz * v + acz * w);
 }
+
+/**
+ * Split a closed triangle mesh until no edge is longer than `h`, always splitting an edge in both
+ * triangles that share it (longest edge first, Rivara bisection) — so the surface stays watertight.
+ * Splitting each triangle on its own leaves corners in the middle of a neighbour's edge (T-junctions):
+ * the coupled flow then sees cracks, and an edge the air should leave from has no neighbour across it.
+ * Stops early after `maxTris` triangles.
+ */
+export function splitConforming(tris: Float64Array, h: number | ((x: number, y: number, z: number) => number), maxTris = Infinity): Float64Array {
+  const hAt = typeof h === 'number' ? () => h : h;
+  const nT0 = tris.length / 9;
+  const weld = 1e-9;
+  const ids = new Map<string, number>();
+  const P: number[] = [];
+  const T: number[] = [];
+  for (let t = 0; t < nT0; t++) for (let k = 0; k < 3; k++) {
+    const o = 9 * t + 3 * k;
+    const key = `${Math.round(tris[o] / weld)},${Math.round(tris[o + 1] / weld)},${Math.round(tris[o + 2] / weld)}`;
+    let id = ids.get(key);
+    if (id === undefined) { id = P.length / 3; ids.set(key, id); P.push(tris[o], tris[o + 1], tris[o + 2]); }
+    T.push(id);
+  }
+  const ek = (i: number, j: number) => (i < j ? i * 4194304 + j : j * 4194304 + i);
+  const edgeTris = new Map<number, number[]>();
+  const addTri = (t: number) => { for (let k = 0; k < 3; k++) { const e = ek(T[3 * t + k], T[3 * t + (k + 1) % 3]); const l = edgeTris.get(e); if (l) l.push(t); else edgeTris.set(e, [t]); } };
+  const dropTri = (t: number) => { for (let k = 0; k < 3; k++) { const e = ek(T[3 * t + k], T[3 * t + (k + 1) % 3]); const l = edgeTris.get(e)!; l.splice(l.indexOf(t), 1); if (!l.length) edgeTris.delete(e); } };
+  const len = (i: number, j: number) => Math.hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1], P[3 * i + 2] - P[3 * j + 2]);
+  for (let t = 0; t < nT0; t++) addTri(t);
+  // heap of edges by length (lazy: an edge that no longer exists is skipped)
+  const heap: [number, number, number][] = [];
+  const push = (e: [number, number, number]) => { heap.push(e); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] >= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] > heap[m][0]) m = l; if (r < heap.length && heap[r][0] > heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const tooLong = (i: number, j: number, l: number) => l > hAt((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2, (P[3 * i + 2] + P[3 * j + 2]) / 2);
+  for (const e of edgeTris.keys()) { const i = Math.floor(e / 4194304), j = e % 4194304, l = len(i, j); if (tooLong(i, j, l)) push([l, i, j]); }
+  let nT = nT0;
+  while (heap.length && nT < maxTris) {
+    const [, i, j] = pop();
+    const owners = edgeTris.get(ek(i, j));
+    if (!owners) continue;
+    const m = P.length / 3;
+    P.push((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2, (P[3 * i + 2] + P[3 * j + 2]) / 2);
+    for (const t of [...owners]) {
+      dropTri(t);
+      // the triangle's corners in order, rotated so the split edge is (a, b)
+      let k = 0;
+      while (!((T[3 * t + k] === i && T[3 * t + (k + 1) % 3] === j) || (T[3 * t + k] === j && T[3 * t + (k + 1) % 3] === i))) k++;
+      const a = T[3 * t + k], b = T[3 * t + (k + 1) % 3], c = T[3 * t + (k + 2) % 3];
+      T[3 * t] = a; T[3 * t + 1] = m; T[3 * t + 2] = c;
+      const u = T.length / 3;
+      T.push(m, b, c);
+      addTri(t); addTri(u);
+      nT++;
+      for (const [x, y] of [[a, m], [m, b], [m, c]]) { const l = len(x, y); if (tooLong(x, y, l)) push([l, x, y]); }
+    }
+  }
+  // needles (one corner > 170°: three corners almost in a line) appear where the long side of a thin strip
+  // is halved; on a flat surface, flip the edge under the needle's big corner (same surface, no needle).
+  // On a crease they stay: their normals are exact, they are only thin
+  const cosNeedle = Math.cos((170 * Math.PI) / 180);
+  const bigCorner = (t: number) => {
+    for (let k = 0; k < 3; k++) {
+      const a = T[3 * t + k], b = T[3 * t + (k + 1) % 3], c = T[3 * t + (k + 2) % 3];
+      const ux = P[3 * b] - P[3 * a], uy = P[3 * b + 1] - P[3 * a + 1], uz = P[3 * b + 2] - P[3 * a + 2];
+      const wx = P[3 * c] - P[3 * a], wy = P[3 * c + 1] - P[3 * a + 1], wz = P[3 * c + 2] - P[3 * a + 2];
+      if ((ux * wx + uy * wy + uz * wz) / (Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz) || 1) < cosNeedle) return k;
+    }
+    return -1;
+  };
+  for (let pass = 0; pass < 4; pass++) {
+    let flipped = 0;
+    for (let t = 0; t < T.length / 3; t++) {
+      const k = bigCorner(t);
+      if (k < 0) continue;
+      // big corner c at k; the edge across it is (b, d) in t = (c, b, d)
+      const c = T[3 * t + k], b = T[3 * t + (k + 1) % 3], d = T[3 * t + (k + 2) % 3];
+      const owners = edgeTris.get(ek(b, d));
+      const u = owners?.find((x) => x !== t);
+      if (u === undefined || owners!.length !== 2) continue;
+      let e = -1;
+      for (let j = 0; j < 3; j++) { const x = T[3 * u + j]; if (x !== b && x !== d) e = x; }
+      if (e < 0 || e === c || edgeTris.has(ek(c, e))) continue;
+      // only on a flat surface: across a crease the flip would move the surface
+      const nrm = (x: number, y: number, z: number) => { const ux = P[3 * y] - P[3 * x], uy = P[3 * y + 1] - P[3 * x + 1], uz = P[3 * y + 2] - P[3 * x + 2], wx = P[3 * z] - P[3 * x], wy = P[3 * z + 1] - P[3 * x + 1], wz = P[3 * z + 2] - P[3 * x + 2]; const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx]; const l = Math.hypot(n[0], n[1], n[2]) || 1; return [n[0] / l, n[1] / l, n[2] / l]; };
+      const n1 = nrm(c, b, d), n2 = nrm(d, b, e);
+      if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] < 0.9999) continue;
+      dropTri(t); dropTri(u);
+      // t = (c, b, d) and u = (d, b, e) wind the quad c → b → e → d; flipped: (c, b, e) and (c, e, d)
+      T[3 * t] = c; T[3 * t + 1] = b; T[3 * t + 2] = e;
+      T[3 * u] = c; T[3 * u + 1] = e; T[3 * u + 2] = d;
+      addTri(t); addTri(u);
+      flipped++;
+    }
+    if (!flipped) break;
+  }
+  const out = new Float64Array(T.length * 3);
+  for (let q = 0; q < T.length; q++) { out[3 * q] = P[3 * T[q]]; out[3 * q + 1] = P[3 * T[q] + 1]; out[3 * q + 2] = P[3 * T[q] + 2]; }
+  return out;
+}
+
+/** Sharp edges of a triangle mesh (faces meeting at more than `deg`), as segments (6 numbers each). */
+export function sharpEdges(tris: Float64Array, deg = 30): Float64Array {
+  const key = (o: number) => `${Math.round(tris[o] * 1e9)},${Math.round(tris[o + 1] * 1e9)},${Math.round(tris[o + 2] * 1e9)}`;
+  const nrm = (t: number) => { const o = 9 * t; const ux = tris[o + 3] - tris[o], uy = tris[o + 4] - tris[o + 1], uz = tris[o + 5] - tris[o + 2], wx = tris[o + 6] - tris[o], wy = tris[o + 7] - tris[o + 1], wz = tris[o + 8] - tris[o + 2]; const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx]; const l = Math.hypot(n[0], n[1], n[2]) || 1; return [n[0] / l, n[1] / l, n[2] / l]; };
+  const seen = new Map<string, number>();
+  const out: number[] = [];
+  const c = Math.cos((deg * Math.PI) / 180);
+  for (let t = 0; t < tris.length / 9; t++) for (let k = 0; k < 3; k++) {
+    const a = 9 * t + 3 * k, b = 9 * t + 3 * ((k + 1) % 3);
+    const ka = key(a), kb = key(b), e = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+    const o = seen.get(e);
+    if (o === undefined) { seen.set(e, t); continue; }
+    const n1 = nrm(o), n2 = nrm(t);
+    if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] < c) out.push(tris[a], tris[a + 1], tris[a + 2], tris[b], tris[b + 1], tris[b + 2]);
+  }
+  return Float64Array.from(out);
+}
+
+/** Distance from P to the nearest of the segments (6 numbers each). */
+export function distToSegments(x: number, y: number, z: number, s: Float64Array): number {
+  let best = Infinity;
+  for (let o = 0; o < s.length; o += 6) {
+    const ex = s[o + 3] - s[o], ey = s[o + 4] - s[o + 1], ez = s[o + 5] - s[o + 2];
+    const px = x - s[o], py = y - s[o + 1], pz = z - s[o + 2];
+    const l2 = ex * ex + ey * ey + ez * ez;
+    const u = l2 > 0 ? Math.max(0, Math.min(1, (px * ex + py * ey + pz * ez) / l2)) : 0;
+    const d = Math.hypot(px - u * ex, py - u * ey, pz - u * ez);
+    if (d < best) best = d;
+  }
+  return best;
+}

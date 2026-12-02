@@ -9,10 +9,11 @@ beforeAll(async () => { await initPhysics(); });
 const proc = (globalThis as { process?: { env: Record<string, string | undefined> } }).process;
 const AIR = { rho: 1.225, mu: 1.789e-5 };
 
-function run(pitchDeg: number, seconds: number, wind = 8) {
+function run(pitchDeg: number, seconds: number, wind = 8, startRpm = 0) {
   const scene = buildSimScene(turbineExample({ pitchDeg, wind }));
   const sim = new Simulation(scene, { gravity: 9.80665, ground: false, air: { ...AIR, wind: [wind, 0, 0] } });
   const rotor = scene.bodyOfPart.get('hub')!;
+  if (startRpm) sim.spin(rotor, [(startRpm * 2 * Math.PI) / 60, 0, 0]);
   const trace: { t: number; w: number; off: number }[] = [];
   for (let i = 0; i < seconds * 10; i++) {
     sim.advance(0.1);
@@ -35,6 +36,18 @@ describe.runIf(!!proc?.env.REPORT)('turbine report', () => {
 
 const rpm = (w: number) => (w * 60) / (2 * Math.PI);
 const endRpm = (r: ReturnType<typeof run>) => { const v = rpm(r.trace[r.trace.length - 1].w); r.sim.dispose(); return v; };
+
+describe.runIf(!!proc?.env.REPORT)('turbine report: flicked into the attached range', () => {
+  it('prints where it settles from a fast start', { timeout: 600000 }, () => {
+    for (const start of [700, 1000, 1400]) {
+      const t0 = performance.now();
+      const { trace, sim } = run(30, 6, 8, start);
+      const f = [...sim.flows.values()][0];
+      console.log(`start ${start} rpm: ` + trace.filter((_, i) => i % 6 === 5).map((r) => `${r.t.toFixed(1)}s ${rpm(r.w).toFixed(0)}`).join(' '), ` | λmid ${(trace[trace.length - 1].w * 0.112 / 8).toFixed(2)} | CPU ${(performance.now() - t0).toFixed(0)} ms, solves ${f?.solves} (${f?.solveMs.toFixed(0)} ms)`);
+      sim.dispose();
+    }
+  });
+});
 
 describe('turbine from parts (#45): it spins only because air pushes on pitched blades', () => {
   it('pitched blades spin up; reversing the pitch reverses the spin', { timeout: 120000 }, () => {

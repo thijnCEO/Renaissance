@@ -154,6 +154,18 @@ function basis(k: number, rx: number, ry: number, rz: number): Vec3 {
   }
 }
 
+/** Spin of the oncoming air relative to its travel, 1/m: ω/|Q| (body frame). The air reaching a point r
+ *  moves along Q̂ + r × Ω — a spinning part meets the air of its own motion, so its wake leaves along that
+ *  and winds into a spiral downstream (the air carried past a part that keeps turning). Zero: straight. */
+export type Spin = Vec3;
+const NO_SPIN: Spin = [0, 0, 0];
+/** Direction of the air at r: Q̂ + r × Ω, unit. */
+export function airDir(dir: Vec3, spin: Spin, x: number, y: number, z: number): Vec3 {
+  const qx = dir[0] + (y * spin[2] - z * spin[1]), qy = dir[1] + (z * spin[0] - x * spin[2]), qz = dir[2] + (x * spin[1] - y * spin[0]);
+  const l = Math.hypot(qx, qy, qz) || 1;
+  return [qx / l, qy / l, qz / l];
+}
+
 /** A wake layout: the sharp edges air leaves from, for one direction of the oncoming air. */
 /** `te`: the direction the trailing edge points (downstream along its faces): the bisector of a sharp
  *  edge, or the back face's normal for a blunt tail. */
@@ -185,11 +197,11 @@ export const THIN_BASE_ELONGATION = 3;
  * of the air (and the lift) would leak through the gap. A wide back face (a sheet falling face-on) keeps
  * one wake per edge: the air breaks away all around it.
  */
-export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array): { wakes: WakeEdge[]; ties: [number, number, number][] } {
+export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array, spin: Spin = NO_SPIN): { wakes: WakeEdge[]; ties: [number, number, number][] } {
   const ties: [number, number, number][] = [];
-  const raw = rawTrailingEdges(m, dir, verts);
+  const raw = rawTrailingEdges(m, dir, verts, spin);
   const n = m.n, dotN = (a: number, b: number) => n[3 * a] * n[3 * b] + n[3 * a + 1] * n[3 * b + 1] + n[3 * a + 2] * n[3 * b + 2];
-  const facing = (a: number) => n[3 * a] * dir[0] + n[3 * a + 1] * dir[1] + n[3 * a + 2] * dir[2];
+  const facing = (a: number) => { const d = airDir(dir, spin, m.c[3 * a], m.c[3 * a + 1], m.c[3 * a + 2]); return n[3 * a] * d[0] + n[3 * a + 1] * d[1] + n[3 * a + 2] * d[2]; };
   const cosSharp = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180);
   const mid = (w: WakeEdge): Vec3 => [(w.v0[0] + w.v1[0]) / 2, (w.v0[1] + w.v1[1]) / 2, (w.v0[2] + w.v1[2]) / 2];
   const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -246,7 +258,7 @@ export function trailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array): { w
   return { wakes: out, ties };
 }
 
-function rawTrailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array): WakeEdge[] {
+function rawTrailingEdges(m: PanelMesh, dir0: Vec3, verts: Float64Array, spin: Spin): WakeEdge[] {
   const out: WakeEdge[] = [];
   const cosSharp = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180), cosTrail = Math.cos((TRAILING_WITHIN_DEG * Math.PI) / 180);
   for (let e = 0; e < m.edges.length; e += 4) {
@@ -261,8 +273,10 @@ function rawTrailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array): WakeEdg
     const bx = n[3 * p] + n[3 * q], by = n[3 * p + 1] + n[3 * q + 1], bz = n[3 * p + 2] + n[3 * q + 2];
     const bl = Math.hypot(bx, by, bz);
     if (bl < 1e-9) continue;                               // a knife edge (zero thickness): shed both ways, skip
-    if ((bx * dir[0] + by * dir[1] + bz * dir[2]) / bl < cosTrail) continue;
     const i0 = m.edges[e + 2], i1 = m.edges[e + 3];
+    // the air this edge itself meets (a spinning part: mostly the air of its own motion)
+    const dir = airDir(dir0, spin, (verts[3 * i0] + verts[3 * i1]) / 2, (verts[3 * i0 + 1] + verts[3 * i1 + 1]) / 2, (verts[3 * i0 + 2] + verts[3 * i1 + 2]) / 2);
+    if ((bx * dir[0] + by * dir[1] + bz * dir[2]) / bl < cosTrail) continue;
     // air leaving here must have somewhere to go: an edge whose downstream path runs straight back into
     // the body (the upstream rim of a drilled hole, an inside corner of a slot) sheds nothing
     const mx = (verts[3 * i0] + verts[3 * i1]) / 2 + (bx / bl) * 1e-4, my = (verts[3 * i0 + 1] + verts[3 * i1 + 1]) / 2 + (by / bl) * 1e-4, mz = (verts[3 * i0 + 2] + verts[3 * i1 + 2]) / 2 + (bz / bl) * 1e-4;
@@ -273,6 +287,42 @@ function rawTrailingEdges(m: PanelMesh, dir: Vec3, verts: Float64Array): WakeEdg
     out.push({ up: p, down: q, v0: [verts[3 * i0], verts[3 * i0 + 1], verts[3 * i0 + 2]], v1: [verts[3 * i1], verts[3 * i1 + 1], verts[3 * i1 + 2]], te: [bx / bl, by / bl, bz / bl], thin: dot < -Math.cos((THIN_EDGE_DEG * Math.PI) / 180) });
   }
   return out;
+}
+
+/** How far downstream (in body sizes) the wake is traced along the air before it continues straight. */
+export const WAKE_TRACE_SIZES = 3;
+/** Most steps per traced wake line (each step is a strip of two triangles in every equation). */
+export const WAKE_MAX_STEPS = 96;
+
+/**
+ * A line of air leaving point p0: it moves with the oncoming air, dr/ds = Q̂ + r × Ω (unit speed along s).
+ * Straight when nothing spins. Behind a spinning part it winds into a helix whose pitch is set by the
+ * wind and the spin. Steps start at a panel size and grow (the far wake matters less); after
+ * WAKE_TRACE_SIZES body sizes downstream the caller carries it on straight to the far end.
+ * Not included: the wake's own induced speed (a real turbine's wake slows and widens, a propeller's
+ * speeds up and narrows) — a prescribed wake.
+ */
+function wakeLine(p0: Vec3, dir: Vec3, spin: Spin, m: PanelMesh, cache: Map<string, Vec3[]>): Vec3[] {
+  const key = `${p0[0]},${p0[1]},${p0[2]}`;
+  let pts = cache.get(key);
+  if (pts) return pts;
+  pts = [p0];
+  if (spin[0] !== 0 || spin[1] !== 0 || spin[2] !== 0) {
+    let p = p0, ds = m.h / 2;
+    const reach = WAKE_TRACE_SIZES * m.size;
+    for (let k = 0; k < WAKE_MAX_STEPS; k++) {
+      // RK4 along the air
+      const f = (q: Vec3) => airDir(dir, spin, q[0], q[1], q[2]);
+      const k1 = f(p), k2 = f([p[0] + k1[0] * ds / 2, p[1] + k1[1] * ds / 2, p[2] + k1[2] * ds / 2]);
+      const k3 = f([p[0] + k2[0] * ds / 2, p[1] + k2[1] * ds / 2, p[2] + k2[2] * ds / 2]), k4 = f([p[0] + k3[0] * ds, p[1] + k3[1] * ds, p[2] + k3[2] * ds]);
+      p = [0, 1, 2].map((j) => p[j] + (ds / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j])) as Vec3;
+      pts.push(p);
+      if ((p[0] - p0[0]) * dir[0] + (p[1] - p0[1]) * dir[1] + (p[2] - p0[2]) * dir[2] > reach) break;
+      ds = Math.min(ds * 1.15, m.size / 4);
+    }
+  }
+  cache.set(key, pts);
+  return pts;
 }
 
 export interface PanelSolution {
@@ -286,7 +336,7 @@ export interface PanelSolution {
  * Solve the six basis flows for one wake layout (air arriving along `dir`, body frame).
  * Cost: N² influence terms + N³/3 for the factorisation — done once per layout, not per step.
  */
-export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLength?: number, layout?: ReturnType<typeof trailingEdges>): PanelSolution {
+export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLength?: number, layout?: ReturnType<typeof trailingEdges>, spin: Spin = NO_SPIN): PanelSolution {
   const N = m.count;
   const A = new Float64Array(N * N);
   const rhs = Array.from({ length: 6 }, () => new Float64Array(N));
@@ -307,17 +357,24 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
     }
   }
   // wakes: a doublet sheet from each trailing edge, straight downstream, strength μ_up − μ_down
-  const { wakes, ties } = layout ?? trailingEdges(m, dir, verts);
+  const { wakes, ties } = layout ?? trailingEdges(m, dir, verts, spin);
   const L = wakeLength ?? 30 * m.size;
+  const traces = new Map<string, Vec3[]>();
   const quad = new Float64Array(9);
   for (const w of wakes) {
-    // order the edge like the upstream-side panel winds it, so the sheet's normal continues that panel's
-    const far0: Vec3 = [w.v0[0] + dir[0] * L, w.v0[1] + dir[1] * L, w.v0[2] + dir[2] * L];
-    const far1: Vec3 = [w.v1[0] + dir[0] * L, w.v1[1] + dir[1] * L, w.v1[2] + dir[2] * L];
-    const tris = [[w.v1, w.v0, far0], [w.v1, far0, far1]];
+    // the sheet follows the air from each end of the edge (a spiral behind a spinning part); order the edge
+    // like the upstream-side panel winds it, so the sheet's normal continues that panel's
+    // the two lines can need different numbers of steps to get downstream: use the common traced part of
+    // both, then carry on straight to the far end
+    const l0 = wakeLine(w.v0, dir, spin, m, traces), l1 = wakeLine(w.v1, dir, spin, m, traces);
+    const k = Math.min(l0.length, l1.length);
+    const far = (p: Vec3): Vec3 => [p[0] + dir[0] * L, p[1] + dir[1] * L, p[2] + dir[2] * L];
+    const t0 = [...l0.slice(0, k), far(l0[k - 1])], t1 = [...l1.slice(0, k), far(l1[k - 1])];
+    const tris: Vec3[][] = [];
+    for (let j = 0; j + 1 < t0.length; j++) tris.push([t1[j], t0[j], t0[j + 1]], [t1[j], t0[j + 1], t1[j + 1]]);
     for (let i = 0; i < N; i++) {
       let om = 0;
-      for (const t of tris) { quad.set([...t[0], ...t[1], ...t[2]]); om += solidAngle(m.c[3 * i], m.c[3 * i + 1], m.c[3 * i + 2], quad, 0); }
+      for (const t of tris) { quad.set(t[0], 0); quad.set(t[1], 3); quad.set(t[2], 6); om += solidAngle(m.c[3 * i], m.c[3 * i + 1], m.c[3 * i + 2], quad, 0); }
       A[i * N + w.up] += om / FOUR_PI;
       A[i * N + w.down] -= om / FOUR_PI;
     }

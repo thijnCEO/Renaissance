@@ -353,6 +353,15 @@ export class Simulation {
     this.bi.AddImpulse(id, this.tv);
   }
 
+  /** Set a body turning (rad/s, world) — a flick of the hand. */
+  spin(bodyId: string, omega: Vec3) {
+    const id = this.bodies.get(bodyId);
+    if (!id) return;
+    this.tv.Set(omega[0], omega[1], omega[2]);
+    this.bi.SetAngularVelocity(id, this.tv);
+    this.bi.ActivateBody(id);
+  }
+
   /** Current world matrix of a part, in mm. */
   partMatrix(partId: string, out = new THREE.Matrix4()): THREE.Matrix4 | null {
     const bid = this.scene.bodyOfPart.get(partId);

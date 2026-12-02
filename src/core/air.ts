@@ -72,6 +72,8 @@ export interface AirOptions {
   perPart?: boolean;
   /** scale the impact pressure part by part (1 = all of it); friction is never scaled */
   pressureScale?: Float64Array;
+  /** scale the impact pressure face by face (on top of pressureScale) */
+  faceScale?: Float64Array;
 }
 
 /**
@@ -108,6 +110,7 @@ export function airLoad(f: Faces, air: AirProps, wind: Vec3, vel: Vec3, omega: V
     let p = 0;
     if (un < 0) p = 0.5 * air.rho * un * un;            // = q·cos²θ
     if (opts.pressureScale) p *= opts.pressureScale[f.part[i]];
+    if (opts.faceScale) p *= opts.faceScale[i];
     let fx = -nx * p * a[i], fy = -ny * p * a[i], fz = -nz * p * a[i];
     // friction: along the air sliding past the face
     const tx = ux - un * nx, ty = uy - un * ny, tz = uz - un * nz;

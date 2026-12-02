@@ -45,3 +45,16 @@ describe('decimate: fewer panels, same shape', () => {
     expect(fine).toBeGreaterThan(coarse);
   });
 });
+
+import { splitConforming } from './decimate';
+describe('splitConforming: finer panels without cracks', () => {
+  it('splits a box until no edge is longer than h, and stays closed (no T-junctions)', () => {
+    const t = soup({ kind: 'box', width: 40, height: 200, depth: 2, fillet: 0 } as Shape);
+    const d = splitConforming(t, 20);
+    let longest = 0;
+    for (let i = 0; i < d.length; i += 9) for (let k = 0; k < 3; k++) { const a = i + 3 * k, b = i + 3 * ((k + 1) % 3); longest = Math.max(longest, Math.hypot(d[a] - d[b], d[a + 1] - d[b + 1], d[a + 2] - d[b + 2])); }
+    expect(longest).toBeLessThanOrEqual(20);
+    expect(closed(d)).toBe(true);
+    expect(volume(d)).toBeCloseTo(40 * 200 * 2, 3);
+  });
+});

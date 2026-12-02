@@ -554,3 +554,8 @@ Attached brief (verbatim):
 > and why simplify? wouldnt it work?
 
 **Interpretation:** why merge surface triangles for the air. **Answer given:** the coupled solve costs ~N³, so 2030 pieces is ~30× the work of 666 and took seconds — session 4 therefore switched the coupled air off above 1600 pieces, so the turbine got none at all. 1886 of its 2030 pieces were the screen's 72-sided shaft/hub; the blades had 144. Merging only where the surface moves < 0.25 mm (air can't feel that) leaves 666 pieces, ~120 per blade. **Outcome:** `core/decimate.ts` built and tested, but kept off in Play/readouts for now: measured that with coupled air on and straight wakes, flat blades get fake lift and jitter (−142…+209 rpm). It goes on together with helical wakes.
+
+### 68
+> go on with the spiral wakes
+
+**Interpretation:** build plan step 1, helical (spiral) wakes. **Outcome (in progress):** wakes now follow the air each trailing edge meets (wind + its own motion), traced as streamlines; checked on a plate on a 20 m spinning arm (same lift as in straight air, 0.172 vs 0.172; the old straight wake gave −0.360). Isolated and three clean blades give the right turning force and stop where blade-element theory says (≈ 920 rpm). The turbine's own mesh still gives the wrong sign — being fixed; the new mesh pipeline stays switched off until it does.

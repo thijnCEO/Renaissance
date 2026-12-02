@@ -99,3 +99,34 @@ describe.runIf(REPORT)('panel spike: profiles', () => {
     }
   });
 });
+
+describe('panel method: spinning parts meet the air of their own motion (helical wakes)', () => {
+  // A plate far out on a spinning arm meets almost uniform air: its own speed Rω sideways plus a slow
+  // wind along the axis. Lift must equal the lift of the same plate meeting that air in a straight line.
+  // This settles the signs of the spin terms (a wrong sign would turn lift into push-down or none).
+  it('a plate 20 m out on a spinning arm lifts like the same plate in straight air', () => {
+    const a = (4 * Math.PI) / 180, R = 20;
+    const base = trisOf(new THREE.BoxGeometry(0.3, 0.006, 0.9, 16, 1, 8));
+    const straight = liftOf(base, 4, 0.27).CL;
+    const t = Float64Array.from(base);
+    for (let i = 2; i < t.length; i += 3) t[i] += R;              // span along z, centred 20 m from the y axis
+    const { mesh, verts } = panelMesh(t, new Int32Array(t.length / 9));
+    // air at the plate: Q (along the axis, +y) + r × ω = sin a ŷ + R ẑ × ω ŷ = sin a ŷ − Rω x̂  →  want cos a x̂
+    const Q: [number, number, number] = [0, Math.sin(a), 0], w: [number, number, number] = [0, -Math.cos(a) / R, 0];
+    const dir: [number, number, number] = [0, 1, 0], spin: [number, number, number] = [0, w[1] / Math.sin(a), 0];
+    const sol = solvePanels(mesh, verts, dir, undefined, undefined, spin);
+    const p = panelPressures(mesh, sol, 2, Q, w);
+    let fx = 0, fy = 0;
+    for (let i = 0; i < mesh.count; i++) { fx -= mesh.n[3 * i] * p[i] * mesh.a[i]; fy -= mesh.n[3 * i + 1] * p[i] * mesh.a[i]; }
+    const CL = (-Math.sin(a) * fx + Math.cos(a) * fy) / 0.27;
+    // and the same arm with a straight (wrong) wake: the trailing edge sheds along the axis, not along the air
+    const wrong = solvePanels(mesh, verts, dir);
+    const pw = panelPressures(mesh, wrong, 2, Q, w);
+    let gx = 0, gy = 0;
+    for (let i = 0; i < mesh.count; i++) { gx -= mesh.n[3 * i] * pw[i] * mesh.a[i]; gy -= mesh.n[3 * i + 1] * pw[i] * mesh.a[i]; }
+    const CLw = (-Math.sin(a) * gx + Math.cos(a) * gy) / 0.27;
+    if (REPORT) console.log(`spinning arm: CL ${CL.toFixed(3)} (straight air ${straight.toFixed(3)}), wakes ${sol.wakes.length}; with a straight wake along the axis CL ${CLw.toFixed(3)}, wakes ${wrong.wakes.length}`);
+    expect(sol.wakes.length).toBeGreaterThan(0);
+    expect(Math.abs(CL / straight - 1)).toBeLessThan(0.08);
+  });
+});

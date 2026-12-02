@@ -15,20 +15,25 @@
 
 import type { Vec3 } from './math';
 import { airLoad, type AirLoad, type AirProps, type Faces } from './air';
-import { panelMesh, solvePanels, panelPressures, trailingEdges, type PanelMesh, type PanelSolution } from './panel';
+import { panelMesh, solvePanels, panelPressures, trailingEdges, type PanelMesh, type PanelSolution, type Spin } from './panel';
 
 export const STALL_START_DEG = 12, STALL_END_DEG = 18;
 /** Wind directions closer than this share one solved wake layout (the expensive step). */
 const DIR_BIN_DEG = 7.5;
 /** Above this many panels the N³ solve takes seconds in the browser: the body keeps the per-face push only. */
 const MAX_PANELS = 1600;
-/** The wakes are laid out straight downstream of the body's own relative wind. A part whose own air
- *  (spin included) differs from that by more than this is treated as broken-away flow — the solved
- *  wake would point the wrong way for it (a fast-spinning blade's wake is a helix: next step). */
-const WAKE_VALID_DEG = 30;
-/** Needle panels (one corner angle above 170°: three corners nearly in a line) are left out of the coupled
- *  flow; they still feel the per-face push. */
-const NEEDLE_COS = Math.cos((170 * Math.PI) / 180);
+/** The wakes are laid out along the air of a binned wind direction and spin. A trailing edge whose real
+ *  air (wind + its own motion) differs from the binned one by more than this is treated as broken-away
+ *  flow — the solved wake would leave it the wrong way. */
+const WAKE_VALID_DEG = 15;
+/** Spin binning. σ = |ω|·(size/2)/|Q| is how fast the body's rim moves compared with the air arriving:
+ *  below SPIN_MIN the wake is laid straight; above it, its size is binned in steps of SPIN_STEP (×) and its
+ *  axis like the wind's direction. */
+const SPIN_MIN = 0.02, SPIN_STEP = 1.1;
+/** Degenerate panels (one corner angle above 179°: three corners in a line, normal is noise) are left out
+ *  of the coupled flow; they still feel the per-face push. Thin panels along a sheet's 2 mm edge reach
+ *  ~175° and are fine (exact normals); dropping them left holes in the surface (session 5). */
+const NEEDLE_COS = Math.cos((179 * Math.PI) / 180);
 
 export interface FlowReport extends AirLoad {
   /** how attached the air is on each part (1 = fully, 0 = broken away) */
@@ -39,9 +44,7 @@ export class BodyFlow {
   private mesh: PanelMesh | null = null;
   private verts: Float64Array | null = null;
   private cache = new Map<string, PanelSolution>();
-  /** area-weighted centre of each part's faces (where its own relative wind is measured) */
-  private centres: Vec3[];
-  private layouts = new Map<string, { dir: Vec3; layout: ReturnType<typeof trailingEdges> }>();
+  private layouts = new Map<string, { dir: Vec3; spin: Spin; layout: ReturnType<typeof trailingEdges> }>();
   /** why the coupled flow is off for this body (null = on) */
   coupledOff: string | null = null;
   /** time spent solving wake layouts, ms (for the record) */
@@ -50,9 +53,6 @@ export class BodyFlow {
 
   /** @param faces fine faces (per-face push, friction); @param panels coarser faces with corners (coupled flow) */
   constructor(readonly faces: Faces, panels?: (Faces & { v?: Float64Array }) | null) {
-    const acc = faces.parts.map(() => [0, 0, 0, 0]);
-    for (let i = 0; i < faces.count; i++) { const a = acc[faces.part[i]], w = faces.a[i]; a[0] += faces.c[3 * i] * w; a[1] += faces.c[3 * i + 1] * w; a[2] += faces.c[3 * i + 2] * w; a[3] += w; }
-    this.centres = acc.map(([x, y, z, w]) => (w > 0 ? [x / w, y / w, z / w] : [0, 0, 0]) as Vec3);
     if (panels?.v && panels.count >= 4) {
       // slivers and needles (from cutting and re-triangulating) carry almost no area, but their normals are
       // numerically noisy (fake sharp edges) and they make the solve ill-conditioned: leave them out
@@ -79,17 +79,29 @@ export class BodyFlow {
     }
   }
 
-  /** Wind directions are binned: one wake layout (cheap) and one solve (expensive, only when needed) per bin. */
-  private bin(dir: Vec3) {
+  /** Wind direction and spin are binned: one wake layout (cheap) and one solve (expensive, only when
+   *  needed) per bin. The wakes follow the binned air: Q̂ + r × Ω with Ω = ω/|Q|. */
+  private bin(dir: Vec3, spin: Vec3) {
     const step = (DIR_BIN_DEG * Math.PI) / 180;
-    const th = Math.round(Math.acos(Math.max(-1, Math.min(1, dir[1]))) / step), ph = Math.round(Math.atan2(dir[2], dir[0]) / step);
-    const pole = th === 0 || th * step >= Math.PI - 1e-9;
-    const key = `${th},${pole ? 0 : ph}`;
+    const dirKey = (d: Vec3) => {
+      const th = Math.round(Math.acos(Math.max(-1, Math.min(1, d[1]))) / step), ph = Math.round(Math.atan2(d[2], d[0]) / step);
+      const pole = th === 0 || th * step >= Math.PI - 1e-9;
+      const T = th * step, P = pole ? 0 : ph * step;
+      return { key: `${th},${pole ? 0 : ph}`, d: [Math.sin(T) * Math.cos(P), Math.cos(T), Math.sin(T) * Math.sin(P)] as Vec3 };
+    };
+    const D = dirKey(dir);
+    const R = this.mesh!.size / 2, w = Math.hypot(...spin), sigma = w * R;
+    let key = D.key, S: Spin = [0, 0, 0];
+    if (sigma > SPIN_MIN) {
+      const A = dirKey([spin[0] / w, spin[1] / w, spin[2] / w]);
+      const k = Math.round(Math.log(sigma / SPIN_MIN) / Math.log(SPIN_STEP));
+      const sb = (SPIN_MIN * SPIN_STEP ** k) / R;
+      S = [A.d[0] * sb, A.d[1] * sb, A.d[2] * sb];
+      key += `|${A.key},${k}`;
+    }
     let l = this.layouts.get(key);
     if (!l) {
-      const T = th * step, P = pole ? 0 : ph * step;
-      const d: Vec3 = [Math.sin(T) * Math.cos(P), Math.cos(T), Math.sin(T) * Math.sin(P)];
-      l = { dir: d, layout: trailingEdges(this.mesh!, d, this.verts!) };
+      l = { dir: D.d, spin: S, layout: trailingEdges(this.mesh!, D.d, this.verts!, S) };
       if (this.layouts.size > 512) this.layouts.delete(this.layouts.keys().next().value!);
       this.layouts.set(key, l);
     }
@@ -99,7 +111,7 @@ export class BodyFlow {
     let s = this.cache.get(b.key);
     if (!s) {
       const t0 = performance.now();
-      s = solvePanels(this.mesh!, this.verts!, b.dir, undefined, b.layout);
+      s = solvePanels(this.mesh!, this.verts!, b.dir, undefined, b.layout, b.spin);
       this.solveMs += performance.now() - t0; this.solves++;
       if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value!);
       this.cache.set(b.key, s);
@@ -117,38 +129,61 @@ export class BodyFlow {
     const U = Math.hypot(...Q);
     const m = this.mesh;
     let bin: ReturnType<BodyFlow['bin']> | null = null;
+    // how attached the air is at every panel and face: from the nearest thin trailing edge of the same part
+    let panelAtt: Float64Array | null = null, faceAtt: Float64Array | null = null;
     if (m && air.rho > 0 && U > 1e-3) {
       const d: Vec3 = [Q[0] / U, Q[1] / U, Q[2] / U];
-      bin = this.bin(d);
-      // attachment of each part: from its thin trailing edges and the air that part itself meets (a spinning
-      // blade meets mostly the air of its own motion, Q + r × ω); the coupled solution is only trusted where
-      // its wakes were laid out within WAKE_VALID_DEG of that air
+      const spin: Vec3 = [omega[0] / U, omega[1] / U, omega[2] / U];
+      bin = this.bin(d, spin);
+      // attachment at each thin trailing edge, from the air that edge itself meets (wind + its own motion,
+      // Q + r × ω); trusted only where the binned wake was laid within WAKE_VALID_DEG of that air
       const deg = (x: number) => (Math.acos(Math.max(-1, Math.min(1, x))) * 180) / Math.PI;
-      const local = this.centres.map((c) => {
-        const q: Vec3 = [Q[0] + (c[1] * omega[2] - c[2] * omega[1]), Q[1] + (c[2] * omega[0] - c[0] * omega[2]), Q[2] + (c[0] * omega[1] - c[1] * omega[0])];
-        const l = Math.hypot(...q) || 1;
-        return [q[0] / l, q[1] / l, q[2] / l] as Vec3;
-      });
-      for (const w of bin.layout.wakes) {
+      const edges: { part: number; x: number; y: number; z: number; a: number }[] = [];
+      const b = bin;
+      for (const w of b.layout.wakes) {
         if (!w.te || !w.thin) continue;
-        const pa = m.part[w.up], dl = local[pa];
-        if (deg(dl[0] * bin.dir[0] + dl[1] * bin.dir[1] + dl[2] * bin.dir[2]) > WAKE_VALID_DEG) continue;
-        const ang = deg(dl[0] * w.te[0] + dl[1] * w.te[1] + dl[2] * w.te[2]);
-        const a = Math.max(0, Math.min(1, (STALL_END_DEG - ang) / (STALL_END_DEG - STALL_START_DEG)));
-        attached[pa] = Math.max(attached[pa], a);
+        const x = (w.v0[0] + w.v1[0]) / 2, y = (w.v0[1] + w.v1[1]) / 2, z = (w.v0[2] + w.v1[2]) / 2;
+        const ql = unit([Q[0] + (y * omega[2] - z * omega[1]), Q[1] + (z * omega[0] - x * omega[2]), Q[2] + (x * omega[1] - y * omega[0])]);
+        const qb = unit([b.dir[0] + (y * b.spin[2] - z * b.spin[1]), b.dir[1] + (z * b.spin[0] - x * b.spin[2]), b.dir[2] + (x * b.spin[1] - y * b.spin[0])]);
+        let a = 0;
+        if (deg(ql[0] * qb[0] + ql[1] * qb[1] + ql[2] * qb[2]) <= WAKE_VALID_DEG) {
+          const ang = deg(ql[0] * w.te[0] + ql[1] * w.te[1] + ql[2] * w.te[2]);
+          a = Math.max(0, Math.min(1, (STALL_END_DEG - ang) / (STALL_END_DEG - STALL_START_DEG)));
+        }
+        edges.push({ part: m.part[w.up], x, y, z, a });
+      }
+      if (edges.some((e) => e.a > 0)) {
+        const near = (c: Float64Array, part: Int32Array, n: number) => {
+          const out = new Float64Array(n);
+          for (let i = 0; i < n; i++) {
+            let best = Infinity;
+            for (const e of edges) {
+              if (e.part !== part[i]) continue;
+              const dd = (c[3 * i] - e.x) ** 2 + (c[3 * i + 1] - e.y) ** 2 + (c[3 * i + 2] - e.z) ** 2;
+              if (dd < best) { best = dd; out[i] = e.a; }
+            }
+          }
+          return out;
+        };
+        panelAtt = near(m.c, m.part, m.count);
+        faceAtt = near(this.faces.c, this.faces.part, this.faces.count);
+        // per part, for the report: area-weighted
+        const area = new Float64Array(nParts);
+        for (let i = 0; i < m.count; i++) { attached[m.part[i]] += panelAtt[i] * m.a[i]; area[m.part[i]] += m.a[i]; }
+        for (let k = 0; k < nParts; k++) attached[k] = area[k] > 0 ? attached[k] / area[k] : 0;
       }
     }
     // broken-away push (scaled down where air is attached) + friction everywhere
-    const scale = new Float64Array(nParts).map((_, i) => 1 - attached[i]);
-    const base = airLoad(this.faces, air, wind, vel, omega, origin, { perPart: opts.perPart, pressureScale: scale });
+    const scale = faceAtt ? faceAtt.map((a) => 1 - a) : undefined;
+    const base = airLoad(this.faces, air, wind, vel, omega, origin, { perPart: opts.perPart, faceScale: scale });
     const out: FlowReport = { ...base, attached };
-    if (!bin || !m || attached.every((a) => a === 0)) return out;
+    if (!bin || !m || !panelAtt) return out;
     const sol = this.solution(bin);
     // attached flow: potential-flow pressure on every panel (Q∞ at r = Q + r × ω)
     const p = panelPressures(m, sol, air.rho, Q, omega);
     let Fx = 0, Fy = 0, Fz = 0, Mx = 0, My = 0, Mz = 0;
     for (let i = 0; i < m.count; i++) {
-      const w = attached[m.part[i]];
+      const w = panelAtt[i];
       if (w === 0) continue;
       const f = -p[i] * m.a[i] * w;
       const fx = m.n[3 * i] * f, fy = m.n[3 * i + 1] * f, fz = m.n[3 * i + 2] * f;
@@ -162,3 +197,5 @@ export class BodyFlow {
     return out;
   }
 }
+
+const unit = (v: Vec3): Vec3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };

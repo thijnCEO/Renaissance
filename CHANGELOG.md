@@ -4,6 +4,9 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-01 (session 1)
 
+### Added — smart guides
+- While moving with the arrows/plane handles, the moving item soft-snaps (≈8 px) into line with other parts' centres on the axes being moved, with a dashed gilt guide and "Y centred on Body tube" label. Modifiers while dragging: ⌘ free (no snapping), ⌥ fine 0.1 mm, ⇧ coarse; rotation: ⇧ 15°, ⌘ free. Verified: dragging the battery's Y arrow snaps it from −10 to 0 (tube centre).
+
 ### Added — copy, paste, smart duplicate, patterns
 - `⌘C` / `⌘V` (paste in place) with subtree cloning that also copies the joints inside the copied parts.
 - **Smart duplicate**: `⌘D`, move/turn the copy, `⌘D` again repeats the same offset (serrated edges, rows of ribs).

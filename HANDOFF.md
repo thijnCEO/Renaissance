@@ -87,7 +87,7 @@ Original design notes (kept for reference):
 
 ### B. Alignment (owner: "how do I find the perfect middle?")
 - ✅ Align panel (multi-select → align centres to last selected, all axes or X/Y/Z). Still to do: distribute, align faces/edges.
-- **Smart guides** while dragging: soft snap to other parts' centres/faces within ~6 px, dashed gilt guide lines; modifiers: ⇧ coarse/hard snap, ⌥ fine (0.1 mm), ⌘ no snap (Canva/Figma-like). Pass snap targets into `ArmillaryGizmo`.
+- ✅ Smart guides (centres) + modifiers done. Next: snap to faces/edges too, guides for resize handles, declutter while dragging.
 - Declutter while dragging (hide dimensions/instruments).
 
 ### C. Modelling power

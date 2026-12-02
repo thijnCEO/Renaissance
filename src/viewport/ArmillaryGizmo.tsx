@@ -33,11 +33,15 @@ interface DragState {
   total: number;
 }
 
+export interface SnapTarget { p: THREE.Vector3; name: string }
+
 export function ArmillaryGizmo({
-  position, mode, onStart, onDrag, onEnd,
+  position, mode, onStart, onDrag, onEnd, snapTargets = [],
 }: {
   position: THREE.Vector3;
   mode: GizmoMode;
+  /** centres of other parts: moving items softly snap into line with them */
+  snapTargets?: SnapTarget[];
   onStart: () => void;
   onDrag: (d: GizmoDelta) => void;
   onEnd: () => void;
@@ -47,6 +51,7 @@ export function ArmillaryGizmo({
   const [hover, setHover] = useState<Handle | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [readout, setReadout] = useState<{ text: string; at: THREE.Vector3; sweep?: { i: number; start: number; angle: number } } | null>(null);
+  const [guides, setGuides] = useState<{ from: THREE.Vector3; to: THREE.Vector3; axis: number; name: string }[]>([]);
   const scaleRef = useRef(1);
 
   // Keep a constant on-screen size.
@@ -99,17 +104,42 @@ export function ArmillaryGizmo({
       let total = drag.total + wrap(raw - drag.lastAngle);
       drag.lastAngle = raw;
       drag.total = total;
-      const step = e.shiftKey ? 15 : 1;
-      total = THREE.MathUtils.degToRad(Math.round(THREE.MathUtils.radToDeg(total) / step) * step);
+      // ⇧ = hard 15° steps, ⌘ = completely free, otherwise whole degrees
+      if (!e.metaKey) {
+        const step = e.shiftKey ? 15 : 1;
+        total = THREE.MathUtils.degToRad(Math.round(THREE.MathUtils.radToDeg(total) / step) * step);
+      }
       onDrag({ kind: 'rotate', axis: a, angle: total });
       const startAngle = ringAngle(h.i, v0);
       setReadout({ text: `${RING_NAMES[h.i]} ${fmtSigned(THREE.MathUtils.radToDeg(total), 0)}°`, at: hit, sweep: { i: h.i, start: startAngle, angle: total } });
     } else {
       let delta = hit.clone().sub(start);
       if (h.type === 'axis') delta = AXES[h.i].clone().multiplyScalar(delta.dot(AXES[h.i]));
+      // modifiers: ⌘ free, ⌥ fine (0.1 mm), ⇧ coarse; grid snap when switched on
       const snap = useStore.getState().view.snap;
-      const step = snap > 0 ? (e.shiftKey ? snap * 10 : snap) : e.shiftKey ? 10 : 0.5;
-      delta.set(Math.round(delta.x / step) * step, Math.round(delta.y / step) * step, Math.round(delta.z / step) * step);
+      if (!e.metaKey) {
+        const step = e.altKey ? 0.1 : snap > 0 ? (e.shiftKey ? snap * 10 : snap) : e.shiftKey ? 10 : 0.5;
+        delta.set(Math.round(delta.x / step) * step, Math.round(delta.y / step) * step, Math.round(delta.z / step) * step);
+      }
+      // smart guides: soft-snap the moving centre into line with other parts' centres
+      const found: { from: THREE.Vector3; to: THREE.Vector3; axis: number; name: string }[] = [];
+      if (!e.metaKey && snapTargets.length) {
+        const free = h.type === 'axis' ? [h.i] : [0, 1, 2].filter((k) => k !== h.i);
+        const tol = 8 * (scaleRef.current / PIXELS); // ≈ 8 px in world units
+        const P = center.clone().add(delta);
+        for (const ax of free) {
+          let best: SnapTarget | null = null, bestD = tol;
+          for (const t of snapTargets) {
+            const d = Math.abs(t.p.getComponent(ax) - P.getComponent(ax));
+            if (d < bestD) { bestD = d; best = t; }
+          }
+          if (best) {
+            delta.setComponent(ax, best.p.getComponent(ax) - center.getComponent(ax));
+            found.push({ from: center.clone().add(delta), to: best.p.clone(), axis: ax, name: best.name });
+          }
+        }
+      }
+      setGuides(found);
       onDrag({ kind: 'translate', delta });
       const text = h.type === 'axis'
         ? `${AXIS_NAMES[h.i]} ${fmtSigned(delta.dot(AXES[h.i]), 1)} mm`
@@ -124,6 +154,7 @@ export function ArmillaryGizmo({
     (e.target as unknown as Element).releasePointerCapture?.(e.pointerId);
     setDrag(null);
     setReadout(null);
+    setGuides([]);
     setOrbit(true);
     onEnd();
   };
@@ -171,6 +202,14 @@ export function ArmillaryGizmo({
         {readout.text}
       </Html>
     )}
+    {guides.map((g, i) => (
+      <group key={i}>
+        <Line points={[g.from.toArray(), g.to.toArray()] as [number, number, number][]} color={theme3d.gilt} lineWidth={1.2} dashed dashSize={6} gapSize={4} depthTest={false} transparent renderOrder={1005} />
+        <Html position={g.to} className="gizmo-tag snap" style={{ transform: 'translate(10px, -10px)' }}>
+          {'XYZ'[g.axis]} centred on {g.name}
+        </Html>
+      </group>
+    ))}
     </>
   );
 }

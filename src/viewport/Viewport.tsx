@@ -13,7 +13,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { useStore, eulerFromMatrix } from '../app/store';
 import { useMass, useMaterials, useKernel } from '../app/derived';
 import { worldTransform, jointWorldPoint, type Part, type Project } from '../core/model';
-import { explodeOffsets } from './explode';
+import { explodeOffsets, nodeBounds } from './explode';
 import { m3, v3, type Vec3, type Mat3 } from '../core/math';
 import { getGeometry } from './geometry';
 import { worldMatrix } from './interference';
@@ -391,6 +391,17 @@ function Gizmo() {
     return { id, pos, quat };
   }), [ids, project]);
 
+  // centres of everything that isn't moving — smart-guide targets
+  const snapTargets = useMemo(() => {
+    const moving = new Set<string>();
+    const visit = (id: string) => { moving.add(id); (project.children[id] ?? []).forEach(visit); };
+    ids.forEach(visit);
+    const cache = new Map<string, THREE.Box3>();
+    return Object.values(project.nodes)
+      .filter((n) => n.type === 'part' && !moving.has(n.id))
+      .map((n) => ({ p: nodeBounds(project, n.id, cache).getCenter(new THREE.Vector3()), name: n.name }));
+  }, [ids, project]);
+
   if (!ids.length || mode === 'none') return null;
 
   if (mode === 'size') {
@@ -429,6 +440,7 @@ function Gizmo() {
     <ArmillaryGizmo
       position={shown}
       mode={mode}
+      snapTargets={snapTargets}
       onStart={() => {
         start.current = { pivot: pivot.clone(), items: worlds.map((w) => ({ id: w.id, pos: w.pos.clone(), quat: w.quat.clone() })) };
         useStore.getState().beginLive();

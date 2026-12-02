@@ -113,8 +113,11 @@ export const BINDINGS: Binding[] = [
   { group: 'Transform', keys: ['↑', '↓'], label: 'Nudge along Z', match: (e) => !cmd(e) && (e.key === 'ArrowUp' || e.key === 'ArrowDown'), run: (e) => nudge(2, (e.key === 'ArrowDown' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['PgUp', 'PgDn'], label: 'Nudge up / down (Y)', match: (e) => e.key === 'PageUp' || e.key === 'PageDown', run: (e) => nudge(1, (e.key === 'PageUp' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['[', ']'], label: 'Turn 15° about vertical (⇧ 5°)', match: (e) => !cmd(e) && (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}'), run: (e) => turn(1, (e.key === ']' || e.key === '}' ? -1 : 1) * (e.shiftKey ? 5 : 15)) },
-  { group: 'Transform', keys: ['Drag ⇧'], label: 'Snap while dragging (10 mm / 15°)', match: () => false, run: () => {} },
-  { group: 'Transform', keys: ['Drag ⌥'], label: 'Resize symmetrically', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Drag ⇧'], label: 'Coarse steps while dragging (10 mm / 15°)', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Drag ⌥'], label: 'Fine steps while dragging (0.1 mm)', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Drag ⌘'], label: 'No snapping at all while dragging', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Smart guides'], label: 'Moving parts snap into line with other parts’ centres', match: () => false, run: () => {} },
+  { group: 'Transform', keys: ['Resize ⌥'], label: 'Resize symmetrically (push/pull handles)', match: () => false, run: () => {} },
 
   // Select & edit
   { group: 'Select & edit', keys: ['⌘', 'A'], label: 'Select all', match: (e) => cmd(e) && k(e) === 'a', run: () => st().select(Object.keys(st().project.nodes)) },

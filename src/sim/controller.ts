@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import { useStore } from '../app/store';
 import type { Project } from '../core/model';
-import { buildKernel } from '../kernel/world';
+import { kernelOf } from '../app/derived';
 import { buildSimScene } from './simScene';
 import { Simulation, initPhysics } from './runtime';
 import joltWasm from 'jolt-physics/jolt-physics.wasm.wasm?url';
@@ -41,7 +41,7 @@ export async function play() {
   try {
     await initPhysics({ wasmUrl: joltWasm });
     const project = useStore.getState().project;
-    const kernel = buildKernel(project);
+    const kernel = kernelOf(project);
     const g = (kernel.tryGet('world', 'g') as number | undefined) ?? 9.80665;
     sim = new Simulation(buildSimScene(project), { gravity: g, ground: usePlay.getState().ground, air: airFor(project, kernel) });
     usePlay.setState({ status: 'playing', time: 0 });
@@ -53,7 +53,7 @@ export async function play() {
 
 /** The air Play runs in: the world's density and viscosity (planet, altitude, chamber) and the wind.
  *  None in a vacuum or with the air law switched off — then everything falls alike (Galileo). */
-function airFor(project: Project, kernel: ReturnType<typeof buildKernel>) {
+function airFor(project: Project, kernel: ReturnType<typeof kernelOf>) {
   if (kernel.isDisabled('air-on-faces')) return null;
   const rho = kernel.tryGet('world', 'rho') as number | undefined, mu = kernel.tryGet('world', 'mu') as number | undefined;
   if (!rho || !mu) return null;

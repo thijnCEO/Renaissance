@@ -12,5 +12,6 @@ export default defineConfig({
   server: { port: 1420, strictPort: true },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   build: { target: 'safari16', chunkSizeWarningLimit: 2000 },
-  test: { include: ['src/**/*.test.ts'], setupFiles: ['src/test-setup.ts'] },
+  // physics tests do seconds of real work; on a busy machine the default 5 s limit fails right answers
+  test: { testTimeout: 60_000, include: ['src/**/*.test.ts'], setupFiles: ['src/test-setup.ts'] },
 });

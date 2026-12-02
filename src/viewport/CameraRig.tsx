@@ -12,7 +12,7 @@ const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-
 
 export function CameraRig() {
   const req = useStore((s) => s.camera);
-  const { camera, controls } = useThree();
+  const { camera, controls, invalidate } = useThree();
   const anim = useRef<{ fromPos: THREE.Vector3; toPos: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3; t: number } | null>(null);
 
   useEffect(() => {
@@ -39,18 +39,21 @@ export function CameraRig() {
     // avoid a degenerate up vector when looking straight down
     if (Math.abs(dir.y) > 0.999) dir.add(new THREE.Vector3(0, 0, 0.001)).normalize();
     anim.current = { fromPos: camera.position.clone(), toPos: center.clone().add(dir.multiplyScalar(dist)), fromT: ctl.target.clone(), toT: center, t: reduced() ? 1 : 0 };
-  }, [req, camera, controls]);
+    invalidate();
+  }, [req, camera, controls, invalidate]);
 
   useFrame((_, dt) => {
     const a = anim.current;
     if (!a || !controls) return;
     const ctl = controls as unknown as { target: THREE.Vector3; update: () => void };
-    a.t = Math.min(1, a.t + dt / 0.55);
+    // after a pause in drawing the first dt is the whole pause: count it as one frame
+    a.t = Math.min(1, a.t + Math.min(dt, 1 / 30) / 0.55);
     const e = 1 - Math.pow(1 - a.t, 4); // easeOutQuart
     camera.position.lerpVectors(a.fromPos, a.toPos, e);
     ctl.target.lerpVectors(a.fromT, a.toT, e);
     ctl.update();
     if (a.t >= 1) anim.current = null;
+    invalidate();
   });
 
   return null;

@@ -3,7 +3,7 @@
 
 import { useMemo } from 'react';
 import { useStore } from '../app/store';
-import { useKernel } from '../app/derived';
+import { useKernel, useSettledProject } from '../app/derived';
 import type { JointKind, Part, BoltSize } from '../core/model';
 import { suggestConnections } from '../viewport/contacts';
 import { Section, Toggle } from './fields';
@@ -21,7 +21,8 @@ export function ConnectionsSection({ part }: { part: Part }) {
   const kernel = useKernel();
   const { connect, disconnect, updateJoint, setSupport, select } = useStore.getState();
   const joints = (project.joints ?? []).filter((j) => j.a === part.id || j.b === part.id);
-  const suggestions = useMemo(() => suggestConnections(project, part.id), [project, part.id]);
+  const still = useSettledProject();
+  const suggestions = useMemo(() => suggestConnections(still, part.id).filter(({ a, b }) => project.nodes[a] && project.nodes[b] && !joints.some((j) => (j.a === a && j.b === b) || (j.a === b && j.b === a))), [still, project, part.id]);
   const attached = kernel.tryGet(part.id, 'attached') as boolean | undefined;
   const hangsFrom = kernel.tryGet(part.id, 'hangsFrom') as string | undefined;
   const isSupport = hangsFrom === 'it is the support';

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, GizmoHelper, Grid, Line, Html } from '@react-three/drei';
@@ -28,15 +28,17 @@ const partMeshes = new Map<string, THREE.Object3D>();
 /** Drives the physics clock and moves the meshes to the simulated poses. */
 function SimDriver() {
   const status = usePlay((s) => s.status);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => invalidate(), [status, invalidate]);
   useFrame((_, dt) => {
     const sim = activeSim();
     if (!sim) return;
+    invalidate();   // while a simulation exists, keep drawing
     tick(dt);
     for (const [id, obj] of partMeshes) {
       if (sim.partMatrix(id, obj.matrix)) obj.matrixWorldNeedsUpdate = true;
     }
   });
-  void status;
   return null;
 }
 
@@ -49,10 +51,15 @@ function edgesOf(g: THREE.BufferGeometry) {
 }
 
 /** Desaturate 12 % toward luminance so nothing shouts (design system §6.3). */
-function calmColor(hex: string) {
-  const c = new THREE.Color(hex);
-  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-  return c.lerp(new THREE.Color(l, l, l), 0.12);
+const calm = new Map<string, string>();
+function calmColor(hex: string): string {
+  let out = calm.get(hex);
+  if (!out) {
+    const c = new THREE.Color(hex);
+    const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    calm.set(hex, (out = `#${c.lerp(new THREE.Color(l, l, l), 0.12).getHexString()}`));
+  }
+  return out;
 }
 
 /** Grid spacing from the 1-2-5 series so the model spans roughly 60–150 cells. */
@@ -90,6 +97,7 @@ let handStart: (point: THREE.Vector3, camera: THREE.Camera) => void = () => {};
 function HandController() {
   const { camera, gl, controls } = useThree();
   const line = useRef<THREE.Line>(null);
+  const lineObject = useMemo(() => new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: theme3d.text1, transparent: true, opacity: 0.7, depthTest: false })), []);
   useEffect(() => {
     let plane: THREE.Plane | null = null;
     const ray = new THREE.Raycaster();
@@ -120,20 +128,20 @@ function HandController() {
   });
   return (
     <>
-      <primitive object={new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: theme3d.text1, transparent: true, opacity: 0.7, depthTest: false }))} ref={line} renderOrder={1003} />
+      <primitive object={lineObject} ref={line} visible={false} renderOrder={1003} />
     </>
   );
 }
 
 /** Dev only: exposes the camera so browser checks can find on-screen positions. */
 function DevExpose() {
-  const { camera, size } = useThree();
-  if (import.meta.env.DEV) Object.assign((window as unknown as { __renaissance?: Record<string, unknown> }).__renaissance ?? {}, { camera, size });
+  const { camera, size, invalidate, gl } = useThree();
+  if (import.meta.env.DEV) Object.assign((window as unknown as { __renaissance?: Record<string, unknown> }).__renaissance ?? {}, { camera, size, invalidate, gl });
   return null;
 }
 
 function Backdrop() {
-  const { scene } = useThree();
+  const { scene, invalidate } = useThree();
   const theme = useStore((s) => s.view.theme);
   useEffect(() => {
     const c = document.createElement('canvas');
@@ -147,8 +155,9 @@ function Backdrop() {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     scene.background = tex;
+    invalidate();
     return () => { tex.dispose(); };
-  }, [scene, theme]);
+  }, [scene, theme, invalidate]);
   return null;
 }
 
@@ -178,26 +187,131 @@ function CameraLights() {
   );
 }
 
+interface PartMeshProps {
+  id: string; geometry: THREE.BufferGeometry; matrix: THREE.Matrix4;
+  color: string; metal: boolean; roughness: number; fluid: boolean;
+  selected: boolean; clash: boolean; floating: boolean; playing: boolean;
+  drafting: boolean; wireframe: boolean; section: boolean; theme: string; clipPlanes: THREE.Plane[];
+}
+
+/** One solid part. Redrawn by React only when something about *this* part changes. */
+const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, roughness, fluid, selected, clash, floating, playing, drafting, wireframe, section, theme, clipPlanes }: PartMeshProps) {
+  const hovered = useStore((s) => s.hoverBody != null && s.bodyOf(id) === s.hoverBody) && !selected;
+  const ref = useRef<THREE.Mesh>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  // The mesh's pose is written here (as built) or by the simulation (while playing), never as a prop: when
+  // Play stops, the pose must go back even though `matrix` itself didn't change.
+  useLayoutEffect(() => {
+    const o = ref.current;
+    if (!o) return;
+    partMeshes.set(id, o);
+    if (!playing) { o.matrix.copy(matrix); o.updateMatrixWorld(true); invalidate(); }
+    return () => { if (partMeshes.get(id) === o) partMeshes.delete(id); };
+  }, [id, matrix, playing, invalidate]);
+  const st = useStore.getState;
+  const paper = theme === 'atelier' ? '#CFC6B6' : '#F1EADB';
+  return (
+    <Select enabled={selected}>
+      <mesh
+        ref={ref}
+        geometry={geometry}
+        matrixAutoUpdate={false}
+        onPointerOver={(e) => { e.stopPropagation(); st().setHoverBody(st().bodyOf(id)); }}
+        onPointerOut={() => st().setHoverBody(null)}
+        onDoubleClick={(e) => { e.stopPropagation(); st().select([id]); st().requestCamera({ kind: 'frame' }); }}
+        onPointerDown={(e) => {
+          if (!playing || e.button !== 0) return;
+          e.stopPropagation();
+          // grab with a spring hand; parts fixed in place can't be pulled
+          if (grabPart(id, [e.point.x, e.point.y, e.point.z])) handStart(e.point.clone(), e.camera);
+          else st().setNotice(`${st().project.nodes[id]?.name ?? 'This part'} is fixed in place while playing.`);
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (playing) return;
+          const p = st().project.nodes[id];
+          if (st().warpPick === id && e.face && p?.type === 'part') {
+            // place a warp point here (core/warp.ts); it snaps to corners and edge middles
+            const { warp, snapped } = warpAt(st().project, p, e.point.clone(), e.face.normal.clone());
+            st().updateNode(id, { warps: [...(p.warps ?? []), warp] });
+            useStore.setState({ warpPick: null, activeWarp: { part: id, id: warp.id } });
+            st().setNotice(`Warp point placed${snapped ? ` on a ${snapped}` : ''}. Drag the handle out or in; ⇧ slides it along the surface (snaps to corners, edge middles, the centre); ⇧⌥ moves it freely.`);
+            return;
+          }
+          if (e.metaKey || e.shiftKey) st().toggleSelect(id);
+          else st().select([id]);
+        }}
+      >
+        {drafting ? (
+          <meshLambertMaterial
+            color={paper}
+            emissive={clash ? theme3d.danger : selected ? theme3d.selection : hovered ? theme3d.text1 : '#000'}
+            emissiveIntensity={clash ? 0.35 : selected ? 0.18 : hovered ? 0.06 : 0}
+            side={section ? THREE.DoubleSide : THREE.FrontSide}
+            clippingPlanes={clipPlanes}
+            wireframe={wireframe}
+            polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1}
+          />
+        ) : (
+          <meshStandardMaterial
+            color={color}
+            metalness={metal ? 1 : 0}
+            roughness={roughness}
+            envMapIntensity={0.7}
+            emissive={clash || floating ? theme3d.danger : selected ? theme3d.selection : hovered ? theme3d.text1 : '#000'}
+            emissiveIntensity={clash ? 0.35 : floating ? 0.3 : selected ? 0.08 : hovered ? 0.06 : 0}
+            side={section ? THREE.DoubleSide : THREE.FrontSide}
+            clippingPlanes={clipPlanes}
+            wireframe={wireframe}
+            transparent={fluid}
+            opacity={fluid ? 0.6 : 1}
+            polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1}
+          />
+        )}
+        {!wireframe && (
+          <lineSegments geometry={edgesOf(geometry)} renderOrder={2} raycast={noRaycast}>
+            <lineBasicMaterial
+              color={clash ? theme3d.danger : selected ? theme3d.selection : theme3d.edge}
+              transparent
+              opacity={clash || selected ? 1 : drafting ? 0.9 : theme3d.edgeOpacity}
+              clippingPlanes={clipPlanes}
+            />
+          </lineSegments>
+        )}
+      </mesh>
+    </Select>
+  );
+});
+/** Edge lines are only ink: you point at the solid, not at its outline. */
+const noRaycast = () => {};
+
+/** Draw a new picture only when something changed (session 7): the app used to redraw 60 times a second even
+ *  when nothing moved. Any change of the app's state asks for a frame; the camera and Play ask for their own. */
+function DrawOnChange() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => useStore.subscribe(() => invalidate(2)), [invalidate]);
+  return null;
+}
+
 function Scene() {
   const project = useStore((s) => s.project);
   const selection = useStore((s) => s.selection);
   const view = useStore((s) => s.view);
   const interference = useStore((s) => s.interference);
-  const hoverBody = useStore((s) => s.hoverBody);
-  const bodyOf = useStore((s) => s.bodyOf);
   const { total } = useMass();
   const materials = useMaterials();
   const kernel = useKernel();
   const playing = usePlay((s) => s.status !== 'stopped');
-  const { gl, scene } = useThree();
+  const { gl, scene, invalidate } = useThree();
 
   useEffect(() => {
     gl.localClippingEnabled = true;
     const pmrem = new THREE.PMREMGenerator(gl);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
+    invalidate();
     return () => { env.dispose(); pmrem.dispose(); };
-  }, [gl, scene]);
+  }, [gl, scene, invalidate]);
   useEffect(() => {
     (scene as THREE.Scene & { environmentIntensity?: number }).environmentIntensity = theme3d.envIntensity;
   }, [scene, view.theme]);
@@ -220,6 +334,20 @@ function Scene() {
   const parts = Object.values(project.nodes).filter((n): n is Part => n.type === 'part' && visibleInTree(project, n.id));
   const centerMm = v3.scale(total.com, 1000);
   const explodeMap = useExplodeMap();
+  // where each part is drawn; a part that didn't move keeps the same matrix object, so it isn't drawn anew
+  const lastMatrices = useRef(new Map<string, THREE.Matrix4>());
+  const matrices = useMemo(() => {
+    const out = new Map<string, THREE.Matrix4>();
+    for (const n of Object.values(project.nodes)) {
+      if (n.type !== 'part') continue;
+      const m = worldMatrix(project, n.id), off = playing ? undefined : explodeMap.get(n.id);
+      if (off) m.premultiply(new THREE.Matrix4().makeTranslation(off));
+      const was = lastMatrices.current.get(n.id);
+      out.set(n.id, was?.equals(m) ? was : m);
+    }
+    lastMatrices.current = out;
+    return out;
+  }, [project, explodeMap, playing]);
 
   // Scene extent → grid height, grid spacing, fog
   const bounds = useMemo(() => {
@@ -235,99 +363,25 @@ function Scene() {
   const R = size / 2;
   const cell = gridStep(size);
   const groundY = bounds.min.y - Math.max(1, size * 0.002);
-  const paper = view.theme === 'atelier' ? '#CFC6B6' : '#F1EADB';
-
   return (
     <>
       <fog attach="fog" args={[theme3d.bgEdge, R * 6, R * 16]} />
       <CameraLights />
 
       {parts.map((p) => {
-        const mat = materials.get(p.materialId);
-        const m = worldMatrix(project, p.id);
-        const off = playing ? undefined : explodeMap.get(p.id);
-        if (off) m.premultiply(new THREE.Matrix4().makeTranslation(off));
+        const matrix = matrices.get(p.id)!;
         const selected = highlighted.has(p.id);
-        const hovered = !selected && hoverBody != null && bodyOf(p.id) === hoverBody;
-        const clash = clashing.has(p.id);
-        if (isCut(p)) return playing ? null : <CutGhost key={p.id} part={p} matrix={m} selected={selected} clipPlanes={clipPlanes} />;
-        const geometry = partGeometry(project, p);
-        const isMetal = mat?.category === 'Metal';
+        if (isCut(p)) return playing ? null : <CutGhost key={p.id} part={p} matrix={matrix} selected={selected} clipPlanes={clipPlanes} />;
+        const mat = materials.get(p.materialId);
         const floating = view.connections && kernel.tryGet(p.id, 'attached') === false;
-        const sf = view.structure ? (kernel.tryGet(p.id, 'sf') as number | undefined) : undefined;
-        const structColor = view.structure ? sfColor(sf) : null;
-        const fluid = mat?.category === 'Fluid';
         return (
-          <Select key={p.id} enabled={selected}>
-          <mesh
-            ref={(o) => { if (o) partMeshes.set(p.id, o); else partMeshes.delete(p.id); }}
-            geometry={geometry}
-            matrix={playing ? (partMeshes.get(p.id)?.matrix ?? m) : m}
-            matrixAutoUpdate={false}
-            onPointerOver={(e) => { e.stopPropagation(); useStore.getState().setHoverBody(bodyOf(p.id)); }}
-            onPointerOut={() => useStore.getState().setHoverBody(null)}
-            onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().select([p.id]); useStore.getState().requestCamera({ kind: 'frame' }); }}
-            onPointerDown={(e) => {
-              if (!playing || e.button !== 0) return;
-              e.stopPropagation();
-              // grab with a spring hand; parts fixed in place can't be pulled
-              if (grabPart(p.id, [e.point.x, e.point.y, e.point.z])) handStart(e.point.clone(), e.camera);
-              else useStore.getState().setNotice(`${p.name} is fixed in place while playing.`);
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (playing) return;
-              const st = useStore.getState();
-              if (st.warpPick === p.id && e.face) {
-                // place a warp point here (core/warp.ts); it snaps to corners and edge middles
-                const { warp, snapped } = warpAt(st.project, p, e.point.clone(), e.face.normal.clone());
-                st.updateNode(p.id, { warps: [...(p.warps ?? []), warp] });
-                useStore.setState({ warpPick: null, activeWarp: { part: p.id, id: warp.id } });
-                st.setNotice(`Warp point placed${snapped ? ` on a ${snapped}` : ''}. Drag the handle out or in; ⇧ slides it along the surface (snaps to corners, edge middles, the centre); ⇧⌥ moves it freely.`);
-                return;
-              }
-              if (e.metaKey || e.shiftKey) st.toggleSelect(p.id);
-              else st.select([p.id]);
-            }}
-          >
-            {view.drafting ? (
-              <meshLambertMaterial
-                color={paper}
-                emissive={clash ? theme3d.danger : selected ? theme3d.selection : hovered ? theme3d.text1 : '#000'}
-                emissiveIntensity={clash ? 0.35 : selected ? 0.18 : hovered ? 0.06 : 0}
-                side={view.section ? THREE.DoubleSide : THREE.FrontSide}
-                clippingPlanes={clipPlanes}
-                wireframe={view.wireframe}
-                polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1}
-              />
-            ) : (
-              <meshStandardMaterial
-                color={structColor ?? calmColor(mat?.color ?? '#999')}
-                metalness={structColor ? 0 : isMetal ? 1 : 0}
-                roughness={Math.max(0.35, mat?.roughness ?? 0.5)}
-                envMapIntensity={0.7}
-                emissive={clash || floating ? theme3d.danger : selected ? theme3d.selection : hovered ? theme3d.text1 : '#000'}
-                emissiveIntensity={clash ? 0.35 : floating ? 0.3 : selected ? 0.08 : hovered ? 0.06 : 0}
-                side={view.section ? THREE.DoubleSide : THREE.FrontSide}
-                clippingPlanes={clipPlanes}
-                wireframe={view.wireframe}
-                transparent={fluid}
-                opacity={fluid ? 0.6 : 1}
-                polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1}
-              />
-            )}
-            {!view.wireframe && (
-              <lineSegments geometry={edgesOf(geometry)} renderOrder={2}>
-                <lineBasicMaterial
-                  color={clash ? theme3d.danger : selected ? theme3d.selection : theme3d.edge}
-                  transparent
-                  opacity={clash || selected ? 1 : view.drafting ? 0.9 : theme3d.edgeOpacity}
-                  clippingPlanes={clipPlanes}
-                />
-              </lineSegments>
-            )}
-          </mesh>
-          </Select>
+          <PartMesh
+            key={p.id} id={p.id} geometry={partGeometry(project, p)} matrix={matrix}
+            color={view.structure ? sfColor(kernel.tryGet(p.id, 'sf') as number | undefined) : calmColor(mat?.color ?? '#999')}
+            metal={!view.structure && mat?.category === 'Metal'} roughness={Math.max(0.35, mat?.roughness ?? 0.5)} fluid={mat?.category === 'Fluid'}
+            selected={selected} clash={clashing.has(p.id)} floating={floating} playing={playing}
+            drafting={view.drafting} wireframe={view.wireframe} section={view.section} theme={view.theme} clipPlanes={clipPlanes}
+          />
         );
       })}
 
@@ -609,10 +663,12 @@ export function Viewport() {
     <Canvas
       className="viewport"
       camera={{ position: [900, 650, 1300], fov: 40, near: 1, far: 200000 }}
-      gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping }}
+      gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping }}
       dpr={[1, 2]}
+      frameloop="demand"
       onPointerMissed={(e) => { if (e.type === 'click' && performance.now() - warpDragEnd.at > 400) select([]); }}
     >
+      <DrawOnChange />
       <Backdrop />
       <DevExpose />
       <HandController />
@@ -637,7 +693,7 @@ export function Viewport() {
  * A cut (hole, groove) drawn as what it is: empty space. A faint sanguine volume with ink edges, so it can
  * be seen, selected and moved; the parts it cuts show the real hole. Hidden while playing.
  */
-function CutGhost({ part, matrix, selected, clipPlanes }: { part: Part; matrix: THREE.Matrix4; selected: boolean; clipPlanes: THREE.Plane[] }) {
+const CutGhost = memo(function CutGhost({ part, matrix, selected, clipPlanes }: { part: Part; matrix: THREE.Matrix4; selected: boolean; clipPlanes: THREE.Plane[] }) {
   const geometry = getGeometry(part.shape, part.shell);
   return (
     <Select enabled={selected}>
@@ -659,4 +715,4 @@ function CutGhost({ part, matrix, selected, clipPlanes }: { part: Part; matrix: 
       </mesh>
     </Select>
   );
-}
+});

@@ -47,7 +47,7 @@ export const matterParts = (p: Project): Part[] => Object.values(p.nodes).filter
 /** The cuts that remove material from a part. */
 export function cutsInto(p: Project, partId: string): Part[] {
   const out: Part[] = [];
-  for (const n of Object.values(p.nodes)) if (n.type === 'part' && isCut(n) && n.cutFrom!.includes(partId)) out.push(n);
+  for (const id in p.nodes) { const n = p.nodes[id] as Part; if (n.cutFrom && n.cutFrom.includes(partId)) out.push(n); }
   return out;
 }
 

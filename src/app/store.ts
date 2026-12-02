@@ -2,6 +2,7 @@
 // goes through `commit`, which records undo history.
 
 import { create } from 'zustand';
+import { share } from './share';
 import type { Vec3 } from '../core/math';
 import * as THREE from 'three';
 import {
@@ -120,6 +121,11 @@ interface State {
   alignTo: (targetId: string, axes: [boolean, boolean, boolean]) => void;
   /** top-level body a node belongs to */
   bodyOf: (id: string) => string;
+  /** fold or open a group in the part list (not an undo step); deep = everything inside it too */
+  toggleCollapsed: (id: string, deep?: boolean) => void;
+  /** the row whose name is being typed in the part list */
+  renaming: string | null;
+  setRenaming: (id: string | null) => void;
   hoverBody: string | null;
   setHoverBody: (id: string | null) => void;
   setEnvironment: (e: Partial<Environment>) => void;
@@ -158,8 +164,10 @@ export const useStore = create<State>((set, get) => ({
 
   commit: (fn) => {
     const { project: prev, mergeToken, lastMergeToken } = get();
-    const next = structuredClone(prev);
+    let next = structuredClone(prev);
     fn(next);
+    next = share(prev, next);
+    if (next === prev) return; // nothing changed: no undo step
     const merge = mergeToken != null && mergeToken === lastMergeToken;
     set((s) => ({
       project: next,
@@ -172,9 +180,11 @@ export const useStore = create<State>((set, get) => ({
   },
   beginLive: () => set((s) => ({ past: [...s.past.slice(-HISTORY_LIMIT + 1), s.project], future: [] })),
   live: (fn) => {
-    const next = structuredClone(get().project);
+    const prev = get().project;
+    let next = structuredClone(prev);
     fn(next);
-    set({ project: next, dirty: true, interference: null });
+    next = share(prev, next);
+    if (next !== prev) set({ project: next, dirty: true, interference: null });
   },
   undo: () => {
     const { past, project, future } = get();
@@ -374,6 +384,7 @@ export const useStore = create<State>((set, get) => ({
     if (!sel.length) return;
     const gid = newId();
     const firstParent = get().project.nodes[sel[0]].parentId;
+    const before = get().past.length;
     get().commit((p) => {
       p.nodes[gid] = { id: gid, name: 'Group', type: 'group', parentId: firstParent, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, collapsed: false };
       (p.children[firstParent ?? ROOT] ??= []).push(gid);
@@ -382,7 +393,7 @@ export const useStore = create<State>((set, get) => ({
     for (const id of sel) get().reparent(id, gid);
     // collapse the N+1 history entries into one
     const { past } = get();
-    set({ past: past.slice(0, past.length - sel.length), selection: [gid] });
+    set({ past: past.slice(0, before + 1), selection: [gid] });
   },
 
   ungroup: (ids) => {
@@ -480,6 +491,17 @@ export const useStore = create<State>((set, get) => ({
     while (cur?.parentId && nodes[cur.parentId]) cur = nodes[cur.parentId];
     return cur?.id ?? id;
   },
+  toggleCollapsed: (id, deep = false) => {
+    // only how the list looks: the engineering of the model is the same, so nothing is marked unsaved
+    const p = get().project, g = p.nodes[id];
+    if (g?.type !== 'group') return;
+    const nodes = { ...p.nodes }, to = !g.collapsed;
+    const visit = (x: string) => { const n = nodes[x]; if (n?.type !== 'group') return; nodes[x] = { ...n, collapsed: to }; if (deep) (p.children[x] ?? []).forEach(visit); };
+    visit(id);
+    set({ project: { ...p, nodes } });
+  },
+  renaming: null,
+  setRenaming: (id) => set({ renaming: id }),
   hoverBody: null,
   setHoverBody: (id) => { if (get().hoverBody !== id) set({ hoverBody: id }); },
 

@@ -1,0 +1,27 @@
+import { it } from 'vitest';
+import { bladedRotorExample } from '../app/examples';
+import { buildSimScene } from '../sim/simScene';
+import { unionSkin, initCuts } from '../core/cuts';
+import { facesOf, PANEL_OPTIONS } from '../sim/airFaces';
+import { decimate, splitConforming } from '../core/decimate';
+import { BodyFlow } from '../core/flow';
+import * as THREE from 'three';
+import type { Part } from '../core/model';
+const on = (globalThis as { process?: { env: Record<string, string> } }).process?.env.REPORT ? it : it.skip;
+on('where building the air goes', async () => {
+  await initCuts();
+  const p = bladedRotorExample(), sc = buildSimScene(p), b = sc.bodies.find((x) => x.makeFlow)!;
+  const parts = b.parts.map((i) => p.nodes[i] as Part), toM = new THREE.Matrix4().makeScale(1e-3, 1e-3, 1e-3);
+  const mat = (x: Part) => toM.clone().multiply(b.partLocal.get(x.id)!);
+  const T = <X,>(l: string, f: () => X) => { const t = performance.now(), r = f(); console.log(l.padEnd(40), (performance.now() - t).toFixed(0), 'ms'); return r; };
+  const skin = T('unionSkin', () => unionSkin(p, parts, (x) => new THREE.Matrix4().makeScale(1000, 1000, 1000).multiply(mat(x)).elements))!;
+  console.log('skin tris', skin.length / 9);
+  const m = Float64Array.from(skin, (x) => x / 1000);
+  const d = T('decimate', () => decimate(m, 0.00015)); console.log('decimated', d.length / 9);
+  T('splitConforming 10 mm', () => splitConforming(d, 0.01));
+  const f1 = T('facesOf fine', () => facesOf(p, parts, mat)); console.log('faces', f1.count);
+  const f2 = T('facesOf panels', () => facesOf(p, parts, mat, PANEL_OPTIONS)); console.log('panels', f2.count);
+  const flow = T('BodyFlow', () => new BodyFlow(f1, f2)); console.log('off?', flow.coupledOff);
+  const air = { rho: 1.225, mu: 1.81e-5 };
+  for (let i = 0; i < 3; i++) T('load', () => flow.load(air, [8, 0, 0], [0, 0, 0], [i, 0, 0], [0, 0, 0]));
+}, 120000);

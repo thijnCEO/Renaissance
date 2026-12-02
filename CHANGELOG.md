@@ -2,6 +2,15 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-02 (session 7)
+- **Editing is fast again on big models.** Measured on the owner's Mac (M2) with 129 parts: renaming a part took 996 ms, now 26; each step of a drag 984, now 18; selecting 651, now 17; hiding 1056, now 18.
+  - The whole model's mass and physics were worked out again by every row of the part list and every field. Now once per change, shared.
+  - The friction section measured the exact distance from the selected part to every other part at every change. Now it only asks "do they touch?", remembers the answer, and waits until you stop dragging.
+  - Only what changed is redrawn (one row, one part), and the 3D view draws nothing while nothing moves (it used to redraw 60 times a second).
+- **Renaming:** typing no longer touches the model until Enter (one undo step); Escape keeps the old name; the text is selected when you start.
+- Folding a group is no longer an edit. ⌥-click a fold arrow folds or opens everything inside it. Selecting a part in the 3D view scrolls its row into sight.
+- New example: "Turbine, 30 blades round a cone" (43 parts), used for measuring speed.
+
 ## [Unreleased] — 2026-12-02 (session 5b)
 - **Turbine rotor: the coupled air is fixed and switched on.** Flat blades facing the wind now stay still in Play (they used to run away to almost 5000 rpm backwards); 30° blades get the turning force blade theory predicts and it fades out near 900 rpm, as theory says. Three causes, each measured:
   - The flat end of the shaft (and any blunt back face with air leaving all round its rim) is now treated as *dead air* — air that has torn away and sits still behind it, at the pressure it had where it left. Before, the wakes leaving its rim closed it into a bag the solver couldn't pin down.

@@ -678,3 +678,33 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation:** the owner will hand off; meanwhile build a jet engine from parts. "Actually works" can't be met honestly yet: no compressible flow, no heat added to the air (combustion), rotor and casing don't share one airflow (plan 1c, step 5). **Outcome:** Examples → "Jet engine layout from parts": spinner, 2 titanium compressor rows (12 blades, 35°/40°), Inconel combustion liner, Inconel turbine row (16 blades, −30°), Ø12 steel shaft in two brass bearings (0.5 mm clearance) with collars, casing, narrowing nozzle, struts, stands — 63 parts, 9.8 kg. Measured in 15 m/s wind after 2 s: compressor rows alone +89 rpm, turbine row alone −17 rpm, whole engine 3 rpm — they push opposite ways, as blade theory says; a real jet's turbine wins only because burning fuel makes the gas reaching it hotter and faster. Test `sim/jet.test.ts`; screenshot `verification/40`.
 
+### 92
+> git clone https://github.com/thijnCEO/Renaissance.git && cd Renaissance && npm install
+>
+> this is renaissance but local. we already have a cloud sessions
+>
+> Continue Renaissance. Read docs/handoffs/2026-12-02-building-tools-and-speed.md first and follow its plan (speed first). Log my prompts, update HANDOFF/CHANGELOG, test, commit, push to main and redeploy after every step.
+>
+> heres the prompt
+
+### 93
+> and also better aligning. if i want to perfectly align lets say a pole inside a hollow cyilinder with 4mm clearance how do i do that? i can easily clip through things.
+>
+> and was this in prompt aswell?
+
+**Outcome:** yes, it is #86 (plan step 4). Told how to do it today: Centre inside, tube inner Ø = pole Ø + 8 mm.
+
+### 94
+> and also ui like minimze etc.
+>
+> and yeah EVERYTHING is slow. renaming items/parts is slow, dragging is slow, its not smooth and intuitive at all
+
+(With a screenshot of the part list: nested groups and copies of a rotor, ~100+ parts.)
+
+### 95
+> and i think if we run it locally it will be faster
+
+### 96
+> yeah but for gpu use etc no
+
+**Interpretation (#92–#96):** speed first, everywhere, not only Play: renaming, dragging, folding. Panels should fold away (minimise). Running locally would not help: the website already runs entirely on the owner's Mac and already draws on its graphics chip (measured: Metal, Apple M2, 60 frames a second). The calculations were the cause.

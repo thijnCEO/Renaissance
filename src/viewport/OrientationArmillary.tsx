@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { useGizmoContext, Line } from '@react-three/drei';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { theme3d } from './theme3d';
 
 function labelTexture(text: string, color: string, filled: boolean) {
@@ -50,6 +50,9 @@ function circle(plane: 0 | 1 | 2, r = 0.82): [number, number, number][] {
 
 export function OrientationArmillary() {
   const { tweenCamera } = useGizmoContext();
+  const invalidate = useThree((s) => s.invalidate);
+  // draw one frame first: drawing is paused while nothing changes, and the swing must not count that pause
+  const swing = (dir: THREE.Vector3) => { invalidate(); requestAnimationFrame(() => requestAnimationFrame(() => tweenCamera(dir))); };
   const [hover, setHover] = useState<number | null>(null);
   const textures = useMemo(
     () => DIRS.map((d) => ({ normal: labelTexture(d.label, theme3d.axis[d.axis], d.positive), hot: labelTexture(d.label, theme3d.highlight, true) })),
@@ -77,7 +80,7 @@ export function OrientationArmillary() {
           scale={d.positive ? 0.36 : 0.2}
           onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHover(i); }}
           onPointerOut={() => setHover(null)}
-          onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); tweenCamera(d.dir); }}
+          onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); swing(d.dir); }}
         >
           <spriteMaterial map={hover === i ? textures[i].hot : textures[i].normal} transparent opacity={d.positive ? 1 : 0.75} toneMapped={false} />
         </sprite>

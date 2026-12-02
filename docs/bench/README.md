@@ -1,0 +1,11 @@
+# Speed checks in a real browser
+
+`bench.mjs` times renaming, dragging, selecting, hiding and Play on a 129-part model; `ui.mjs` drives the app with a real
+mouse and keyboard. Both use the installed Chrome on the real graphics chip, against the dev server:
+
+    npm run dev
+    mkdir -p /tmp/pw && cd /tmp/pw && npm init -y && npm i playwright-core && cp <repo>/docs/bench/*.mjs .
+    node bench.mjs http://localhost:1420
+    mkdir -p shots && node ui.mjs shots
+
+Without a browser: `REPORT=1 npx vitest run src/bench --reporter=verbose`.

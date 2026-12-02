@@ -49,21 +49,44 @@ export function findContact(project: Project, a: string, b: string): Contact | n
   return { distance, pa, pb, point };
 }
 
-/** Touching pairs that have no joint yet (candidates to connect). */
-export function suggestConnections(project: Project, partId?: string): { a: string; b: string; contact: Contact }[] {
-  const parts = matterParts(project);
-  const joined = new Set((project.joints ?? []).map((j) => [j.a, j.b].sort().join('|')));
-  const out: { a: string; b: string; contact: Contact }[] = [];
-  const boxes = new Map(parts.map((p) => [p.id, partGeometry(project, p).boundingBox!.clone().applyMatrix4(worldMatrix(project, p.id)).expandByScalar(TOUCH_MM)]));
-  for (let i = 0; i < parts.length; i++) {
-    for (let j = i + 1; j < parts.length; j++) {
-      const a = parts[i].id, b = parts[j].id;
-      if (partId && a !== partId && b !== partId) continue;
-      if (joined.has([a, b].sort().join('|'))) continue;
-      if (!boxes.get(a)!.intersectsBox(boxes.get(b)!)) continue;
-      const c = findContact(project, a, b);
-      if (c && c.distance <= TOUCH_MM) out.push({ a, b, contact: c });
-    }
+// Do two parts touch? The answer depends only on their two shapes and where one sits relative to the other,
+// so it is remembered: renaming, selecting or moving something else never measures it again. Asking "closer
+// than TOUCH_MM?" also stops at the first such spot, where finding the closest point of all has to search on.
+const touchCache = new WeakMap<THREE.BufferGeometry, WeakMap<THREE.BufferGeometry, Map<string, boolean>>>();
+function near(ga: BVHGeom, gb: BVHGeom, bToA: THREE.Matrix4): boolean {
+  const byB = touchCache.get(ga) ?? touchCache.set(ga, new WeakMap()).get(ga)!;
+  const m = byB.get(gb) ?? byB.set(gb, new Map()).get(gb)!;
+  const key = bToA.elements.map((v) => Math.round(v * 1e5)).join(',');
+  let hit = m.get(key);
+  if (hit === undefined) {
+    // overlapping surfaces first (cheap), then "within TOUCH_MM"
+    hit = ga.boundsTree.intersectsGeometry(gb, bToA) || !!ga.boundsTree.closestPointToGeometry(gb, bToA, undefined, undefined, TOUCH_MM, TOUCH_MM * 1.0001);
+    if (m.size > 64) m.clear();
+    m.set(key, hit);
   }
+  return hit;
+}
+
+/** Every pair of parts that touch or overlap (surfaces within TOUCH_MM); with `partId`, only pairs with that part. */
+export function touchingPairs(project: Project, partId?: string): [string, string][] {
+  const items = matterParts(project).map((p) => {
+    const g = partGeometry(project, p) as BVHGeom, m = worldMatrix(project, p.id);
+    return { id: p.id, g, m, box: g.boundingBox!.clone().applyMatrix4(m).expandByScalar(TOUCH_MM) };
+  });
+  const out: [string, string][] = [];
+  const test = (a: (typeof items)[0], b: (typeof items)[0]) => {
+    if (a.box.intersectsBox(b.box) && near(a.g, b.g, a.m.clone().invert().multiply(b.m))) out.push([a.id, b.id]);
+  };
+  if (partId) {
+    const me = items.find((x) => x.id === partId);
+    if (me) for (const o of items) if (o !== me) test(me, o);
+  } else for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) test(items[i], items[j]);
   return out;
+}
+
+/** Touching pairs that have no joint yet (candidates to connect). */
+export function suggestConnections(project: Project, partId?: string): { a: string; b: string }[] {
+  const key = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const joined = new Set((project.joints ?? []).map((j) => key(j.a, j.b)));
+  return touchingPairs(project, partId).filter(([a, b]) => !joined.has(key(a, b))).map(([a, b]) => ({ a, b }));
 }

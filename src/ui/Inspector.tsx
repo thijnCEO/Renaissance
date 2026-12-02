@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../app/store';
-import { useMass, useMaterials, useKernel } from '../app/derived';
+import { useMass, useMaterials, useKernel, useSettledProject } from '../app/derived';
 import { KStat } from './Why';
 import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
 import { PatternSection } from './Pattern';
@@ -8,9 +8,9 @@ import { WarpSection } from './WarpSection';
 import { nodeMassProps } from '../core/massProperties';
 import { MATERIAL_CATEGORIES, specificStiffness, specificStrength, type Material } from '../core/materials';
 import type { Part, Group, SceneNode } from '../core/model';
-import { removedByCut, matterParts } from '../core/cuts';
+import { removedByCut } from '../core/cuts';
 import { pairFriction, SURFACE_LABEL, type SurfaceCondition } from '../core/friction';
-import { findContact, TOUCH_MM } from '../viewport/contacts';
+import { touchingPairs } from '../viewport/contacts';
 import { isRigidJoint } from '../core/model';
 import { overlapsOf } from '../viewport/interference';
 import { defaultShape, profileSection, sectionStats, type Shape, type ProfileShape } from '../core/shapes';
@@ -81,12 +81,31 @@ function BodyLine({ node }: { node: SceneNode }) {
   );
 }
 
+/** Typing only changes the text here; the part is renamed once, on Enter or when you click away (one undo step). */
+function NameInput({ id, name }: { id: string; name: string }) {
+  const [text, setText] = useState(name);
+  useEffect(() => setText(name), [name]);
+  const finish = () => { const t = text.trim(); if (t && t !== name) useStore.getState().updateNode(id, { name: t }); else setText(name); };
+  const latest = useRef(finish);
+  latest.current = finish;
+  return (
+    <input className="name-input" value={text} aria-label="Name"
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => latest.current()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') { latest.current = () => setText(name); (e.target as HTMLInputElement).blur(); }
+      }} />
+  );
+}
+
 function CommonHeader({ node }: { node: SceneNode }) {
-  const { updateNode, deleteNodes, duplicate, ungroup } = useStore.getState();
+  const { deleteNodes, duplicate, ungroup } = useStore.getState();
   return (
     <>
     <div className="inspector-header">
-      <input className="name-input" value={node.name} onChange={(e) => updateNode(node.id, { name: e.target.value })} />
+      <NameInput key={node.id} id={node.id} name={node.name} />
       <button className="icon-button" title="Duplicate (⌘D)" onClick={() => duplicate([node.id])}><Icon name="duplicate" size={14} /></button>
       {node.type === 'group' && <button className="icon-button" title="Ungroup — keep the parts (⇧⌘G)" onClick={() => ungroup([node.id])}><Icon name="ungroup" size={14} /></button>}
       <button className="icon-button danger" title="Delete (⌫)" onClick={() => deleteNodes([node.id])}><Icon name="trash" size={14} /></button>
@@ -268,15 +287,8 @@ function SurfaceSection({ part }: { part: Part }) {
   const materials = useMaterials();
   const { updateNode, openConcept } = useStore.getState();
   const [why, setWhy] = useState<string | null>(null);
-  const touching = useMemo(() => {
-    const out: string[] = [];
-    for (const other of matterParts(project)) {
-      if (other.id === part.id) continue;
-      const c = findContact(project, part.id, other.id);
-      if (c && c.distance <= TOUCH_MM) out.push(other.id);
-    }
-    return out;
-  }, [project, part.id]);
+  const still = useSettledProject();
+  const touching = useMemo(() => touchingPairs(still, part.id).map(([a, b]) => (a === part.id ? b : a)).filter((id) => project.nodes[id]?.type === 'part'), [still, project, part.id]);
   const joined = new Set((project.joints ?? []).filter((j) => isRigidJoint(j.kind) && (j.a === part.id || j.b === part.id)).map((j) => (j.a === part.id ? j.b : j.a)));
   const sliding = touching.filter((id) => !joined.has(id));
   const me = materials.get(part.materialId);

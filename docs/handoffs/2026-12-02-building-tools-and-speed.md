@@ -20,7 +20,7 @@ browser. The owner is now building real models (~40 parts) and hit speed + tool 
   attachment compares the air with `w.te` in full, so a swept trailing edge's sweep reads as stall — fix: use only the
   air's component square to the edge (tried: wing alone then CL 0.057/0.138 at 4°/8°, theory 0.227 at 4°); (2) with
   that, the fused airframe (wing through the turned fuselage) gives −171 N lift, negative drag. `it.fails` in
-  `app/humboldt.test.ts`. Not committed (air code is the other session's). Model: wing 2 LOCKED open 60° forward of its base hinge (owner: "for now just lock it") + beer cargo under the flight balance point. Later: the moving version (servo at the base hinge reached 231 mm of travel but ended 370 mm off; other direction blocked at 74 mm) + lock/latch (PROMPT_LOG, Humboldt session).
+  `app/humboldt.test.ts`. Not committed (air code is the other session's). Model: wing 2 LOCKED open 60° forward of its base hinge (owner: "for now just lock it") + beer cargo under the flight balance point. Owner then said he meant the OVER-CENTRE LINKAGE lock, not bonding: next = restore the moving version (git 630081a), fix the swing (servo at the base hinge reached 231 mm of travel but ended 370 mm off; other direction blocked at 74 mm) then build the over-centre linkage from parts and test it holds with the servo off (PROMPT_LOG, Humboldt session).
 - Warping v1 limits (HANDOFF §0 session 6): uniform refine of the whole part, colliders bridge narrow dents.
 
 ## After every step

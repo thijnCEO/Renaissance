@@ -857,3 +857,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Outcome:** wing 2 locked in its open position (60° forward round its base hinge): top skin and edge wall bonded flat to the main wing's underside, no servo; one rigid airframe (test: same body, no devices). The "wings folded" example removed for now. The servo swing stays an open item (PROMPT_LOG above).
 
+### 119 (Humboldt session)
+> no i meant the linkage
+
+**Interpretation:** "lock it" meant the over-centre linkage lock for wing 2 (a servo arm + rod that goes just past straight against a stop, so the air load presses it locked), not bonding the wing in place. **Outcome:** the bonded version had already shipped; the moving version is in git (630081a). Next (fresh session, see handoff): fix the wing 2 swing in Play, then build the over-centre linkage from parts (servo arm, rod, pins on real bearings, stop) and test that it holds against a push with the servo off and folds when pulled back past straight.
+

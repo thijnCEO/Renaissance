@@ -2,6 +2,13 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-02 (session 2, planning)
+
+### Docs / planning (no product code changed)
+- `docs/plan.md`: detailed build plan for HANDOFF §0 steps 1–7 (files + line numbers, acceptance tests, risks, knock-on effects, open owner decisions).
+- `docs/spikes/`: physics spike code (kept out of `npm test`). Finding: the owner's hinge built only from parts + contact already behaves like a real hinge in Play (swings, rests on the stop, stays on the pin; without stoppers and with the axis sloped 45° the pin slides out 138 mm). Weak spot: sub-millimetre contact accuracy (pin in a 0.5 mm-clearance bore sinks ≈2.3 mm; Rapier tolerances default to metre scale) → step 1a.
+- HANDOFF §0 / HANDOFF_PROMPT updated; stale "47 tests" and "screenshots 1–7" fixed; prompt #41 logged.
+
 ## [Unreleased] — 2026-12-01 (session 1)
 
 ### Added — Play mode core (layer 1 of docs/simulation-principle.md)

@@ -271,3 +271,33 @@
 > keybinds etc? i mean itll find it in the changelog you pushed right?
 
 **Outcome:** the CHANGELOG mentions shortcuts but the authoritative list is `src/app/keymap.ts` (also shown in-app with `?`); added a "Keyboard shortcuts" section pointing there, with highlights, to `docs/HANDOFF_PROMPT.md`.
+
+## Session 2 (planning session)
+
+### 41 — Start of session 2: understand, plan, hand off
+> You're continuing "Renaissance" — a macOS engineering modelling & real-world simulation app (Tauri 2 thin Rust shell + React + three.js + TypeScript physics kernel + Rapier). Repo: https://github.com/thijnCEO/Renaissance (branch main).
+>
+> Start:
+> 1. Clone, `npm install`, `npm test` (expect 66 passing), `npm run build`, `npm run dev`.
+> 2. Read, in this order: HANDOFF.md (§0 "Work in progress — READ FIRST", §0.5 my ideas & theories, then the rest), docs/simulation-principle.md, docs/PROMPT_LOG.md (all my prompts verbatim with interpretations), CHANGELOG.md, docs/design-system.md, docs/screenshots/README.md (look at the screenshots), reports/ and research_notes/.
+> 3. Continue exactly with HANDOFF §0 "Exactly where it stopped", steps 1→7.
+>
+> Hard rules: build a world, not features. If it wouldn't work in real life it must not work in the simulation, and if it would, it must — because of physics, shapes and connections, never a feature label (no preset hinges/mechanisms). I have no physics background: every number needs a plain-language "Why?". Calm, artisan Leonardo × defense design with no vibecoded tells. TypeScript everywhere, Rust only for the shell. Verify in the browser before saying something works. After every step: append my new prompts verbatim + your interpretation to docs/PROMPT_LOG.md, update HANDOFF §0 and CHANGELOG.md, commit and push.
+>
+> do you understand and have enough context?
+>
+> and utilize the /handoff skil
+>
+> [followed by the full text of `docs/HANDOFF_PROMPT.md` as of commit `ebf84e8`, verbatim — see that file's history; it ends with:]
+>
+> you are the planner this session. after you will handoff the work to a new session with all necessary context and ways/paths to find further context.
+>
+> [the "Handoffs and the /handoff skill" and "How to work with me" sections]
+>
+> if you cant find something exactly in context, note it and try searching code/testing.
+>
+> anything else you ned from me?
+
+**Interpretation:** this session is the **planner**: confirm the baseline, understand the state, turn HANDOFF §0 steps 1–7 into a concrete, risk-checked plan with paths to every piece of context, then hand the build work to a fresh session (via the `/handoff` skill if available — it is **not** in this session's skill list, so: do the logging routine and give a paste-ready prompt). Answer "do you understand / anything else you need" honestly with the open decisions.
+
+**Outcome:** baseline verified (66/66, build OK, dev server boots). Ran a physics spike of the owner's hinge built from plain parts only (knuckle tubes fused to leaves, loose pin, stopper heads) — it swings, rests on the stop, stays on the pin, and slides out without stoppers when the axis slopes 45°, all with no hinge code. Found the real risk: contact accuracy below ~1–2 mm (pin in a 0.5 mm-clearance bore sinks ≈2.3 mm; Rapier's default tolerances are metre-scale). Wrote `docs/plan.md` (step 1a contact accuracy first, then steps 1–7 with files/lines, acceptance tests, knock-on effects), saved spike code in `docs/spikes/`, updated HANDOFF §0, HANDOFF_PROMPT, CHANGELOG. Noted: `main` had 3 commits (handoff prompt, #39–#40) not on the session branch — fast-forwarded; `/handoff` skill unavailable; native app + live AI can't be tested from this Linux cloud container.

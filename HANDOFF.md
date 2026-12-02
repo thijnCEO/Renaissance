@@ -1,20 +1,28 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: end of session 1 (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (66/66 tests).
+> Last updated: session 2 (planning session, 2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (66/66 tests, build OK).
 
-## 0. Work in progress right now — READ FIRST (end of session 1)
+## 0. Work in progress right now — READ FIRST
 
-**State:** green — typecheck clean, 66/66 tests, `npm run build` OK. Repo: https://github.com/thijnCEO/Renaissance (branch `main`). Every owner prompt verbatim + interpretation: `docs/PROMPT_LOG.md` (#1–#37). Screenshots: `docs/screenshots/README.md` indexes the owner's 1–9.webp (8–9 = top hinge leaf dragged straight off its "hinge" → proves the abstract hinge is wrong) and 20 verification screenshots in `docs/screenshots/verification/`.
+**Session 2 was a planning session (no product code changed).** It verified the baseline (66/66, build OK, dev server boots), ran a physics spike of the owner's hinge built only from parts, and wrote **`docs/plan.md`** — the detailed plan for steps 1–7 below (files + line numbers, acceptance tests, risks, knock-on effects). **Read `docs/plan.md` before starting step 1.**
+
+**Key finding (spike, `docs/spikes/`):** with *no hinge code at all* — knuckles = hollow tubes fused to the leaves, a loose steel pin, stopper heads fused to the pin — the leaf swings down and rests on the stop post (35–38°), stays on the pin, and with the stoppers removed and the axis sloped 45° the pin slides out 138 mm and the leaf falls off. **The physics already produces the hinge.** Weak spot: **contact accuracy below ~1–2 mm** (a pin in a bore with 0.5 mm clearance sinks ≈2.3 mm; Rapier's default tolerances are metre-scale). Step 1a fixes or bounds that first.
+
+**Open questions for the owner (defaults in `docs/plan.md` until answered):** (a) legacy hinge/slider joints in old files are ignored by Play with a warning; (b) ⌥ at drag *start* = detach, ⌥ *during* drag = fine; (c) whether edit-mode dragging of a part held only by contact (leaf on a loose pin) should use the physics hand; (d) if sub-mm contact can't be made reliable, accept a stated ≈1 mm contact accuracy; (e) branch: session 2 pushed to `claude/inspiring-sagan-e9zyf6` — merge into `main`?
+
+Every owner prompt verbatim + interpretation: `docs/PROMPT_LOG.md` (#1–#41). Screenshots: `docs/screenshots/README.md` indexes the owner's 1–9.webp (8–9 = top hinge leaf dragged straight off its "hinge" → proves the abstract hinge is wrong) and 20 verification screenshots in `docs/screenshots/verification/`.
 
 **Hard rules (owner):** (1) build a *world*, not features — `docs/simulation-principle.md`; (2) if it wouldn't work in real life it must not work in the sim, and vice versa — because of physics, shapes, connections, never a label; (3) no preset mechanisms (no "hinge" type) — the user builds mechanisms from shapes; (4) no "vibecoded tells" (pills, dashed help boxes, curved accent bars on rounded cards = "eyebrows", uppercase tracked labels, gradients); (5) TypeScript everywhere, Rust only as Tauri shell; (6) log every prompt + decision + WIP in PROMPT_LOG / HANDOFF / CHANGELOG after every step; commit as you go.
 
-**Exactly where it stopped (do these next, in order):**
+**Exactly where it stopped (do these next, in order — full detail in `docs/plan.md`):**
+0. **Step 1a first: contact accuracy** — add `src/sim/contact-accuracy.test.ts` (pin-in-bore rest depth vs geometry), then try in order: polyhedral pin hull instead of the `cylinder` primitive; 32 thicker wall segments; smaller `STEP` + `world.lengthUnit ≈ 0.05`; collider `contactSkin`. Fallback: honest "contact accuracy ≈ 1 mm" with ≥ 1 mm clearances. Spike code: `docs/spikes/*.spike.ts.txt` (copy into `src/sim/` as `*.test.ts` to run).
 1. **Physical mechanism tests** (`src/sim/mechanisms.test.ts`, not written yet) — replace the two abstract-hinge tests in `src/sim/sim.test.ts` ("gravity on: the tilted leaf…", "without the stop…"), keep the ball-on-floor and battery-in-tube tests. Planned geometry (mm, axis along Z through pin centre (0,101,0)):
    - bottom leaf box 10×96×50 at y 0–96, **anchored**; two knuckles = hollow open tubes r 4.5 / wall 1.5 (inner r 3.0), length 10, centred z = ±20, rotated x=90 so their axis is Z, **fused** to the bottom leaf;
    - top leaf box 10×100×50 starting at y ≈105 from the pin, tilted 10° left about the pin; one knuckle (same tube) length 24 centred z = 0, **fused** to the top leaf (3 mm axial gaps to the bottom knuckles);
    - **loose pin**: steel cylinder r 2.5 (0.5 mm radial clearance), length 55 along Z; **stopper heads**: cylinders r 4.5, length 2 at z = ±26.5, fused to the pin; no joint between pin and knuckles (contact only); stop post as before.
-   - Expect: top leaf swings down under gravity and rests on the stop; pin stays within ~1 mm; leaf stays on the pin. Second case: no stopper heads, whole assembly rotated so the pin axis slopes 45° → pin slides out (> 30 mm), top leaf falls off.
+   - (The spike used stopper heads at z = ±28.5, i.e. just beyond the pin ends, and the top leaf centre 55 mm from the pin.)
+   - Expect: top leaf swings down under gravity and rests on the stop; pin stays within clearance + contact accuracy (see step 0); leaf stays on the pin. Plus a negative control (pin through *solid* leaves can't turn) — see `docs/plan.md`. Second case: no stopper heads, whole assembly rotated so the pin axis slopes 45° → pin slides out (> 30 mm), top leaf falls off.
    - Risks: contact stability at 0.5 mm clearance (hollow tubes become 16 convex wall segments; segment shrink 0.3 mm) — if jittery, raise solver iterations / substeps in `src/sim/runtime.ts`.
 2. **Remove preset mechanisms from the UI**: in `src/ui/Connections.tsx` limit the kind `<select>` to fused / bonded / bolted / press (show legacy hinge/slider as a disabled option if a file has one), stop rendering `MovingJointControls`; remove the hinge example + Examples `<select>` in `src/App.tsx` / `src/app/examples.ts`. Keep engine revolute/prismatic code dormant (documented). Keep "Fixed in place when playing" (anchored).
 3. **Eyebrows**: remove curved inset accent bars on rounded cards — CSS `.toast.ok/.warn` (inset 2px shadow), `.callout`, `.callout.danger`, `.msg.assistant`, `.msg.error`, `.gizmo-readout`, `.gizmo-tag.snap`, `.concept-item.active`, `.quick-prompt`; replace with a small status dot + words. Remove mouse-focus rings on HUD buttons (`:focus:not(:focus-visible){outline:none}`).
@@ -23,7 +31,7 @@
 6. **Grab-and-drag in Play** (posing with physics): pointer-down on a part while playing → spring "hand" (force k·(target − grabPoint) − c·v at the grab point each step; target on a camera-facing plane); release on pointer-up. Replace the current click-to-push in `src/viewport/Viewport.tsx` (`pushPart`).
 7. Verify Play in the browser (Space): falling, battery in tube, the physical hinge built by hand. Then **holes & cuts** (manifold-3d boolean subtract), clearance measuring, pull-out tool, loop cuts, layer 2 air + wind-tunnel lens, layer 3 heat + hover loupe, flight paths, live AI test (owner added a key in their browser; never test with a key yourself without asking).
 
-**Done this session (details in CHANGELOG):** foundation; kernel + Why?/Learn; design system; providers; gizmo/attitude/dimensions; shapes; keymap; connections & structure check; copy/paste/patterns; smart guides; lift & drag; Play mode core (Rapier, `src/sim/`: rigid clusters from rigid joints, exact mass/inertia, primitive + hull colliders, hollow parts as wall segments, ground, materials → friction/bounce, Play bar, Space / ⇧Space).
+**Done in session 1 (details in CHANGELOG):** foundation; kernel + Why?/Learn; design system; providers; gizmo/attitude/dimensions; shapes; keymap; connections & structure check; copy/paste/patterns; smart guides; lift & drag; Play mode core (Rapier, `src/sim/`: rigid clusters from rigid joints, exact mass/inertia, primitive + hull colliders, hollow parts as wall segments, ground, materials → friction/bounce, Play bar, Space / ⇧Space).
 
 ## 0.4 AI assistant & handoff routine
 See `docs/HANDOFF_PROMPT.md` sections "The AI assistant" (status: never live-tested; can't create connections yet — top gap) and "Handoffs and the /handoff skill" (logging routine before any session ends; use the `handoff` skill when context is full or the owner says "hand off").
@@ -81,7 +89,7 @@ Full write-up and layered plan: **`docs/simulation-principle.md`** — read it b
 npm install
 npm run dev          # browser at http://localhost:1420
 npm run tauri dev    # native macOS app (Rust toolchain required)
-npm test             # 47 tests (physics, kernel, AI ops, router mocks)
+npm test             # 66 tests (physics, kernel, sim, AI ops, router mocks)
 npm run build        # production frontend
 ```
 
@@ -100,7 +108,8 @@ AI: open the Assistant (⌘K), choose provider (Anthropic / OpenRouter / OpenAI 
 | `src-tauri/` | Tauri 2 shell: window (overlay title bar, traffic lights), dialog + fs plugins, CSP (allows https: + localhost for AI routers). |
 | `docs/design-system.md` | "Ink & Instrument" spec (tokens, type, components, viewport, gizmos, attitude geometry, motion). **Follow it.** |
 | `reports/`, `research_notes/` | Research: simulation stack (Isaac/Gazebo/libraries/aero/thermal), design system, structures & joints (may be pending). |
-| `docs/screenshots/1–7.webp` | Owner's latest debug screenshots (see §7). |
+| `docs/screenshots/` | Owner's debug screenshots 1–9.webp (see §7 + README) and `verification/` 01–20.jpg. |
+| `docs/plan.md` | Session 2's detailed build plan for the next steps. `docs/spikes/` = physics spike code (not run by `npm test`). |
 
 ### Conventions
 - Units: **mm, g/kg, degrees** in the UI/model; physics core is SI internally. +Y up; aircraft +X = nose, +Z = right wing. Euler XYZ degrees, positions relative to parent group.

@@ -1,0 +1,84 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import * as THREE from 'three';
+import { emptyProject, ROOT, worldToLocal, type Part, type Project } from '../core/model';
+import { buildSimScene } from './simScene';
+import { Simulation, initPhysics } from './runtime';
+
+beforeAll(async () => { await initPhysics(); });
+
+const add = (p: Project, part: Partial<Part> & Pick<Part, 'id' | 'shape'>) => {
+  p.nodes[part.id] = { name: part.id, type: 'part', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: null, ...part } as Part;
+  p.children[ROOT].push(part.id);
+};
+let jn = 0;
+const fuse = (p: Project, a: string, b: string, at: [number, number, number]) =>
+  p.joints.push({ id: `j${jn++}`, a, b, kind: 'fused', point: worldToLocal(p.nodes, a, at) } as never);
+
+/** Physical hinge: pin axis along Z through (0,101,0). Built in a "local" frame, then everything rotated by `tiltX` deg about X at the pin. */
+function physicalHinge(stoppers: boolean, axisSlopeDeg: number, withStop: boolean): Project {
+  const p = emptyProject();
+  const P = new THREE.Vector3(0, 101, 0);
+  const R = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (axisSlopeDeg * Math.PI) / 180);
+  const place = (local: THREE.Vector3, localRotDeg: [number, number, number]): Pick<Part, 'position' | 'rotation'> => {
+    const pos = local.clone().sub(P).applyQuaternion(R).add(P);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...localRotDeg.map((d) => (d * Math.PI) / 180) as [number, number, number], 'XYZ'));
+    const e = new THREE.Euler().setFromQuaternion(R.clone().multiply(q), 'XYZ');
+    return { position: [pos.x, pos.y, pos.z], rotation: [e.x, e.y, e.z].map((r) => (r * 180) / Math.PI) as [number, number, number] };
+  };
+  const tube = { kind: 'cylinder' as const, radius: 4.5, length: 10 };
+  const shell = { hollow: true, wall: 1.5, openEnds: true };
+  add(p, { id: 'bottom', shape: { kind: 'box', width: 10, height: 96, depth: 50, fillet: 0 }, ...place(new THREE.Vector3(0, 48, 0), [0, 0, 0]), anchored: true });
+  for (const z of [-20, 20]) {
+    add(p, { id: `kb${z}`, shape: tube, shell, ...place(new THREE.Vector3(0, 101, z), [90, 0, 0]) });
+    fuse(p, 'bottom', `kb${z}`, [0, 96, z]);
+  }
+  const tilt = (10 * Math.PI) / 180;
+  const c = new THREE.Vector3(0, 55, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), tilt).add(P);
+  add(p, { id: 'top', shape: { kind: 'box', width: 10, height: 100, depth: 50, fillet: 0 }, ...place(c, [0, 0, 10]) });
+  add(p, { id: 'kt', shape: { kind: 'cylinder', radius: 4.5, length: 24 }, shell, ...place(P.clone(), [90, 0, 0]) });
+  const kTopJoin = new THREE.Vector3(0, 5, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), tilt).add(P);
+  fuse(p, 'top', 'kt', [kTopJoin.x, kTopJoin.y, 0]);
+  add(p, { id: 'pin', shape: { kind: 'cylinder', radius: 2.5, length: 55 }, materialId: 'steel-1018' as never, ...place(P.clone(), [90, 0, 0]) });
+  if (stoppers) for (const z of [-28.5, 28.5]) {
+    add(p, { id: `stop${z}`, shape: { kind: 'cylinder', radius: 4.5, length: 2 }, ...place(new THREE.Vector3(0, 101, z), [90, 0, 0]) });
+    fuse(p, 'pin', `stop${z}`, [0, 101, z]);
+  }
+  if (withStop) add(p, { id: 'post', shape: { kind: 'box', width: 10, height: 160, depth: 60, fillet: 0 }, ...place(new THREE.Vector3(-55, 80, 0), [0, 0, 0]), anchored: true });
+  return p;
+}
+
+const pos = (sim: Simulation, id: string) => new THREE.Vector3().setFromMatrixPosition(sim.partMatrix(id)!);
+
+describe('spike: physical hinge', () => {
+  it('with stoppers, upright axis: leaf swings, stays on pin', () => {
+    const p = physicalHinge(true, 0, true);
+    const scene = buildSimScene(p);
+    const sim = new Simulation(scene, { gravity: 9.80665, ground: true }); sim.world.lengthUnit = 0.02;
+    console.log('warnings', sim.warnings, 'bodies', scene.bodies.length);
+    const pin0 = pos(sim, 'pin');
+    const kt0 = pos(sim, 'kt');
+    for (let i = 0; i < 3 * 60; i++) sim.advance(1 / 60);
+    const m = sim.partMatrix('top')!;
+    const up = new THREE.Vector3(0, 1, 0).transformDirection(m);
+    console.log('angle', (Math.atan2(-up.x, up.y) * 180) / Math.PI, 'pin drift', pos(sim, 'pin').distanceTo(pin0), 'knuckle drift', pos(sim, 'kt').distanceTo(kt0), 'pin pos', pos(sim, 'pin').toArray());
+    expect(pos(sim, 'kt').distanceTo(kt0)).toBeLessThan(3);
+    sim.dispose();
+  });
+  it('no stoppers, axis sloped 45°: pin slides out', () => {
+    const p = physicalHinge(false, 45, false);
+    const sim = new Simulation(buildSimScene(p), { gravity: 9.80665, ground: true }); sim.world.lengthUnit = 0.02;
+    const pin0 = pos(sim, 'pin');
+    const t0 = pos(sim, 'top');
+    for (let i = 0; i < 3 * 60; i++) sim.advance(1 / 60);
+    console.log('pin moved', pos(sim, 'pin').distanceTo(pin0), 'top moved', pos(sim, 'top').distanceTo(t0));
+    sim.dispose();
+  });
+  it('with stoppers, axis sloped 45°: pin stays', () => {
+    const p = physicalHinge(true, 45, false);
+    const sim = new Simulation(buildSimScene(p), { gravity: 9.80665, ground: true }); sim.world.lengthUnit = 0.02;
+    const pin0 = pos(sim, 'pin');
+    for (let i = 0; i < 3 * 60; i++) sim.advance(1 / 60);
+    console.log('pin moved (stoppers)', pos(sim, 'pin').distanceTo(pin0));
+    sim.dispose();
+  });
+});

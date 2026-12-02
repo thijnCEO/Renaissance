@@ -1,0 +1,24 @@
+import { it, beforeAll } from 'vitest';
+import * as THREE from 'three';
+import { emptyProject, ROOT, worldToLocal, type Part, type Project } from '../core/model';
+import { buildSimScene } from './simScene';
+import { Simulation, initPhysics } from './runtime';
+beforeAll(async () => { await initPhysics(); });
+const add = (p: Project, part: Partial<Part> & Pick<Part, 'id' | 'shape'>) => {
+  p.nodes[part.id] = { name: part.id, type: 'part', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: null, ...part } as Part;
+  p.children[ROOT].push(part.id);
+};
+it('pin alone in an anchored hollow tube', () => {
+  for (const [r, wall, lu] of [[4.5, 1.5, 1], [4.5, 1.5, 0.1], [4.5, 1.5, 0.02], [4.5, 1.5, 0.01], [10, 3, 0.02]] as const) {
+    const p = emptyProject();
+    add(p, { id: 'k', shape: { kind: 'cylinder', radius: r, length: 10 }, shell: { hollow: true, wall, openEnds: true }, position: [0, 100, 0], rotation: [90, 0, 0], anchored: true });
+    add(p, { id: 'pin', shape: { kind: 'cylinder', radius: r - wall - 0.5, length: 20 }, position: [0, 100, 0], rotation: [90, 0, 0] });
+    const scene = buildSimScene(p);
+    const sim = new Simulation(scene, { gravity: 9.80665, ground: true }); sim.world.lengthUnit = lu; sim.world.numSolverIterations = 16;
+    const ys: number[] = [];
+    for (let i = 0; i < 60; i++) { sim.advance(1 / 60); if (i % 10 === 0) ys.push(+new THREE.Vector3().setFromMatrixPosition(sim.partMatrix('pin')!).y.toFixed(2)); }
+    const kb = scene.bodies.find((b) => b.anchored)!;
+    console.log('lu', lu, 'r', r, 'expected rest y', 100 - 0.5, 'pin y over time', ys, 'colliders', kb.colliders.length);
+    sim.dispose();
+  }
+});

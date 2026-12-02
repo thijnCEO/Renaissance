@@ -61,6 +61,7 @@ See `docs/HANDOFF_PROMPT.md` sections "The AI assistant" (status: never live-tes
 - **Exploded view** relative and in all directions (done).
 - **Two models interacting**; **draw a path of travel** with properties to simulate.
 - **Play mode**: gravity, wind, wind-tunnel visualisation of air over surfaces and drag; glider with ailerons/control surfaces; a car at 100 km/h; hot spots, friction heating, material at a point; Renaissance-style hover readout.
+- **Turbine in the wind tunnel** (prompt #45): blades on a hub on a shaft in a bearing spin because air pushes on pitched surfaces (relative wind incl. ω×r) — reach a top speed (λ ≈ cot β minus losses), reverse with pitch, flat blades don't spin; power ½ρAV³ / Betz; no turbine feature. Spec: `docs/plan.md` layer 2.
 - **Drone**: X-quad base, 4 motors, body curving up rocket-style to a rounded dome tip, next to the glider — the AI should be able to build it; AI should advise and maybe align based on analysis.
 - **Not only aerospace**: a general engineering tool (it started with aerospace).
 - **Design**: Leonardo × sleek AI/defense, minimal artisan, fluid; gizmos/axes/pitch-roll must look great; no vibecoded tells.

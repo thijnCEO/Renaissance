@@ -336,3 +336,20 @@
 **Interpretation:** add the friction-pairs follow-up from #43 to the plan; then a question: has the next session been started yet?
 
 **Outcome:** answered that no other Renaissance session was running and `main` had no foreign commits. Added "Friction pairs" to `docs/plan.md`: pair table with sources, dry/lubricated condition, static vs kinetic, kernel law + Why? + Learn card, tests. Checked engine constraint: Rapier JS can't set friction per pair, only per collider + combine rule, so options are listed, decided together with bore sliding (Jolt could do per-contact friction). Pointers added in HANDOFF §0 step 2 and `docs/HANDOFF_PROMPT.md` (1b).
+
+### 45 — A turbine in the wind tunnel
+> And I have a new test. And you know the drill. Physics allows it, we don't build a part specific system.
+>
+> A turbine that spins in the wind tunnel (if that's not built already you also know what I wanted)
+
+**Interpretation:** a new thought experiment and acceptance test. A turbine the user builds from parts (blades, hub, shaft, bearing) must spin in moving air only because air pushes on its pitched surfaces. No turbine feature. The wind tunnel isn't built yet (only static lift/drag estimates exist), so this goes into layer 2 (air) as an acceptance test. **Outcome:** spec in `docs/plan.md` layer 2: relative wind incl. ω×r, pitched vs flat blades, top speed λ ≈ cot β minus losses, power ½ρAV³ + Betz card, coupling to bearing friction and centrifugal stress. Added as example #22 in `docs/HANDOFF_PROMPT.md` and to HANDOFF §0.5.
+
+### 46 — The next-session brief pasted here, plus "add the previous thing"
+> Continue Renaissance (https://github.com/thijnCEO/Renaissance, branch main).
+> Read docs/HANDOFF_PROMPT.md first (the full brief: vision, my examples, rules, how to work with me), then HANDOFF.md §0, docs/plan.md and docs/SESSIONS.md. Add your row to docs/SESSIONS.md when you start.
+> Next task: HANDOFF §0 step 1 "Sliding in a bore". A loose pin doesn't slide out of a sloped bore when physics says it should (Rapier friction; it.fails test in src/sim/mechanisms.test.ts). Time-box it to this session: try the listed ideas in order. If none works, show the limitation honestly in Play. Then steps 3→7: eyebrows, collision report, rigid-cluster editing (update keymap + ? cheatsheet), grab-and-drag only in Play/pause, then holes & cuts.
+> Rules: physics decides, never a label; every number gets a plain-language Why?; check it in the browser before saying it works. After every step: log my prompts verbatim + your interpretation in docs/PROMPT_LOG.md, update HANDOFF §0 + CHANGELOG.md, run npm test, commit, merge into main and push.
+>
+> Add the previous thing
+
+**Interpretation:** add the turbine test (#45) to the docs, then continue the work in *this* session (session 2), starting with "sliding in a bore".

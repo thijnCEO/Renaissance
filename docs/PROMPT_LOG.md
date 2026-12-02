@@ -388,3 +388,17 @@
 **Interpretation:** session 3 builds, in order: (1) holes & cuts — any shape can be *empty space* that removes material from the parts it was cut into, and mass, looks, the collision check and Play all follow from the resulting geometry; measure whether Rapier's own decomposition keeps a 6 mm hole open for a 5 mm pin; rebuild the pin hinge with drilled knuckles; (2) Jolt evaluation for thin walls under levering; (3) friction pairs; (4) clearance, pull-out, loop cuts; (5) air layer + turbine test. No "hole feature": a hole is just a cylinder of empty space.
 
 **Outcome (#49, step 1 — holes & cuts):** done and verified in tests and in the browser. A part's Inspector has "Empty space (cut)": switch it on and the shape removes material from the parts it overlaps (tick which ones). Mass/CoM/inertia = the exact shape minus the removed piece (within 0.02 %); rendering and the collision check use the real boolean result (manifold-3d); Play builds convex pieces split around each cut so holes stay open. Rapier's own decomposition (VHACD) was measured and **closes** the 6 mm hole to a 5 mm pin, so it isn't used. Big side-find: Rapier's contact geometry had a fixed ~0.2–0.3 mm error because we ran it in metres; running it in centimetres fixed it, and contact accuracy went from ≈1 mm to **0.06 mm**. The pin hinge is now solid knuckles, each drilled; everything still swings, rests, slides and holds as before.
+
+### 50
+> How do I even build a knuckle with the tools I've got though? Continue but just curious. Remember system to build. Not preset
+
+**Interpretation:** a question, asked during step 2: can a knuckle with a hole be built by hand from today's tools, with no preset? And keep working.
+
+**Answer given:** yes, from plain shapes. (1) **Cylinder**, radius 4.5 / length 10, turned 90° (`R X 90 ⏎`), placed against the leaf edge; (2) select leaf + knuckle, `⌘J`, set the connection to **fused**; (3) a second, thinner cylinder (radius 3 → a 6 mm hole), a bit longer, centred with **Align → centre inside**; (4) Inspector → **Empty space (cut)**: it ticks the knuckle it overlaps and the knuckle now has a real hole; (5) a loose 2.5 mm-radius cylinder as the pin. `⌘D` repeats it. Honest gaps: placement is typed numbers + Align (no snap-to-edge yet); the cut's checklist also offers the pin (harmless, confusing); no "drill here" gesture yet — a natural fit for the planned pull-out tool (circle on a face → drag in = hole, drag out = boss), which stays general.
+
+### 51
+> Continue
+
+**Interpretation:** carry on with step 2 (Jolt evaluation) after an interrupted command.
+
+**Outcome (#49, step 2 — Jolt):** measured both engines on the hardest case (a steel hinge leaf dragged hard in 8 directions so it levers on its pin). Rapier tore the leaf off in 12 of 32 pulls even with a 4× finer step; Jolt held all 32 with ≤ 0.3 mm give, at less CPU, and matched every other behaviour (resting accuracy 0.05 mm, slides at 60° / holds at 20°, hinge rest angle, pin through a hole). Play now runs on Jolt; Rapier is removed. Verified in tests (102) and in the browser (dev + production build).

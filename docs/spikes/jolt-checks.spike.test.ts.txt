@@ -1,0 +1,39 @@
+import { it } from 'vitest';
+import * as THREE from 'three';
+import { pinHingeExample } from '../app/examples';
+import { emptyProject, ROOT, type Part, type Project } from '../core/model';
+import { buildSimScene } from './simScene';
+import { JoltSim, initJoltSpike } from './jolt.spike';
+
+const add = (p: Project, x: Partial<Part> & Pick<Part, 'id' | 'shape'>) => {
+  p.nodes[x.id] = { type: 'part', name: x.id, parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: null, ...x } as Part;
+  p.children[ROOT].push(x.id);
+};
+it('jolt checks', async () => {
+  await initJoltSpike();
+  const env = (globalThis as any).process.env;
+  const step = 1 / (Number(env.STEP) || 3840);
+  const run = (p: Project, s: number, ground = true) => { const sim = new JoltSim(buildSimScene(p), { gravity: 9.80665, ground, unitsPerM: 100, step }); for (let i = 0; i < s * 60; i++) sim.advance(1 / 60); return sim; };
+  const pos = (sim: JoltSim, id: string) => new THREE.Vector3().setFromMatrixPosition(sim.partMatrix(id)!);
+  const out: string[] = [`STEP 1/${1 / step}`];
+  for (const [tubeR, wall, c] of [[4.5, 1.5, 0.5], [10, 3, 0.25], [10, 3, 2], [25, 3, 1]]) {
+    const p = emptyProject();
+    add(p, { id: 'tube', shape: { kind: 'cylinder', radius: tubeR, length: 4 * tubeR }, shell: { hollow: true, wall, openEnds: true }, position: [0, 100, 0], rotation: [90, 0, 0], anchored: true });
+    add(p, { id: 'pin', shape: { kind: 'cylinder', radius: tubeR - wall - c, length: 6 * tubeR }, position: [0, 100, 0], rotation: [90, 0, 0], materialId: 'ss-304' });
+    const sim = run(p, 1); out.push(`rest r${tubeR} c${c}: err ${((100 - pos(sim, 'pin').y) - c).toFixed(3)} mm`); sim.dispose();
+  }
+  for (const slope of [60, 20]) {
+    const p = pinHingeExample({ stoppers: false, axisSlopeDeg: slope, stopPost: false, topLeaf: false });
+    const s0 = new JoltSim(buildSimScene(p), { gravity: 9.80665, ground: true, unitsPerM: 100, step }); const a = pos(s0, 'pin'); s0.dispose();
+    const sim = run(p, 3); out.push(`pin slope ${slope}°: travelled ${pos(sim, 'pin').distanceTo(a).toFixed(1)} mm (60° should slide out >30, 20° should hold <3)`); sim.dispose();
+  }
+  { const sim = run(pinHingeExample(), 3); const up = new THREE.Vector3(0, 1, 0).transformDirection(sim.partMatrix('top')!); out.push(`hinge rest angle ${(Math.atan2(-up.x, up.y) * 180 / Math.PI).toFixed(1)}° (geometry 36.6°)`); sim.dispose(); }
+  for (const holeR of [3, 0]) {
+    const p = emptyProject();
+    add(p, { id: 'plate', shape: { kind: 'box', width: 120, height: 10, depth: 120, fillet: 0 }, position: [0, 100, 0], anchored: true });
+    if (holeR) add(p, { id: 'drill', shape: { kind: 'cylinder', radius: holeR, length: 14 }, position: [0, 100, 0], cutFrom: ['plate'] });
+    add(p, { id: 'pin', shape: { kind: 'cylinder', radius: 2.5, length: 30 }, position: [0, 125, 0], materialId: 'ss-304' });
+    const sim = run(p, 1, false); out.push(`drop pin, hole r${holeR}: ends y=${pos(sim, 'pin').y.toFixed(1)} (through if <40)`); sim.dispose();
+  }
+  (globalThis as any).process.stderr.write('\n' + out.join('\n') + '\n');
+}, 600000);

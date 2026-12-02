@@ -146,6 +146,34 @@ describe('pin hinge built from parts', () => {
     without.dispose();
   });
 
+  // Thin walls under hard levering (session 2's known limitation). A steel leaf is grabbed near its top and
+  // dragged 600 mm away in 8 directions across the pin. Levered against the bottom leaf, the 1.5 mm wall of
+  // its drilled knuckle presses on the pin many times harder than the hand pulls. Real steel holds; the sim
+  // must too: the knuckle may not sink into the pin by more than contact accuracy plus a little give.
+  it('hand: hard levering in any direction does not push the knuckle wall through the pin', () => {
+    const worst: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      const p = pinHingeExample({ stopPost: false });
+      (p.nodes.top as Part).materialId = 'ss-304'; (p.nodes.knuckleTop as Part).materialId = 'ss-304';
+      const sim = new Simulation(buildSimScene(p), { gravity: 9.80665, ground: true });
+      const m = sim.partMatrix('top')!;
+      const grabAt = new THREE.Vector3().setFromMatrixPosition(m).add(new THREE.Vector3(0, 40, 0).applyMatrix4(new THREE.Matrix4().extractRotation(m)));
+      sim.grab('top', [grabAt.x, grabAt.y, grabAt.z]);
+      const a = (2 * Math.PI * k) / 8;
+      const tgt = grabAt.clone().add(new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(600));
+      sim.pull([tgt.x, tgt.y, tgt.z]);
+      let pen = 0;
+      for (let i = 0; i < 120; i++) {
+        sim.advance(1 / 60);
+        const kn = pos(sim, 'knuckleTop'), pin = pos(sim, 'pin');
+        pen = Math.max(pen, Math.hypot(kn.x - pin.x, kn.y - pin.y) - 0.5); // beyond the 0.5 mm clearance
+      }
+      sim.dispose();
+      worst.push(pen);
+    }
+    expect(Math.max(...worst)).toBeLessThan(0.5);
+  });
+
   it('hand: parts fixed in place cannot be grabbed', () => {
     const sim = new Simulation(buildSimScene(pinHingeExample()), { gravity: 9.80665, ground: true });
     expect(sim.grab('bottom', [0, 50, 0])).toBe(false);

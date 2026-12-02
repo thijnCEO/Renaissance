@@ -6,8 +6,8 @@ export default defineConfig({
   plugins: [react()],
   // one copy of React / three / fiber for every package (postprocessing, drei …)
   resolve: { dedupe: ['react', 'react-dom', 'three', '@react-three/fiber'] },
-  // Rapier's WASM bindings must not be pre-bundled (duplicate class instances → "expected instance of …")
-  optimizeDeps: { include: ['@react-three/postprocessing', 'postprocessing'], exclude: ['@dimforge/rapier3d-compat', 'manifold-3d'] },
+  // WASM engines (geometry kernel, physics) load their own .wasm files: don't pre-bundle them
+  optimizeDeps: { include: ['@react-three/postprocessing', 'postprocessing'], exclude: ['manifold-3d', 'jolt-physics'] },
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   envPrefix: ['VITE_', 'TAURI_ENV_'],

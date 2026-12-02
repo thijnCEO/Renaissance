@@ -1,0 +1,40 @@
+// Spike (session 3): thin walls under hard levering. Pull the top leaf of the pin hinge hard in 8
+// directions (perpendicular to the pin) and see whether the knuckle wall stays outside the pin.
+import { it } from 'vitest';
+import * as THREE from 'three';
+import { pinHingeExample } from '../app/examples';
+import { buildSimScene } from './simScene';
+import { Simulation, initPhysics } from './runtime';
+import type { Part } from '../core/model';
+
+it('lever spike', async () => {
+  await initPhysics();
+  const out: string[] = [];
+  const env = (globalThis as any).process.env;
+  for (const mat of ['al-6061-t6', 'ss-304']) for (const dist of (env.DISTS ?? '300').split(',').map(Number)) {
+    let held = 0; const worst: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      const p = pinHingeExample({ stopPost: false });
+      (p.nodes.top as Part).materialId = mat; (p.nodes.knuckleTop as Part).materialId = mat;
+      const sim = new Simulation(buildSimScene(p), { gravity: 9.80665, ground: true, contactHz: Number(env.HZ) || undefined, iterations: Number(env.IT) || undefined, step: env.STEP ? 1 / Number(env.STEP) : undefined });
+      const grabAt = new THREE.Vector3().setFromMatrixPosition(sim.partMatrix('top')!).add(new THREE.Vector3(0, 40, 0).applyMatrix4(new THREE.Matrix4().extractRotation(sim.partMatrix('top')!)));
+      sim.grab('top', [grabAt.x, grabAt.y, grabAt.z]);
+      const a = (2 * Math.PI * k) / 8;
+      const tgt = grabAt.clone().add(new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(dist));
+      sim.pull([tgt.x, tgt.y, tgt.z]);
+      let maxPen = 0;
+      for (let i = 0; i < 120; i++) {
+        sim.advance(1 / 60);
+        const kn = new THREE.Vector3().setFromMatrixPosition(sim.partMatrix('knuckleTop')!);
+        const pin = new THREE.Vector3().setFromMatrixPosition(sim.partMatrix('pin')!);
+        // axis offset between knuckle hole and pin, beyond the 0.5 mm clearance = how deep the wall went into the pin
+        maxPen = Math.max(maxPen, Math.hypot(kn.x - pin.x, kn.y - pin.y) - 0.5);
+      }
+      sim.dispose();
+      worst.push(maxPen);
+      if (maxPen < 0.5) held++;
+    }
+    out.push(`HZ=${env.HZ} IT=${env.IT} STEP=${env.STEP} ${mat} pulled ${dist} mm: held ${held}/8, worst wall-into-pin ${Math.max(...worst).toFixed(2)} mm [${worst.map((w) => w.toFixed(2)).join(' ')}]`);
+  }
+  (globalThis as any).process.stderr.write('\n' + out.join('\n') + '\n');
+}, 600000);

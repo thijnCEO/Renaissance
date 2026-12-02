@@ -4,6 +4,11 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 3)
 
+### Changed — Play runs on Jolt Physics (thin walls now hold under hard levering)
+- The physics engine is now **Jolt** (`jolt-physics` 1.1.1, WebAssembly, MIT), behind the same `Simulation` API; Rapier is removed (its runtime is kept in `docs/spikes/rapier-runtime.ts.txt`). Runs in centimetres, 1/1920 s steps, 20 + 4 solver passes, sharp-edged hulls, continuous collision, exact mass and inertia from the physics core.
+- Why (measured on the pin hinge, a steel or aluminium leaf dragged hard in 8 directions): Rapier held 30/32 pulls up to 300 mm but flipped to "leaf torn off the pin" when a setting was nudged, and even at 1/3840 s tore off in 12/32 pulls up to 1 m. Jolt holds **32/32 up to 1 m** with ≤ 0.3 mm dip, at less CPU. Everything else matched or improved: a pin rests in a bore within 0.05 mm of geometry, slides out at 60° and holds at 20°, the hinge rests at 36.4° (geometry 36.6°), a pin drops through a 6 mm hole. Jolt can also set friction per contact, which friction pairs need.
+- New test: hard levering in 8 directions (steel leaf, 600 mm drag) keeps the knuckle wall out of the pin (< 0.5 mm).
+
 ### Added — holes, grooves and cut-outs (removing material)
 - Any part can become **empty space**: Inspector → "Material or empty space" → *Empty space (cut)*. It removes material from the parts it overlaps (tick which ones, each with how much it removes and a Why?). A cylinder through a part is a drilled hole; a box across a bar is a groove. There is no "hole feature" — just a shape of empty space.
 - Everything follows from the resulting geometry: **mass, centre of mass and inertia** (the exact shape minus the removed piece, within 0.02 %), **what you see** (the real boolean result, via manifold-3d), the **collision check** (a 5 mm pin in a 6 mm hole is not an overlap; a 7 mm one is), contacts, STL export, and **Play** (collider pieces split around each cut, so a hole stays open: the chord of each piece intrudes ≈ 0.014 mm into a 6 mm hole).

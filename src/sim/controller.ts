@@ -7,6 +7,7 @@ import { useStore } from '../app/store';
 import { buildKernel } from '../kernel/world';
 import { buildSimScene } from './simScene';
 import { Simulation, initPhysics } from './runtime';
+import joltWasm from 'jolt-physics/jolt-physics.wasm.wasm?url';
 
 export type PlayStatus = 'stopped' | 'loading' | 'playing' | 'paused';
 
@@ -37,7 +38,7 @@ export async function play() {
   if (status !== 'stopped') return;
   usePlay.setState({ status: 'loading', error: null });
   try {
-    await initPhysics();
+    await initPhysics({ wasmUrl: joltWasm });
     const project = useStore.getState().project;
     const g = (buildKernel(project).tryGet('world', 'g') as number | undefined) ?? 9.80665;
     sim = new Simulation(buildSimScene(project), { gravity: g, ground: usePlay.getState().ground });

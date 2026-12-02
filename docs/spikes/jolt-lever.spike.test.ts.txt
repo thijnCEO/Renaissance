@@ -1,0 +1,39 @@
+import { it } from 'vitest';
+import * as THREE from 'three';
+import { pinHingeExample } from '../app/examples';
+import { buildSimScene } from './simScene';
+import { JoltSim, initJoltSpike } from './jolt.spike';
+import type { Part } from '../core/model';
+
+it('jolt lever spike', async () => {
+  await initJoltSpike();
+  const env = (globalThis as any).process.env;
+  const out: string[] = [];
+  // sanity: pin at rest in the hinge (no pulling): leaf settles on its pin
+  for (const mat of (env.MATS ?? 'al-6061-t6,ss-304').split(',')) for (const dist of (env.DISTS ?? '150,300').split(',').map(Number)) {
+    let held = 0; const worst: number[] = [];
+    const t0 = performance.now();
+    for (let k = 0; k < 8; k++) {
+      const p = pinHingeExample({ stopPost: false });
+      (p.nodes.top as Part).materialId = mat; (p.nodes.knuckleTop as Part).materialId = mat;
+      const sim = new JoltSim(buildSimScene(p), { gravity: 9.80665, ground: true, unitsPerM: Number(env.K) || 1000, velocitySteps: Number(env.VS) || undefined, positionSteps: Number(env.PS) || undefined, step: env.STEP ? 1 / Number(env.STEP) : undefined });
+      const grabAt = new THREE.Vector3().setFromMatrixPosition(sim.partMatrix('top')!).add(new THREE.Vector3(0, 40, 0).applyMatrix4(new THREE.Matrix4().extractRotation(sim.partMatrix('top')!)));
+      sim.grab('top', [grabAt.x, grabAt.y, grabAt.z]);
+      const a = (2 * Math.PI * k) / 8;
+      const tgt = grabAt.clone().add(new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(dist));
+      sim.pull([tgt.x, tgt.y, tgt.z]);
+      let maxPen = 0;
+      for (let i = 0; i < 120; i++) {
+        sim.advance(1 / 60);
+        const kn = new THREE.Vector3().setFromMatrixPosition(sim.partMatrix('knuckleTop')!);
+        const pin = new THREE.Vector3().setFromMatrixPosition(sim.partMatrix('pin')!);
+        maxPen = Math.max(maxPen, Math.hypot(kn.x - pin.x, kn.y - pin.y) - 0.5);
+      }
+      sim.dispose();
+      worst.push(maxPen);
+      if (maxPen < 0.5) held++;
+    }
+    out.push(`JOLT K=${env.K ?? 1000} VS=${env.VS} PS=${env.PS} STEP=${env.STEP} ${mat} pulled ${dist} mm: held ${held}/8, worst ${Math.max(...worst).toFixed(2)} mm [${worst.map((w) => w.toFixed(2)).join(' ')}] ${((performance.now() - t0) / 8).toFixed(0)} ms/run`);
+  }
+  (globalThis as any).process.stderr.write('\n' + out.join('\n') + '\n');
+}, 600000);

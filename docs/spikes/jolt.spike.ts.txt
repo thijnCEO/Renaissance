@@ -1,0 +1,148 @@
+// Spike (session 3, not shipped): run the same SimScene in Jolt Physics, to compare with Rapier on
+// "thin walls under hard levering". Mirrors the parts of Simulation the spike tests use.
+import initJolt from 'jolt-physics/wasm-compat';
+import * as THREE from 'three';
+import type { SimScene } from './simScene';
+import type { Vec3 } from '../core/math';
+
+type J = Awaited<ReturnType<typeof initJolt>>;
+let Jolt: J | null = null;
+export const initJoltSpike = async () => { Jolt ??= await initJolt(); };
+
+export interface JoltOpts { gravity: number; ground: boolean; unitsPerM?: number; velocitySteps?: number; positionSteps?: number; step?: number; slopMm?: number; baumgarte?: number }
+
+export class JoltSim {
+  readonly K: number;
+  private jolt: InstanceType<J['JoltInterface']>;
+  private bi: ReturnType<ReturnType<InstanceType<J['JoltInterface']>['GetPhysicsSystem']>['GetBodyInterface']>;
+  readonly ids = new Map<string, InstanceType<J['BodyID']>>();
+  readonly step: number;
+  private acc = 0;
+  hand: { bodyId: string; local: THREE.Vector3; target: THREE.Vector3; k: number; c: number; maxF: number } | null = null;
+
+  constructor(readonly scene: SimScene, o: JoltOpts) {
+    const J = Jolt!;
+    const K = (this.K = o.unitsPerM ?? 1000);
+    this.step = o.step ?? 1 / 960;
+    const settings = new J.JoltSettings();
+    settings.mMaxBodies = 256; settings.mMaxBodyPairs = 4096; settings.mMaxContactConstraints = 4096; settings.mTempAllocatorSize = 4 * 1024 * 1024;
+    const opf = new J.ObjectLayerPairFilterTable(2);
+    opf.EnableCollision(0, 1); opf.EnableCollision(1, 1);
+    const bpi = new J.BroadPhaseLayerInterfaceTable(2, 2);
+    bpi.MapObjectToBroadPhaseLayer(0, new J.BroadPhaseLayer(0));
+    bpi.MapObjectToBroadPhaseLayer(1, new J.BroadPhaseLayer(1));
+    settings.mObjectLayerPairFilter = opf;
+    settings.mBroadPhaseLayerInterface = bpi;
+    settings.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable(settings.mBroadPhaseLayerInterface, 2, settings.mObjectLayerPairFilter, 2);
+    this.jolt = new J.JoltInterface(settings);
+    const ps = this.jolt.GetPhysicsSystem();
+    const phs = ps.GetPhysicsSettings();
+    // Jolt's tolerances are in its own length unit: tuned for metres. We run in mm (K = 1000) or cm.
+    phs.mPenetrationSlop = ((o.slopMm ?? 0.02) / 1000) * K;
+    phs.mSpeculativeContactDistance = ((Number((globalThis as any).process?.env.SPEC) || 0.5) / 1000) * K;
+    phs.mManifoldTolerance = (0.01 / 1000) * K;
+    phs.mMaxPenetrationDistance = (1 / 1000) * K;
+    phs.mLinearCastThreshold = 0.75;
+    phs.mNumVelocitySteps = o.velocitySteps ?? 10;
+    phs.mNumPositionSteps = o.positionSteps ?? 2;
+    if (o.baumgarte) phs.mBaumgarte = o.baumgarte;
+    phs.mAllowSleeping = false;
+    ps.SetPhysicsSettings(phs);
+    ps.SetGravity(new J.Vec3(0, -o.gravity * K, 0));
+    this.bi = ps.GetBodyInterface();
+
+    if (o.ground) {
+      const box = new J.BoxShapeSettings(new J.Vec3(200 * K, 0.05 * K, 200 * K), 0);
+      const cs = new J.BodyCreationSettings(box.Create().Get(), new J.RVec3(0, (scene.groundY - 0.05) * K, 0), new J.Quat(0, 0, 0, 1), J.EMotionType_Static, 0);
+      cs.mFriction = 0.8;
+      this.bi.CreateAndAddBody(cs, J.EActivation_DontActivate);
+    }
+    for (const b of scene.bodies) {
+      const comp = new J.StaticCompoundShapeSettings();
+      let fr = 0.5, re = 0.3;
+      for (const c of b.colliders) {
+        fr = c.friction; re = c.restitution;
+        let sub: InstanceType<J['ShapeSettings']>;
+        const s = c.shape;
+        switch (s.kind) {
+          case 'hull': {
+            const h = new J.ConvexHullShapeSettings();
+            for (let i = 0; i < s.points.length; i += 3) h.mPoints.push_back(new J.Vec3(s.points[i] * K, s.points[i + 1] * K, s.points[i + 2] * K));
+            h.mMaxConvexRadius = 0.0;
+            h.mHullTolerance = (0.001 / 1000) * K;
+            sub = h; break;
+          }
+          case 'capsule': sub = new J.CapsuleShapeSettings(Math.max(1e-6, s.halfHeight * K), s.radius * K); break;
+          case 'ball': sub = new J.SphereShapeSettings(s.radius * K); break;
+          case 'cylinder': sub = new J.CylinderShapeSettings(s.halfHeight * K, s.radius * K, 0); break;
+          case 'roundCuboid': sub = new J.BoxShapeSettings(new J.Vec3((s.half[0] + s.radius) * K, (s.half[1] + s.radius) * K, (s.half[2] + s.radius) * K), Math.min(s.radius * K, 0.0)); break;
+        }
+        comp.AddShape(new J.Vec3(c.position[0] * K, c.position[1] * K, c.position[2] * K), new J.Quat(c.rotation[0], c.rotation[1], c.rotation[2], c.rotation[3]), sub!, 0);
+      }
+      const shape = comp.Create().Get();
+      const dyn = !b.anchored;
+      const cs = new J.BodyCreationSettings(shape, new J.RVec3(b.com[0] * K, b.com[1] * K, b.com[2] * K), new J.Quat(0, 0, 0, 1), dyn ? J.EMotionType_Dynamic : J.EMotionType_Static, dyn ? 1 : 0);
+      cs.mFriction = fr; cs.mRestitution = re;
+      cs.mMotionQuality = J.EMotionQuality_LinearCast;
+      cs.mAllowSleeping = false;
+      cs.mMaxLinearVelocity = 500 * K;
+      if (dyn) {
+        // exact mass; inertia from the shape scaled to that mass (spike simplification)
+        cs.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+        cs.mMassPropertiesOverride.mMass = b.mass;
+      }
+      const body = this.bi.CreateBody(cs);
+      this.bi.AddBody(body.GetID(), J.EActivation_Activate);
+      this.ids.set(b.id, body.GetID());
+    }
+  }
+
+
+  /** world matrix of a part (mm) */
+  partMatrix(partId: string, out = new THREE.Matrix4()): THREE.Matrix4 | null {
+    const bid = this.scene.bodyOfPart.get(partId);
+    const sb = bid ? this.scene.bodies.find((b) => b.id === bid) : undefined;
+    if (!bid || !sb) return null;
+    const p = this.bi.GetPosition(this.ids.get(bid)!), r = this.bi.GetRotation(this.ids.get(bid)!);
+    const s = 1000 / this.K;
+    out.compose(new THREE.Vector3(p.GetX() * s, p.GetY() * s, p.GetZ() * s), new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()), new THREE.Vector3(1, 1, 1));
+    return out.multiply(sb.partLocal.get(partId)!);
+  }
+
+  grab(partId: string, pointMm: Vec3): boolean {
+    const bid = this.scene.bodyOfPart.get(partId);
+    const sb = bid ? this.scene.bodies.find((b) => b.id === bid) : undefined;
+    if (!bid || !sb || sb.anchored) return false;
+    const p = new THREE.Vector3(...pointMm).multiplyScalar(1 / 1000);
+    const { t, q } = this.pose(bid);
+    const local = p.clone().sub(t).applyQuaternion(q.clone().invert());
+    const w = 2 * Math.PI * 1.0, M = Math.max(sb.mass, 0.1);
+    this.hand = { bodyId: bid, local, target: p, k: M * w * w, c: 2 * M * w, maxF: Math.max(5 * sb.mass * 9.80665, 2) };
+    return true;
+  }
+  pull(targetMm: Vec3) { this.hand?.target.set(targetMm[0] / 1000, targetMm[1] / 1000, targetMm[2] / 1000); }
+  private pose(bid: string) {
+    const id = this.ids.get(bid)!;
+    const p = this.bi.GetCenterOfMassTransform(id).GetTranslation(), r = this.bi.GetRotation(id);
+    return { t: new THREE.Vector3(p.GetX(), p.GetY(), p.GetZ()).multiplyScalar(1 / this.K), q: new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()) };
+  }
+  private applyHand() {
+    const h = this.hand; if (!h) return;
+    const J = Jolt!, id = this.ids.get(h.bodyId)!;
+    const { t, q } = this.pose(h.bodyId);
+    const arm = h.local.clone().applyQuaternion(q);
+    const p = arm.clone().add(t);
+    const lv = this.bi.GetLinearVelocity(id), av = this.bi.GetAngularVelocity(id);
+    const v = new THREE.Vector3(lv.GetX(), lv.GetY(), lv.GetZ()).multiplyScalar(1 / this.K).add(new THREE.Vector3(av.GetX(), av.GetY(), av.GetZ()).cross(arm));
+    const F = h.target.clone().sub(p).multiplyScalar(h.k).sub(v.multiplyScalar(h.c));
+    if (F.length() > h.maxF) F.setLength(h.maxF);
+    const K = this.K;
+    this.bi.AddForce(id, new J.Vec3(F.x * K, F.y * K, F.z * K), new J.RVec3(p.x * K, p.y * K, p.z * K), J.EActivation_Activate);
+    this.bi.SetAngularVelocity(id, new J.Vec3(av.GetX() * 0.998, av.GetY() * 0.998, av.GetZ() * 0.998));
+  }
+  advance(dt: number) {
+    this.acc += dt;
+    while (this.acc >= this.step) { this.applyHand(); this.jolt.Step(this.step, 1); this.acc -= this.step; }
+  }
+  dispose() { Jolt!.destroy(this.jolt); }
+}

@@ -1,0 +1,1 @@
+import{t as e}from"./simWorker-DMjG-NRE.js";var t=/* @__PURE__ */ e(((e,t)=>{t.exports={}}));export default t();

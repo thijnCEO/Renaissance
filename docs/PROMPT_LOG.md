@@ -542,3 +542,15 @@ Attached brief (verbatim):
 > yeah well start it again with handoff. also attached the skill. i want this account to have it. and i thought it wasnt there but it was lol. continue
 
 **Interpretation:** restart session 5 properly with the attached `handoff` skill: clean point → spec (`docs/specs/`) → lean handoff (`docs/handoffs/`) → one line in the always-loaded project memory → start a fresh session pointing at the handoff. Make the skill available everywhere. **Outcome:** the skill is committed at `.claude/skills/handoff/SKILL.md` (every Claude session on this repo gets it; a short "In this repository" note maps its layers to Renaissance's files). Account-wide (all projects) needs an upload in Claude's settings → Skills — that can't be done from inside a session. Added `CLAUDE.md` (always loaded), `docs/specs/session5-air-and-heat.md`, `docs/handoffs/2026-12-02-session5-air-and-heat.md`; the interrupted session was archived and a fresh session 5 started from the handoff.
+
+## Session 5
+
+### 66
+> alright bud no presets. it works cause its the physics and the world. dont build a rule 'this is considered a turbine'. no, this works like a turbine.
+
+**Interpretation:** nothing in the air code may know what a turbine is. The spiral (helical) wake is general: wherever air leaves a sharp edge, its wake follows the air that edge itself meets (wind + the surface's own motion) — the same code for a turbine, propeller, fan, tumbling sheet. **Answer given:** agreed; that is the design.
+
+### 67
+> and why simplify? wouldnt it work?
+
+**Interpretation:** why merge surface triangles for the air. **Answer given:** the coupled solve costs ~N³, so 2030 pieces is ~30× the work of 666 and took seconds — session 4 therefore switched the coupled air off above 1600 pieces, so the turbine got none at all. 1886 of its 2030 pieces were the screen's 72-sided shaft/hub; the blades had 144. Merging only where the surface moves < 0.25 mm (air can't feel that) leaves 666 pieces, ~120 per blade. **Outcome:** `core/decimate.ts` built and tested, but kept off in Play/readouts for now: measured that with coupled air on and straight wakes, flat blades get fake lift and jitter (−142…+209 rpm). It goes on together with helical wakes.

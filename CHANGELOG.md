@@ -2,6 +2,9 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-02 (session 5)
+- Air panels can be simplified without changing the shape by more than 0.25 mm (`core/decimate.ts`): the turbine rotor goes from 2030 to 666 panels, enough for the coupled flow. Built and tested; switched on together with helical wakes (with straight wakes, flat blades got fake lift).
+
 ## [Unreleased] — 2026-12-02 (session 4)
 
 ### Changed — nothing decides by a rule what lifts

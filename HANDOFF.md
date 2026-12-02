@@ -7,6 +7,12 @@
 
 **Who did what:** `docs/SESSIONS.md` (session ledger — add your row when you start). `main` = latest; session 2 worked on `claude/inspiring-sagan-e9zyf6` and merged into `main` after each step.
 
+**⚠ START HERE — session 5 (in progress, on `main`).** Plan: `docs/specs/session5-air-and-heat.md` §Plan.
+- **Baseline measured:** turbine (30°, 8 m/s) 303 rpm at 6 s, `solves 0` — the coupled flow was **off** for the rotor: its union skin has 2030 panels (> 1600 cap), 1886 of them on 72-sided round parts (shaft 540, stoppers 432+432, hub 482), blades 48 each.
+- **Done: `core/decimate.ts`** (edge collapse, corners only merge onto existing corners/midpoints, one-sided Hausdorff check of every swallowed original corner ≤ tol, no flips, no needles > 165°, closed-surface link check). Tests `core/decimate.test.ts`: Ø9 shaft 432 → 128 triangles, volume 0.9907 of πr²L, still closed; box unchanged. Wired into `facesOf` as `FaceOptions.simplify` (tol = fraction × size, clamped 0.02–0.25 mm). Turbine rotor: 2030 → 666 panels (blades 114–123 each).
+- **Not switched on yet (`PANEL_SIMPLIFY` unused):** measured with it on — 30° rotor unchanged (coupled flow never attaches: stalled until spinning, then the 30° wake-validity check refuses), but **flat 0° blades jitter −142…+209 rpm** (fake lift: straight wakes on a moving blade). Turn on together with helical wakes.
+- **Next:** helical wakes — trailing edges picked and wakes traced per edge along the local air Q + r×ω (dr/dt = Q + r×ω in the body frame), wake layouts binned by wind direction + spin (ω·R/U); then turn on `simplify` in `PANEL_OPTIONS` and re-measure all four pitches + BEM comparison.
+
 **⚠ START HERE — session 4 (in progress, on `main`).** Owner #55–62: "everything has lift … build the physics engine that makes a wing possible, not rules for what a wing is"; #62: "if the model can't see it, make it look at multiple faces — no presets, actual physics".
 
 - **Done: `thinSection` removed** (and `core/balance.ts`, the `wing-lift` / `part-drag` / `total-drag` / `wing-balance` laws, the chord-balance meter in the Mass tab, the wing labels on the attitude instrument, the Inspector hint). Saved files with `wing-lift`/`part-drag` switched off now switch off `air-on-faces` (`kernel/world.ts` `worldOf`). Reynolds length = the model's size in X (`flowLength`).

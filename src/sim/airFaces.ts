@@ -10,6 +10,7 @@ import { BodyFlow } from '../core/flow';
 import { partGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
 import { matterParts, unionSkin } from '../core/cuts';
+import { decimate } from '../core/decimate';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree?: MeshBVH };
 
@@ -40,7 +41,13 @@ export interface FaceOptions {
   keepVerts?: boolean;
   /** aim for about this many faces in all (splits less on big bodies) */
   budget?: number;
+  /** first merge corners wherever the surface moves less than this fraction of the body's size
+   *  (core/decimate.ts) — the coupled flow's panels: a 72-sided shaft needs far fewer sides than the
+   *  screen does, and every panel saved goes to the parts that turn the air */
+  simplify?: number;
 }
+/** How far simplifying may move the surface: never less than this (m)… */
+const SIMPLIFY_MIN_M = 0.00002, SIMPLIFY_MAX_M = 0.00025;
 
 export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4, opts: FaceOptions = {}): Faces & { v?: Float64Array } {
   const EDGE = opts.edgeFraction ?? EDGE_FRACTION, CAP = opts.maxFaces ?? MAX_FACES;
@@ -53,7 +60,13 @@ export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => T
   const v = new THREE.Vector3();
   // several parts moving as one: use their united outer skin (one closed surface, no buried faces) and
   // give each skin face to the part it lies on
-  const skin = parts.length > 1 ? unionSkin(project, parts, (p) => new THREE.Matrix4().makeScale(1000, 1000, 1000).multiply(mats[parts.indexOf(p)]).elements) : null;
+  let skin = parts.length > 1 ? unionSkin(project, parts, (p) => new THREE.Matrix4().makeScale(1000, 1000, 1000).multiply(mats[parts.indexOf(p)]).elements) : null;
+  const tolOf = (t: ArrayLike<number>) => {
+    const b = new THREE.Box3();
+    for (let i = 0; i < t.length; i += 3) b.expandByPoint(v.set(t[i], t[i + 1], t[i + 2]));
+    return Math.min(SIMPLIFY_MAX_M, Math.max(SIMPLIFY_MIN_M, opts.simplify! * b.getSize(new THREE.Vector3()).length()));
+  };
+  if (skin && opts.simplify) { const m = Float64Array.from(skin, (x) => x / 1000); skin = Float64Array.from(decimate(m, tolOf(m)), (x) => x * 1000); }
   if (skin) {
     const per: number[][] = parts.map(() => []);
     const cc = new THREE.Vector3(), nrm = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3();
@@ -79,7 +92,7 @@ export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => T
       out.push(v.x, v.y, v.z);
       box.expandByPoint(v);
     }
-    tris.push(out);
+    tris.push(opts.simplify ? Array.from(decimate(Float64Array.from(out), tolOf(out))) : out);
   });
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), pc = new THREE.Vector3();
   const size = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length();
@@ -164,6 +177,10 @@ export function flowLength(project: Project): number {
 
 /** Coarser faces with their corners: the panels of the coupled flow (an N×N solve per wake layout). */
 export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, keepVerts: true, budget: 700 };
+/** Simplify the panels (5e-4 of the body's size): turns the turbine's 2030 panels into 666 so its coupled flow
+ *  switches on — but measured: with straight wakes a flat-bladed rotor then gets fake lift and jitters
+ *  (−142…+209 rpm). Switched on together with helical wakes (session 5, plan step 1). */
+export const PANEL_SIMPLIFY = 5e-4;
 
 /** The air model of one set of parts moving as one (faces for the per-face push, panels for the coupled flow). */
 export function flowOf(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {

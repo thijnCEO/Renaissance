@@ -256,3 +256,8 @@
 > git push -u origin main
 
 **Outcome:** HANDOFF §0 rewritten with the exact in-flight state and next steps; screenshots 1–9 in `docs/screenshots/`; pushed to https://github.com/thijnCEO/Renaissance (branch `main`).
+
+### 38
+> yeah and all my prompts and points and theories etc
+
+**Outcome:** every prompt is in this file verbatim (#1–#38); the owner's ideas, thought experiments and theories are collected in HANDOFF §0.5 "Owner's ideas & theories" so none get lost.

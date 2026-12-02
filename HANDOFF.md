@@ -25,6 +25,33 @@
 
 **Done this session (details in CHANGELOG):** foundation; kernel + Why?/Learn; design system; providers; gizmo/attitude/dimensions; shapes; keymap; connections & structure check; copy/paste/patterns; smart guides; lift & drag; Play mode core (Rapier, `src/sim/`: rigid clusters from rigid joints, exact mass/inertia, primitive + hull colliders, hollow parts as wall segments, ground, materials → friction/bounce, Play bar, Space / ⇧Space).
 
+## 0.5 Owner's ideas & theories (collected from all prompts — each must keep working in the system)
+
+- **Battery in a hollow tube**: how far from centre, how it shifts the CoM, then bolted to another structure; later: heat from the battery reaching the tube "from two ways", hover to see temperature, will it burn.
+- **"What if it flies 100 m higher over 1 km?"** — altitude/climb what-ifs, animated.
+- **Controlled environment**: switch any law/force off; planets/lab; wind speed control.
+- **Progressive kernel**: laws interact and connect the dots on their own; learn while using (no physics background).
+- **10 kg ball on a 1 m aluminium rod** → in reality it bends/snaps; structure must show that (done: SF ≈ 0.06).
+- **Weakest point** of hollow structures (owner's hunch "widest area"): truth = max moment/section (root of a cantilever) + large unsupported thin panels buckle; show it visually (stress lens).
+- **Max g, forces at speed on connection points**, keybind to highlight connection points (done v1: J/T).
+- **Grouping ≠ attaching**; a part in a group 300 mm away is not connected (done: floating detection).
+- **Struts** to attach things (done: bridge with strut).
+- **Mounts for 3D printing**: e.g. a battery mount inside the tube sized to the battery — how to know it's connected, not floating.
+- **Hinges, screws** — for non-experts, general not case-specific; **a pin needs a hole, clearance, and stoppers** or it slides out when tilted; a pin through solid panels can't turn — the sim must reflect that (no preset hinges; many hinge types exist).
+- **Drag a connected part** → it should move the way the real connection allows (hinge swings side to side, stays attached), with a key to detach.
+- **Fused / one piece**: a smaller tube printed inside a hollow tube end-to-end is one thing, not glued or bolted.
+- **Add a point / cut line / circle on a surface and drag out** a new structure (pull-out tool); **loop cuts** on a tube 5 cm left/right of the middle, drag the section into a hump with curved edges, control the curve; **remove material** (grooves) as well as add.
+- **Serrated knife**: copy/paste the groove action repeatedly (done: smart duplicate / patterns; grooves need cuts).
+- **Make your own wings**: hollow wings with thicker top skin, etc.
+- **Angles, vertices, meshes, nice curves**; extend shapes by direction with axis + key combo (done: S X 40 ⏎, push/pull).
+- **Alignment**: perfect middle, suggestion lines, light snapping, Canva-like modifiers while dragging (done v1); declutter crowded views.
+- **Exploded view** relative and in all directions (done).
+- **Two models interacting**; **draw a path of travel** with properties to simulate.
+- **Play mode**: gravity, wind, wind-tunnel visualisation of air over surfaces and drag; glider with ailerons/control surfaces; a car at 100 km/h; hot spots, friction heating, material at a point; Renaissance-style hover readout.
+- **Drone**: X-quad base, 4 motors, body curving up rocket-style to a rounded dome tip, next to the glider — the AI should be able to build it; AI should advise and maybe align based on analysis.
+- **Not only aerospace**: a general engineering tool (it started with aerospace).
+- **Design**: Leonardo × sleek AI/defense, minimal artisan, fluid; gizmos/axes/pitch-roll must look great; no vibecoded tells.
+
 ## 1. What Renaissance is (owner's vision)
 
 A macOS desktop app for **aerospace engineering, modelling, simulation and real-world calculations, with AI in every feature**, built for people **without a physics background** who want to learn while using it.

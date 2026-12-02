@@ -559,3 +559,15 @@ Attached brief (verbatim):
 > go on with the spiral wakes
 
 **Interpretation:** build plan step 1, helical (spiral) wakes. **Outcome (in progress):** wakes now follow the air each trailing edge meets (wind + its own motion), traced as streamlines; checked on a plate on a 20 m spinning arm (same lift as in straight air, 0.172 vs 0.172; the old straight wake gave −0.360). Isolated and three clean blades give the right turning force and stop where blade-element theory says (≈ 920 rpm). The turbine's own mesh still gives the wrong sign — being fixed; the new mesh pipeline stays switched off until it does.
+
+### 69
+> go on, fix the turbine mesh. and what about my other tests/plans. like the rod holding up a 10kg ball and what would happen irl (in play/simulation).
+>
+> also i want to test this and see it live. ill work in my own custom folder/project you can have default testing model/project. but deploy it on a temp hostinger domain
+
+**Interpretation:** (1) continue fixing the turbine's panel mesh; (2) the 10 kg ball on a rod (#17-era prompt): the structure readout already says it fails (safety factor 0.06) but Play shows fused parts as one rigid body — it never bends or snaps, which breaks the real-world rule → new plan step 1b "structures in Play"; (3) deploy to a Hostinger temp domain; the owner keeps their own project, the app keeps example/test models. **Outcome:** asked how to deploy → owner chose Git deploy. Built `deploy` branch (static build + `.htaccess` for WebAssembly), verified as a plain static site (turbine example plays, no errors). Web version now keeps the owner's projects in the browser ("Your projects in this browser" in the Examples menu; last changed project reopens). Hostinger answer given: PHP/HTML route, repo thijnCEO/Renaissance, branch `deploy`, root empty.
+
+### 70
+> and for bending and snapping take into considereation the screws, maybe any support beams, whatever. effectiveness of glue, etc.
+
+**Interpretation:** the structures step must get strength from what holds things together: bolts/screws (size, count, or real screw parts through holes), braces/support beams (load shared by stiffness through the structure), glue (adhesive strength × real bonded area), fused material. **Outcome:** written into spec step 1b (frame solve per rigid group, joint capacities, acceptance tests).

@@ -295,10 +295,13 @@ export const WAKE_TRACE_SIZES = 3;
 export const WAKE_MAX_STEPS = 96;
 
 /**
- * A line of air leaving point p0: it moves with the oncoming air, dr/ds = Q̂ + r × Ω (unit speed along s).
- * Straight when nothing spins. Behind a spinning part it winds into a helix whose pitch is set by the
- * wind and the spin. Steps start at a panel size and grow (the far wake matters less); after
- * WAKE_TRACE_SIZES body sizes downstream the caller carries it on straight to the far end.
+ * A line of air leaving point p0: it moves with the oncoming air, dr/dt = Q̂ + r × Ω (t in metres of
+ * travel along Q̂ when the spin is about the travel). Straight when nothing spins. Behind a spinning part
+ * it winds into a helix whose pitch is set by the wind and the spin. Every line of one solve takes the
+ * same time steps, so point k of every line is air that left the edge at the same moment: neighbouring
+ * strips of the wake sheet meet exactly (lines cut at different lengths left stray vortex lines).
+ * Steps start at half a panel for the fastest air and grow (the far wake matters less); after
+ * WAKE_TRACE_SIZES body sizes the caller carries the sheet on straight to the far end.
  * Not included: the wake's own induced speed (a real turbine's wake slows and widens, a propeller's
  * speeds up and narrows) — a prescribed wake.
  */
@@ -307,18 +310,18 @@ function wakeLine(p0: Vec3, dir: Vec3, spin: Spin, m: PanelMesh, cache: Map<stri
   let pts = cache.get(key);
   if (pts) return pts;
   pts = [p0];
-  if (spin[0] !== 0 || spin[1] !== 0 || spin[2] !== 0) {
-    let p = p0, ds = m.h / 2;
+  const w = Math.hypot(spin[0], spin[1], spin[2]);
+  if (w > 0) {
+    const f = (q: Vec3): Vec3 => [dir[0] + (q[1] * spin[2] - q[2] * spin[1]), dir[1] + (q[2] * spin[0] - q[0] * spin[2]), dir[2] + (q[0] * spin[1] - q[1] * spin[0])];
+    let p = p0, dt = m.h / 2 / (1 + w * m.size), t = 0;
     const reach = WAKE_TRACE_SIZES * m.size;
-    for (let k = 0; k < WAKE_MAX_STEPS; k++) {
-      // RK4 along the air
-      const f = (q: Vec3) => airDir(dir, spin, q[0], q[1], q[2]);
-      const k1 = f(p), k2 = f([p[0] + k1[0] * ds / 2, p[1] + k1[1] * ds / 2, p[2] + k1[2] * ds / 2]);
-      const k3 = f([p[0] + k2[0] * ds / 2, p[1] + k2[1] * ds / 2, p[2] + k2[2] * ds / 2]), k4 = f([p[0] + k3[0] * ds, p[1] + k3[1] * ds, p[2] + k3[2] * ds]);
-      p = [0, 1, 2].map((j) => p[j] + (ds / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j])) as Vec3;
+    for (let k = 0; k < WAKE_MAX_STEPS && t < reach; k++) {
+      const k1 = f(p), k2 = f([p[0] + k1[0] * dt / 2, p[1] + k1[1] * dt / 2, p[2] + k1[2] * dt / 2]);
+      const k3 = f([p[0] + k2[0] * dt / 2, p[1] + k2[1] * dt / 2, p[2] + k2[2] * dt / 2]), k4 = f([p[0] + k3[0] * dt, p[1] + k3[1] * dt, p[2] + k3[2] * dt]);
+      p = [0, 1, 2].map((j) => p[j] + (dt / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j])) as Vec3;
       pts.push(p);
-      if ((p[0] - p0[0]) * dir[0] + (p[1] - p0[1]) * dir[1] + (p[2] - p0[2]) * dir[2] > reach) break;
-      ds = Math.min(ds * 1.15, m.size / 4);
+      t += dt;
+      dt = Math.min(dt * 1.15, m.size / 4 / (1 + w * m.size / 2));
     }
   }
   cache.set(key, pts);
@@ -328,6 +331,8 @@ function wakeLine(p0: Vec3, dir: Vec3, spin: Spin, m: PanelMesh, cache: Map<stri
 export interface PanelSolution {
   /** doublet strength of each panel for each of the 6 basis motions (6 × N) */
   mu: Float64Array;
+  /** dead-air back faces of thin blunt tails: [back face, panel above, panel below] */
+  ties?: [number, number, number][];
   wakes: WakeEdge[];
   dir: Vec3;
 }
@@ -388,7 +393,7 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
   const piv = luFactor(A, N);
   const mu = new Float64Array(6 * N);
   for (let k = 0; k < 6; k++) { luSolve(A, N, piv, rhs[k]); mu.set(rhs[k], k * N); }
-  return { mu, wakes, dir };
+  return { mu, wakes, dir, ties };
 }
 
 /**
@@ -396,6 +401,7 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
  * oncoming air and spin ω (body frame).
  */
 export function panelPressures(m: PanelMesh, s: PanelSolution, rho: number, Q: Vec3, w: Vec3, out = new Float64Array(m.count)): Float64Array {
+  const ring: number[] = [];
   const N = m.count;
   const coef = [Q[0], Q[1], Q[2], w[0], w[1], w[2]];
   const mu = new Float64Array(N);
@@ -410,14 +416,20 @@ export function panelPressures(m: PanelMesh, s: PanelSolution, rho: number, Q: V
     const d0 = tx * nx + ty * ny + tz * nz; tx -= d0 * nx; ty -= d0 * ny; tz -= d0 * nz;
     const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
     const ux = ny * tz - nz * ty, uy = nz * tx - nx * tz, uz = nx * ty - ny * tx;
+    // neighbours on the same smooth surface, and theirs (two rings): with only the three touching panels
+    // the fit is one-sided on irregular triangles (measured: a split blade got the wrong-sign torque)
     let used = 0;
-    for (let k = 0; k < 3; k++) {
-      const j = m.nbr[3 * i + k];
-      if (j < 0) continue;
-      if (nx * m.n[3 * j] + ny * m.n[3 * j + 1] + nz * m.n[3 * j + 2] < Math.cos((SHARP_EDGE_DEG * Math.PI) / 180)) continue;
+    const cosS = Math.cos((SHARP_EDGE_DEG * Math.PI) / 180);
+    const smooth = (a: number, b: number) => m.n[3 * a] * m.n[3 * b] + m.n[3 * a + 1] * m.n[3 * b + 1] + m.n[3 * a + 2] * m.n[3 * b + 2] >= cosS;
+    ring.length = 0;
+    for (let k = 0; k < 3; k++) { const j = m.nbr[3 * i + k]; if (j >= 0 && smooth(i, j)) ring.push(j); }
+    const first = ring.length;
+    for (let r = 0; r < first; r++) for (let k = 0; k < 3; k++) { const j = m.nbr[3 * ring[r] + k]; if (j >= 0 && j !== i && !ring.includes(j) && smooth(i, j) && smooth(ring[r], j)) ring.push(j); }
+    for (const j of ring) {
       const dx = m.c[3 * j] - cx, dy = m.c[3 * j + 1] - cy, dz = m.c[3 * j + 2] - cz;
       const a = dx * tx + dy * ty + dz * tz, b = dx * ux + dy * uy + dz * uz, dm = mu[j] - mu[i];
-      sxx += a * a; sxy += a * b; syy += b * b; bx += a * dm; by += b * dm; used++;
+      const wgt = 1 / (a * a + b * b || 1e-30);
+      sxx += wgt * a * a; sxy += wgt * a * b; syy += wgt * b * b; bx += wgt * a * dm; by += wgt * b * dm; used++;
     }
     let ga = 0, gb = 0;
     const det = sxx * syy - sxy * sxy;
@@ -429,6 +441,10 @@ export function panelPressures(m: PanelMesh, s: PanelSolution, rho: number, Q: V
     const vx = qx - qn * nx - (ga * tx + gb * ux), vy = qy - qn * ny - (ga * ty + gb * uy), vz = qz - qn * nz - (ga * tz + gb * uz);
     out[i] = 0.5 * rho * (qx * qx + qy * qy + qz * qz - (vx * vx + vy * vy + vz * vz));
   }
+  // a thin blunt tail's back face sits in dead air between the sheets leaving its top and bottom edges;
+  // they leave at equal pressure (Kutta), and the dead air takes that pressure. (From the flow along the
+  // narrow strip itself it got spurious suction on irregular triangles: a blade's torque changed sign.)
+  if (s.ties) for (const [b, u, l] of s.ties) out[b] = 0.5 * (out[u] + out[l]);
   return out;
 }
 

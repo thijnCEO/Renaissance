@@ -10,7 +10,7 @@ import { BodyFlow } from '../core/flow';
 import { partGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
 import { matterParts, unionSkin } from '../core/cuts';
-import { decimate, splitConforming, sharpEdges, distToSegments } from '../core/decimate';
+import { decimate, splitConforming } from '../core/decimate';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree?: MeshBVH };
 
@@ -48,8 +48,6 @@ export interface FaceOptions {
 }
 /** How far simplifying may move the surface: never less than this (m)… */
 const SIMPLIFY_MIN_M = 0.00002, SIMPLIFY_MAX_M = 0.00025;
-/** Panels right at a sharp edge are about this fraction of the body's size (times the budget's scale). */
-const EDGE_OFFSET = 0.01;
 
 export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4, opts: FaceOptions = {}): Faces & { v?: Float64Array } {
   const EDGE = opts.edgeFraction ?? EDGE_FRACTION, CAP = opts.maxFaces ?? MAX_FACES;
@@ -72,26 +70,18 @@ export function facesOf(project: Project, parts: Part[], toFrame: (p: Part) => T
   // panels (corners kept) are split conformingly before they are given out to parts: an edge is split in
   // both faces that share it, so the coupled flow's surface has no cracks (T-junctions)
   const conform = !!opts.keepVerts && !!opts.simplify;
-  // Panel size grows with distance from the nearest sharp edge: air turns fastest at edges (the suction
-  // peak behind a leading edge, the Kutta condition at a trailing edge), so that is where pressure
-  // changes most and panels are needed; a broad smooth face needs few. h(x) = s·(d(x) + EDGE_OFFSET·size),
-  // s chosen to fit the panel budget.
+  // one edge length for all panels, the shortest that fits the budget (the conforming split keeps them
+  // watertight). Edge-graded sizes (core/decimate.ts gradedEdges) were measured no better on a blade.
   const conformH = (lists: Float64Array[]) => {
     const b = new THREE.Box3();
     for (const t of lists) for (let i = 0; i < t.length; i += 3) b.expandByPoint(v.set(t[i], t[i + 1], t[i + 2]));
     const sz = b.isEmpty() ? 0 : b.getSize(new THREE.Vector3()).length();
-    const edges = lists.map((t) => sharpEdges(t));
-    const all = new Float64Array(edges.reduce((n, e) => n + e.length, 0));
-    let o = 0; for (const e of edges) { all.set(e, o); o += e.length; }
-    const off = EDGE_OFFSET * sz;
     const budget = opts.budget ?? CAP;
-    const sizing = (sc: number) => (x: number, y: number, z: number) => Math.min(MAX_EDGE_M, sc * ((all.length ? distToSegments(x, y, z, all) : sz) + off));
-    const count = (sc: number) => lists.reduce((n, t) => n + splitConforming(t, sizing(sc), budget + 1).length / 9, 0);
-    // smallest scale that fits the budget (bisection on a log scale)
-    let lo = 0.05, hi = 8;
-    if (count(hi) > budget) return sizing(hi);
-    for (let k = 0; k < 12; k++) { const mid = Math.sqrt(lo * hi); if (count(mid) > budget) lo = mid; else hi = mid; }
-    return sizing(hi);
+    const count = (x: number) => lists.reduce((n, t) => n + splitConforming(t, x, budget + 1).length / 9, 0);
+    let lo = Math.max(MIN_EDGE_M, sz * 1e-3), hi = Math.max(MAX_EDGE_M, sz);
+    if (count(lo) <= budget) return lo;
+    for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (count(mid) > budget) lo = mid; else hi = mid; }
+    return hi;
   };
   if (skin && conform) {
     const m = Float64Array.from(skin, (x) => x / 1000);
@@ -215,7 +205,7 @@ export function flowLength(project: Project): number {
  *  the turbine rotor goes from 2030 panels to 666, under the coupled-flow cap. */
 export const PANEL_SIMPLIFY = 5e-4;
 /** Coarser faces with their corners: the panels of the coupled flow (an N×N solve per wake layout). */
-export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, keepVerts: true, budget: 700 };   // simplify: PANEL_SIMPLIFY — off until the turbine mesh gives the right torque (HANDOFF §0)
+export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, keepVerts: true, budget: 700 };   // next: budget 1200 + simplify: PANEL_SIMPLIFY once the turbine run in Play is verified (HANDOFF §0)
 
 /** The air model of one set of parts moving as one (faces for the per-face push, panels for the coupled flow). */
 export function flowOf(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {

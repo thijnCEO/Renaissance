@@ -197,8 +197,12 @@ function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: n
  * the coupled flow then sees cracks, and an edge the air should leave from has no neighbour across it.
  * Stops early after `maxTris` triangles.
  */
-export function splitConforming(tris: Float64Array, h: number | ((x: number, y: number, z: number) => number), maxTris = Infinity): Float64Array {
-  const hAt = typeof h === 'number' ? () => h : h;
+/** Decides whether the edge from (ax, ay, az) to (bx, by, bz) is too long and must be split. */
+export type EdgeTest = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
+export function splitConforming(tris: Float64Array, h: number | ((x: number, y: number, z: number) => number) | { test: EdgeTest }, maxTris = Infinity): Float64Array {
+  const test: EdgeTest = typeof h === 'object' ? h.test
+    : typeof h === 'number' ? (ax, ay, az, bx, by, bz) => Math.hypot(bx - ax, by - ay, bz - az) > h
+    : (ax, ay, az, bx, by, bz) => Math.hypot(bx - ax, by - ay, bz - az) > h((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
   const nT0 = tris.length / 9;
   const weld = 1e-9;
   const ids = new Map<string, number>();
@@ -221,7 +225,7 @@ export function splitConforming(tris: Float64Array, h: number | ((x: number, y: 
   const heap: [number, number, number][] = [];
   const push = (e: [number, number, number]) => { heap.push(e); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] >= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
   const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] > heap[m][0]) m = l; if (r < heap.length && heap[r][0] > heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-  const tooLong = (i: number, j: number, l: number) => l > hAt((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2, (P[3 * i + 2] + P[3 * j + 2]) / 2);
+  const tooLong = (i: number, j: number, _l: number) => test(P[3 * i], P[3 * i + 1], P[3 * i + 2], P[3 * j], P[3 * j + 1], P[3 * j + 2]);
   for (const e of edgeTris.keys()) { const i = Math.floor(e / 4194304), j = e % 4194304, l = len(i, j); if (tooLong(i, j, l)) push([l, i, j]); }
   let nT = nT0;
   while (heap.length && nT < maxTris) {
@@ -308,14 +312,40 @@ export function sharpEdges(tris: Float64Array, deg = 30): Float64Array {
 
 /** Distance from P to the nearest of the segments (6 numbers each). */
 export function distToSegments(x: number, y: number, z: number, s: Float64Array): number {
-  let best = Infinity;
+  return nearestSegment(x, y, z, s)[0];
+}
+/** [distance, unit direction of that segment (x, y, z)] for the nearest of the segments. */
+export function nearestSegment(x: number, y: number, z: number, s: Float64Array): [number, number, number, number] {
+  let best = Infinity, bo = -1;
   for (let o = 0; o < s.length; o += 6) {
     const ex = s[o + 3] - s[o], ey = s[o + 4] - s[o + 1], ez = s[o + 5] - s[o + 2];
     const px = x - s[o], py = y - s[o + 1], pz = z - s[o + 2];
     const l2 = ex * ex + ey * ey + ez * ez;
     const u = l2 > 0 ? Math.max(0, Math.min(1, (px * ex + py * ey + pz * ez) / l2)) : 0;
     const d = Math.hypot(px - u * ex, py - u * ey, pz - u * ez);
-    if (d < best) best = d;
+    if (d < best) { best = d; bo = o; }
   }
-  return best;
+  if (bo < 0) return [Infinity, 0, 0, 0];
+  const ex = s[bo + 3] - s[bo], ey = s[bo + 4] - s[bo + 1], ez = s[bo + 5] - s[bo + 2], l = Math.hypot(ex, ey, ez) || 1;
+  return [best, ex / l, ey / l, ez / l];
+}
+
+/**
+ * Edge test for panels graded toward sharp edges: across the nearest sharp edge a panel may be at most
+ * `scale·(d + offset)` wide (d = distance to that edge), along it `aspect` times that. Air turns fastest
+ * across an edge (the suction peak behind a leading edge, the Kutta condition at a trailing edge), and
+ * hardly changes along it, so panels there are thin strips — many across the chord, few along the span.
+ */
+export function gradedEdges(sharp: Float64Array, scale: number, offset: number, aspect: number, maxEdge: number): { test: EdgeTest } {
+  return {
+    test: (ax, ay, az, bx, by, bz) => {
+      const ex = bx - ax, ey = by - ay, ez = bz - az, L = Math.hypot(ex, ey, ez);
+      if (L > maxEdge) return true;
+      const [d, tx, ty, tz] = nearestSegment((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, sharp);
+      if (!isFinite(d)) return false;
+      const lim = scale * (d + offset);
+      const along = Math.abs(ex * tx + ey * ty + ez * tz), across = Math.sqrt(Math.max(0, L * L - along * along));
+      return across > lim || along > aspect * lim;
+    },
+  };
 }

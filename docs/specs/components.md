@@ -36,6 +36,35 @@ Catalog: ball bearing 608-2RS; servos TowerPro SG90, MG996R; Pololu 1101, 3201 (
 | `src/components/components.test.ts`, `src/sim/gyro.test.ts` | known answers |
 | `docs/bench/ui-components.mjs` | browser check; screenshot `verification/48` |
 
+## Done: step 2, gyro chips (session 8, owner #111–#112)
+"Gyro" means the small electronic rate sensor in a drone's flight controller or a plane's stabiliser (owner #112), not a
+flywheel. Catalog: **MPU-6050 on Adafruit's board 3886** (26 × 17.8 × 4.6 mm, 1.8 g, Adafruit's page) and the bare
+**TDK ICM-42688-P** (3 × 2.5 × 0.91 mm; weight not published, 0.016 g estimated from its size, said in the app).
+
+| Where | What |
+|---|---|
+| `src/components/specs.ts` | `GYROS` (ranges + counts per °/s, filter table with delays, noise density, offsets/tolerances), `gyroSettings` |
+| `src/core/model.ts` | `Device.kind 'gyro'` (a = b = the chip), `range`, `filter`. Axes: X along the part, Z out of its top (part Y), Y = Z × X |
+| `src/sim/simScene.ts` | a gyro device carries its world axes at the start (`frame`) |
+| `src/sim/runtime.ts` | `senseGyros` after every engine step: body's ω on the chip's turning axes → one-pole filter with the data sheet's delay → noise of exactly density × √bandwidth (same filter shape, repeatable random numbers) → whole counts → clipped at ±32767 counts |
+| `src/ui/Components.tsx` | range and filter choices, step / jitter / lag in plain words; X Y Z °/s in the Controls while playing |
+| `src/components/gyro.test.ts` | known answers (below); `components.test.ts`: the example's wheel gyro reads rpm × 6 |
+
+Known answers, all passing: noise standing still 0.05 °/s (MPU-6050) and 0.028 °/s (ICM-42688-P) at 100 Hz, within 10 %
+(data sheets: 0.005 and 0.0028 °/s/√Hz × √100); a tilted board tumbling freely reads exactly its own turning on its own axes
+(within 0.25 °/s); past its range it reads 32767 counts (1998 °/s at ±2000) and says so; outputs are whole counts; lag
+after a sudden turn = register 26's delay for 98, 42, 20, 10, 5 Hz within 10 %; free fall and a push read no turning.
+Browser (Chrome, `docs/bench/ui-components.mjs`): on the example's wheel at 110 rpm the MPU-6050 reads +660 °/s about Z; screenshot `docs/screenshots/verification/49-gyro-chips.jpg`.
+
+Data sheets read: PS-MPU-6000A-00 rev 3.1 §6.1, RM-MPU-6000A-00 rev 4.0 register 26, DS-000347 rev 1.2 Table 1 (URLs in `specs.ts`).
+Not modelled, and said in the app: start-up offset and scale error (they start calibrated), MPU-6050's 0.1 °/s per g,
+temperature drift, the output data rate (it updates every engine step). The accelerometer half of both chips is not built.
+
+**Found on the way (flywheel gyroscope, not shipped):** a 240 g brass wheel at 2200 rpm in two gimbals precesses at the
+textbook rate (m·g·r / I·ω, 1.33–1.37 vs 1.38 rad/s, the gap being its pivot bearings' friction), but with no friction at all
+its spin axis still sinks ≈ 2–3 °/s, and less with smaller steps (1/1920 s: 12.8° after 4 s; 1/15360 s: 6.1°). That is the
+engine, not physics. Fix this before building a flywheel gyroscope or anything that must hold its tilt for minutes.
+
 ## Facts found (check again before using; links go in `specs.ts`)
 - **Spark plugs:** NGK CR7HSA: 10 mm thread, 12.7 mm reach, 16 mm hex, 0.7 mm gap (sources disagree on pitch, 1.0 or
   1.25: check NGK). NGK BPR6ES: M14 × 1.25, 19 mm reach, 20.8 mm hex, 0.9 mm gap. Weights not found.
@@ -56,9 +85,9 @@ Catalog: ball bearing 608-2RS; servos TowerPro SG90, MG996R; Pololu 1101, 3201 (
 
 ## Plan (in this order; mark done here)
 1. ~~Bearings, servos, gearmotors, gyro effect, list, controls~~ **done**
-2. **Gyro.** Physics is ready. A flywheel in two gimbal rings on 608-size or smaller bearings, driven by a listed motor; a
-   toy gyroscope with a string-spun wheel fits after step 4. Known answer: precession = m·g·r / (I·ω), within 5 %;
-   friction runs it down. (A gyro *sensor* such as MPU-6050 is a different thing: see Open questions.)
+2. ~~**Gyro.**~~ **done** as gyro chips (owner #112). A flywheel gyroscope can come later; see the engine drift above.
+2b. **Section lines in any direction** (owner #113): seen face-on, a line across a round part's face cuts it into two
+   half-circles; from the side, the other way. The line's direction follows the side you look from, for every shape.
 3. **Gears.** Real involute teeth as geometry: module, teeth, width, pressure angle 20°, bore, backlash. New shape kind
    (mass exact from the outline; colliders one convex piece per tooth half + the disc). Entries: standard module
    0.5 / 1 / 2 spur gears, rack, then internal ring; a real maker's stock numbers and materials.
@@ -96,5 +125,5 @@ Catalog: ball bearing 608-2RS; servos TowerPro SG90, MG996R; Pololu 1101, 3201 (
 
 ## Open questions (none blocks; assume the first reading)
 - "Threads": read as sewing thread/string ("threads and rope/line … different material"), not screw threads.
-- "Gyros": read as spinning gyroscopes (flywheels that keep their direction), not electronic sensors.
+- ~~"Gyros"~~: answered by the owner (#112): the electronic rate sensor in a drone or a plane. Done as step 2.
 - "Rotors": propellers and helicopter-style rotors, not brake or motor rotors.

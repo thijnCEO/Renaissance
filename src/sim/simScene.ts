@@ -88,6 +88,8 @@ export interface SimDevice {
   id: string; name: string; device: Device;
   bodyA: string; bodyB: string;
   point: Vec3; axis: Vec3;
+  /** gyro: its X, Y, Z axes in the world when Play starts */
+  frame?: [Vec3, Vec3, Vec3];
 }
 
 export interface SimScene { devices: SimDevice[]; /** component a part belongs to: its own pieces don't collide with each other */ componentOf: Map<string, string>; bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number; warnings: string[] }
@@ -429,6 +431,11 @@ export function buildSimScene(project: Project): SimScene {
     const A = bodyOfPart.get(d.a), B = bodyOfPart.get(d.b);
     if (!A || !B) continue;
     const comp = componentOf.get(d.a), name = (comp && project.nodes[comp]?.name) || project.nodes[d.a]?.name || '?';
+    if (d.kind === 'gyro') {
+      const R = worldTransform(project.nodes, d.a).R;
+      devices.push({ id: d.id, name, device: d, bodyA: A, bodyB: A, point: localToWorld(project.nodes, d.a, d.point).map((x) => x / 1000) as Vec3, axis: m3.mulVec(R, [0, 1, 0]), frame: [m3.mulVec(R, [1, 0, 0]), m3.mulVec(R, [0, 0, -1]), m3.mulVec(R, [0, 1, 0])] });
+      continue;
+    }
     if (A === B) { warnings.push(`${name} can't turn: its turning part is joined to what it should turn in.`); continue; }
     const w = worldTransform(project.nodes, d.a);
     devices.push({ id: d.id, name, device: d, bodyA: A, bodyB: B, point: localToWorld(project.nodes, d.a, d.point).map((x) => x / 1000) as Vec3, axis: m3.mulVec(w.R, d.axis) });

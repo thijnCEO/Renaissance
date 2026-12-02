@@ -64,12 +64,12 @@ export interface Group extends NodeBase {
 /**
  * What the inside of a bought component does between two of its parts, where drawing every ball and winding would add
  * nothing: a ball bearing (b turns in a about the axis, with the bearing's own friction), a motor (a source of torque
- * with its real torque–speed line) or a servo (that motor plus its position control). Data: src/components/specs.ts.
+ * with its real torque–speed line), a servo (that motor plus its position control) or a gyro chip (reads how fast part a turns). Data: src/components/specs.ts.
  * Nothing else is built in: what they manage to move, and how fast, follows from mass, contact and air.
  */
 export interface Device {
   id: string;
-  kind: 'bearing' | 'motor' | 'servo';
+  kind: 'bearing' | 'motor' | 'servo' | 'gyro';
   /** which real thing: key in src/components/specs.ts */
   spec: string;
   /** the part that holds (housing, outer ring) and the part that turns (shaft, inner ring) */
@@ -84,6 +84,10 @@ export interface Device {
   volts?: number;
   /** switched on when Play starts */
   on: boolean;
+  /** gyro: its range, °/s (one of its data sheet's), and its filter, Hz. Its axes are part a's: X along it, Z out of its
+   *  top (part a's Y), Y = Z × X. For a gyro, b is the same part as a. */
+  range?: number;
+  filter?: number;
 }
 
 export type SceneNode = Part | Group;

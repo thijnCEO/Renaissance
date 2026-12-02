@@ -12,7 +12,7 @@ import { checkInterference, splitJoined } from '../viewport/interference';
 import { brokenJoints } from '../viewport/contacts';
 import * as THREE from 'three';
 import type { Vec3 } from '../core/math';
-import { CATALOG } from './catalog';
+import { CATALOG, specOf } from './catalog';
 import { BEARINGS, ROTARY, SERVO_EASE } from './specs';
 
 beforeAll(async () => { await initCuts(); await initPhysics(); });
@@ -40,8 +40,8 @@ describe('the component list', () => {
       const { g, dev } = place(c.id), grams = massOf(st().project).total.mass * 1000, said = Number(/([\d.]+) g\b/.exec(c.facts.join(' '))![1]);
       expect(grams / said, c.name).toBeGreaterThan(0.98); expect(grams / said, c.name).toBeLessThan(1.02);
       expect(brokenJoints(st().project).length, c.name).toBe(0); expect(splitJoined(st().project, checkInterference(st().project)).overlaps, c.name).toEqual([]);
-      expect((ROTARY[dev.spec] ?? BEARINGS[dev.spec]).source.length).toBeGreaterThan(0);
-      const bodies = buildSimScene(st().project).bodies; expect(bodies.length, c.name).toBe(2);
+      expect(specOf(dev)!.source.length).toBeGreaterThan(0);
+      const bodies = buildSimScene(st().project).bodies; expect(bodies.length, c.name).toBe(dev.kind === 'gyro' ? 1 : 2);
       st().select([g]); st().duplicate([g]); expect(st().project.devices, c.name).toHaveLength(2);
       st().deleteNodes([g]); expect(st().project.devices, c.name).toHaveLength(1);
     }
@@ -144,4 +144,17 @@ it('the example holds together: every connection touches', () => {
   const p = componentsExample();
   expect(p.joints!.length).toBeGreaterThanOrEqual(5);
   expect(brokenJoints(p)).toHaveLength(0);
+});
+
+it('in the example, the gyro on the wheel reads the wheel’s speed (rpm × 6 = °/s) and the one on the arm feels its swing', () => {
+  const p = componentsExample(), sc = buildSimScene(p), s = new Simulation(sc, { gravity: 9.80665, ground: true, air: null });
+  const motor = p.devices!.find((d) => d.kind === 'motor')!, [board, icm] = p.devices!.filter((d) => d.kind === 'gyro');
+  const r = (d: Device) => s.driveReadings().find((x) => x.id === d.id)!;
+  let peak = 0; for (let i = 0; i < 150; i++) { s.advance(0.01); peak = Math.max(peak, Math.abs(r(icm).rates![2])); }
+  const rpm = r(motor).rpm, z: number[] = []; for (let i = 0; i < 100; i++) { s.advance(0.001); z.push(r(board).rates![2]); }
+  expect(Math.abs(rpm)).toBeGreaterThan(100);
+  expect(Math.abs(z.reduce((a, b) => a + b) / z.length) / (Math.abs(rpm) * 6)).toBeCloseTo(1, 2);
+  expect(peak).toBeGreaterThan(100);                                                   // the arm swung to 40° in a fraction of a second
+  expect(Math.abs(r(icm).rates![2])).toBeLessThan(5);                                   // and now holds still
+  s.dispose();
 });

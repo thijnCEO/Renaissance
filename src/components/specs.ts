@@ -75,3 +75,50 @@ export const motorAmps = (s: RotarySpec, torque: number) => s.freeA + ((s.stallA
 /** A servo drives at full power until it is this close to its target, then eases off, rad: so a load makes it sag by up to
  *  this much before it stalls. */
 export const SERVO_EASE = (4 * Math.PI) / 180;
+
+/** A MEMS rate gyro: the chip a drone's flight controller or a plane's stabiliser uses to feel turning. Inside, tiny masses
+ *  vibrate; when the chip turns, the Coriolis effect pushes them sideways and that push is measured. What it reads is how fast
+ *  the part it sits on is really turning, about each of its three axes, as the data sheet says it comes out: limited to its
+ *  range, in steps of one count, delayed by its filter, with its noise on top. */
+export interface GyroSpec {
+  name: string;
+  /** full-scale ranges, °/s, with counts per °/s for each */
+  ranges: { fs: number; lsb: number }[];
+  /** filter settings: bandwidth (Hz) and the delay the data sheet gives for it (ms) */
+  filters: { hz: number; ms?: number }[];
+  /** rate noise spectral density, °/s/√Hz; total noise in a bandwidth B is this × √B (how both data sheets work it out) */
+  noise: number;
+  /** chip to chip: zero-rate offset (°/s) and scale error (%) before calibration */
+  zro: number; scaleTol: number;
+  source: { label: string; url: string }[];
+  note?: string;
+}
+
+export const GYROS: Record<string, GyroSpec> = {
+  'mpu-6050': {
+    name: 'InvenSense MPU-6050',
+    ranges: [{ fs: 250, lsb: 131 }, { fs: 500, lsb: 65.5 }, { fs: 1000, lsb: 32.8 }, { fs: 2000, lsb: 16.4 }],
+    filters: [{ hz: 256, ms: 0.98 }, { hz: 188, ms: 1.9 }, { hz: 98, ms: 2.8 }, { hz: 42, ms: 4.8 }, { hz: 20, ms: 8.3 }, { hz: 10, ms: 13.4 }, { hz: 5, ms: 18.6 }],
+    noise: 0.005, zro: 20, scaleTol: 3,
+    source: [
+      { label: 'MPU-6000/6050 Product Specification PS-MPU-6000A-00 rev 3.1, §6.1 (copy at SparkFun)', url: 'https://cdn.sparkfun.com/datasheets/Components/General%20IC/PS-MPU-6000A.pdf' },
+      { label: 'MPU-6000/6050 Register Map RM-MPU-6000A-00 rev 4.0, register 26 (filter table)', url: 'https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf' },
+    ],
+    note: 'Here it starts calibrated. A real one reads up to ±20 °/s with nothing turning and can be 3 % off in scale until calibrated (every flight controller does this when it powers up, standing still). Not modelled: its 0.1 °/s per g from being shaken, and temperature drift.',
+  },
+  'icm-42688-p': {
+    name: 'TDK InvenSense ICM-42688-P',
+    ranges: [{ fs: 15.625, lsb: 2097.2 }, { fs: 31.25, lsb: 1048.6 }, { fs: 62.5, lsb: 524.3 }, { fs: 125, lsb: 262 }, { fs: 250, lsb: 131 }, { fs: 500, lsb: 65.5 }, { fs: 1000, lsb: 32.8 }, { fs: 2000, lsb: 16.4 }],
+    filters: [{ hz: 500 }, { hz: 250 }, { hz: 100 }, { hz: 42 }, { hz: 5 }],
+    noise: 0.0028, zro: 0.5, scaleTol: 0.5,
+    source: [{ label: 'ICM-42688-P data sheet DS-000347 rev 1.2, Table 1 (copy at chipdip.ru)', url: 'https://static.chipdip.ru/lib/617/DOC014617647.pdf' }, { label: 'TDK product page', url: 'https://invensense.tdk.com/products/motion-tracking/6-axis/icm-42688-p/' }],
+    note: 'Here it starts calibrated; a real one is within ±0.5 °/s and 0.5 % of scale out of the box. Its filter can be set anywhere from 5 to 3979 Hz; the steps offered here are a choice of ours, and the data sheet gives no delay for them, so the delay comes from the filter shape alone. Not modelled: temperature drift.',
+  },
+};
+
+/** settings of a gyro chip: its range and filter, the nearest the data sheet offers to what was asked */
+export function gyroSettings(s: GyroSpec, range?: number, filter?: number) {
+  const r = s.ranges.reduce((a, b) => (Math.abs(b.fs - (range ?? 2000)) < Math.abs(a.fs - (range ?? 2000)) ? b : a));
+  const f = s.filters.reduce((a, b) => (Math.abs(b.hz - (filter ?? 98)) < Math.abs(a.hz - (filter ?? 98)) ? b : a));
+  return { fs: r.fs, lsb: r.lsb, hz: f.hz, ms: f.ms };
+}

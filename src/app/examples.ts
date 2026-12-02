@@ -512,10 +512,11 @@ export function ballOnRodExample(): Project {
   return p;
 }
 
-/** A servo that swings an arm with a weight, beside a gearmotor with a wheel: real components doing what their data sheets say. */
+/** A servo that swings an arm with a weight, beside a gearmotor with a wheel, with a gyro chip on each: real components doing
+ *  what their data sheets say. */
 export function componentsExample(): Project {
   const p = emptyProject();
-  p.name = 'Servo arm and motor';
+  p.name = 'Servo arm, motor and gyro chips';
   const c = (id: string) => componentById(id)!;
   // the servo lies on its side on a block, its shaft level, the arm out to the side
   const servo = insertComponent(p, c('mg996r'), null, [0, 100, 0]);
@@ -533,6 +534,13 @@ export function componentsExample(): Project {
   part(p, { id: 'stand', name: 'Motor stand', shape: { kind: 'box', width: 30, height: 47.6, depth: 40, fillet: 0 }, position: [-96, 23.8, 120], anchored: true, materialId: 'birch-ply' });
   part(p, { id: 'wheel', name: 'Wheel Ø 80', shape: { kind: 'cylinder', radius: 40, length: 10 }, position: [-62, 60, 120], rotation: [0, 0, 90], materialId: 'pla' });
   fix('stand', kid(motor, /^Motor/), 'bolted'); fix(kid(motor, /^Shaft/), 'wheel', 'press');
+  // gyro chips: an MPU-6050 board on the wheel's face (its Z along the shaft), an ICM-42688-P on the arm (its Z along the servo's shaft)
+  const board = insertComponent(p, c('mpu-6050-adafruit'), null, [-57, 80, 120]);
+  p.nodes[board].rotation = [0, 0, -90];
+  fix('wheel', kid(board, /^Board/), 'bolted');
+  const icm = insertComponent(p, c('icm-42688-p'), null, [horn[0] + 70, horn[1], horn[2] + 2.65 + 1.5]);
+  p.nodes[icm].rotation = [90, 0, 0];
+  fix('arm', kid(icm, /^Chip/));
   part(p, { id: 'floor', name: 'Floor', shape: { kind: 'box', width: 500, height: 10, depth: 400, fillet: 0 }, position: [0, -5, 60], anchored: true, materialId: 'birch-ply' });
   const d = (g: string) => p.devices!.find((x) => p.children[g].includes(x.a))!;
   d(servo).set = 40; d(motor).set = 0.5;
@@ -541,7 +549,7 @@ export function componentsExample(): Project {
 }
 
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
-  { id: 'components', label: 'Servo arm and motor (real components)', build: () => componentsExample() },
+  { id: 'components', label: 'Servo arm, motor and gyro chips (real components)', build: () => componentsExample() },
   { id: 'pin-hinge', label: 'Pin hinge, built from parts', build: () => pinHingeExample() },
   { id: 'pin-hinge-no-stoppers', label: 'Pin hinge, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false }) },
   { id: 'drop', label: 'Sheet and ball let go from 5 m', build: () => dropExample() },

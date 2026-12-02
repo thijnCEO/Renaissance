@@ -798,3 +798,37 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Answer:** no — work happens in a cloud copy; each finished step is built onto the `deploy` branch, which Hostinger serves after Deploy in hPanel (or auto-deploy).
 
+### 111
+> Continue Renaissance: build the rest of the component list.
+>
+> Repo: https://github.com/thijnCEO/Renaissance (branch main). If you don't have it yet: git clone it, then npm install.
+>
+> Read these first, in this order:
+> 1. CLAUDE.md
+> 2. docs/handoffs/2026-12-02-components.md
+> 3. docs/specs/components.md
+>
+> Follow the plan in the spec, one step at a time: gyro, gears, thread/rope/line in different materials, propellers and rotors, pumps and fuel lines, spark plugs. Step 1 (bearing, servos, motors, gyro effect) is already done.
+>
+> Use real products under their real names, with numbers from real sources. They must ACTUALLY work like their real life counterparts, because of the physics and not because of a label. If a number is an estimate, say so in the app.
+>
+> After every step: test it against a known answer (data sheet or textbook), run npm test, check it in a real browser, add an example, log my prompts word for word in docs/PROMPT_LOG.md, update HANDOFF.md, CHANGELOG.md and the plan in the spec, then commit, push to main and redeploy with scripts/ship.sh "message". Finish and ship one step before starting the next.
+>
+> Fetch before you start, because another session may have pushed. Only one session builds at a time. I have no physics background, so explain things in plain language.
+>
+> Start with the gyro, then measure how well gear teeth work by contact.
+
+**Interpretation:** session 8 (Claude desktop app) builds the components plan from step 2, one shipped step at a time. Started on the spec's reading of "gyro" (a flywheel in gimbals); see #112.
+
+### 112
+> a gyro as in the one used in a drone. small. or planes
+
+**Interpretation:** "gyro" is the small electronic rate sensor in a flight controller or a plane's stabiliser, not a spinning wheel (the spec's open question, now answered). **Outcome:** two real chips with their data sheets: the MPU-6050 (on Adafruit's board 3886) and the TDK ICM-42688-P. They read how fast the part they sit on really turns, about their own three axes, with the data sheet's range limit, steps, filter delay and noise. The flywheel gyroscope was dropped before it was committed.
+
+### 113
+> also for the line we can do multiple axis. like if i face it from this way i can put a line to cut for example a half circle. if i go sideways i can halve the circle. you know what i mean? make this work for all shapes
+
+(with a screenshot: a Ø 80 wheel seen face-on while placing a section line, the hint "Click the part where the line should go. It snaps to where other parts begin or end.")
+
+**Interpretation:** section lines should not only run across a part's length: looking at a round part face-on, a line across the face should cut it into two half-circles; seen from the side, the other way. The line's direction follows the side you look from, for every shape. **Outcome:** queued as the next step after the gyro, before gears (one building session at a time).
+

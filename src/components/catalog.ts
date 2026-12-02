@@ -5,9 +5,9 @@
 import { newId, ROOT, type Device, type Group, type Joint, type Part, type Project } from '../core/model';
 import type { Vec3 } from '../core/math';
 import type { Shape, Shell } from '../core/shapes';
-import { BEARINGS, ROTARY } from './specs';
+import { BEARINGS, GYROS, ROTARY } from './specs';
 
-export type Category = 'Bearings' | 'Servos' | 'Motors';
+export type Category = 'Bearings' | 'Servos' | 'Motors' | 'Gyros';
 export interface Component {
   id: string; name: string; category: Category;
   /** one plain line: what it is and what you use it for */
@@ -15,6 +15,9 @@ export interface Component {
   /** the main numbers, in words people use */
   facts: string[];
   build: (b: Builder) => void;
+  /** where its outside size and weight come from, when that isn't the data sheet of its insides, and what is estimated */
+  source?: { label: string; url: string }[];
+  note?: string;
 }
 
 const SOLID: Shell = { hollow: false, wall: 1, openEnds: false };
@@ -29,7 +32,7 @@ class Builder {
     return key;
   }
   fuse(a: string, b: string, at: Vec3) { this.joints.push({ a, b, kind: 'fused', at }); }
-  turn(kind: Device['kind'], spec: string, a: string, b: string, at: Vec3, axis: Vec3, set = 0) { const A = this.nodes.find((n) => n.id === a)!; this.devices.push({ kind, spec, a, b, point: at, axis, set, on: kind !== 'bearing' }); void A; }
+  turn(kind: Device['kind'], spec: string, a: string, b: string, at: Vec3, axis: Vec3, set = 0, o: Partial<Device> = {}) { this.devices.push({ kind, spec, a, b, point: at, axis, set, on: kind !== 'bearing', ...o }); }
 }
 export type { Builder };
 
@@ -100,6 +103,31 @@ export const CATALOG: Component[] = [
     facts: ['220 rpm', '15 kg·cm at a standstill', '88 g', 'Ø 25 × 52 mm, shaft Ø 4'],
     build: (b) => gearmotor(b, 'pololu-25d-47', { r: 12.5, len: 52, shaftR: 2, shaftL: 12.5, mass: 0.088 }),
   },
+  {
+    id: 'mpu-6050-adafruit', name: 'MPU-6050 gyro board (Adafruit 3886)', category: 'Gyros',
+    blurb: 'The classic hobby motion chip on a small board: tells how fast it is turning about each of its three axes. For balancing robots, drones, stabilised planes.',
+    facts: ['±250 to ±2000 °/s', 'noise 0.05 °/s at 100 Hz', '26 × 17.8 × 4.6 mm', '1.8 g'],
+    source: [{ label: 'Adafruit MPU-6050 6-DoF breakout, product 3886: 26.0 × 17.8 × 4.6 mm, 1.8 g', url: 'https://www.adafruit.com/product/3886' }],
+    note: 'Size and total weight are Adafruit’s; how the 1.8 g splits between board, chip and plugs is our estimate. Its four mounting holes are left out.',
+    build: (b) => {
+      // the board (glass-epoxy), the chip in its middle, a STEMMA QT plug at each end; the chip's X runs along the board
+      b.part('board', 'Board', box(26, 1.6, 17.8, 0.5), { position: [0, 0.8, 0], materialId: 'gfrp', mass: 0.0013 });
+      b.part('chip', 'Chip MPU-6050 (X →, Z up)', box(4, 0.9, 4), { position: [0, 2.05, 0], materialId: 'gfrp', mass: 0.00005 });
+      b.fuse('board', 'chip', [0, 1.6, 0]);
+      for (const x of [-1, 1]) { const k = `plug${x}`; b.part(k, `STEMMA QT plug ${x < 0 ? 1 : 2}`, box(4.25, 3, 6), { position: [x * 10.4, 3.1, 0], materialId: 'pa66', mass: 0.000225 }); b.fuse('board', k, [x * 10.4, 1.6, 0]); }
+      b.turn('gyro', 'mpu-6050', 'chip', 'chip', [0, 2.05, 0], [0, 1, 0], 0, { range: 2000, filter: 98 });
+    },
+  },
+  {
+    id: 'icm-42688-p', name: 'TDK ICM-42688-P gyro chip', category: 'Gyros',
+    blurb: 'A newer, quieter motion chip of the kind flight controllers carry. Bare chip: put it on your own board.',
+    facts: ['±15.6 to ±2000 °/s', 'noise 0.028 °/s at 100 Hz', '3 × 2.5 × 0.91 mm', '0.016 g (estimate)'],
+    note: 'The data sheet gives no weight: 0.016 g is our estimate from its size (6.8 mm³ of moulding and silicon).',
+    build: (b) => {
+      b.part('chip', 'Chip ICM-42688-P (X →, Z up)', box(3, 0.91, 2.5), { position: [0, 0.455, 0], materialId: 'gfrp', mass: 0.000016 });
+      b.turn('gyro', 'icm-42688-p', 'chip', 'chip', [0, 0.455, 0], [0, 1, 0], 0, { range: 2000, filter: 100 });
+    },
+  },
 ];
 
 /** Put a component in a project being edited; returns the new group's id. */
@@ -124,4 +152,4 @@ const toLocal = (n: Part, q: Vec3): Vec3 => m3.mulVec(m3.transpose(rotationFromE
 const dirLocal = (n: Part, q: Vec3): Vec3 => m3.mulVec(m3.transpose(rotationFromEulerDeg(n.rotation)), q);
 
 export const componentById = (id: string | undefined) => CATALOG.find((c) => c.id === id);
-export const specOf = (d: Device) => (d.kind === 'bearing' ? BEARINGS[d.spec] : ROTARY[d.spec]);
+export const specOf = (d: Device) => (d.kind === 'bearing' ? BEARINGS[d.spec] : d.kind === 'gyro' ? GYROS[d.spec] : ROTARY[d.spec]);

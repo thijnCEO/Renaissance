@@ -2,6 +2,12 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-02 (session 8)
+- **Gyro chips, the kind a drone or a stabilised plane uses to feel turning.** Two real ones in the component list (⇧N, "Gyros"): the **MPU-6050** on Adafruit's little board, and the newer, quieter **TDK ICM-42688-P** chip. Fix one to anything and, while playing, the Controls show how fast that thing is turning about the chip's own X, Y and Z, in degrees per second. They behave like the real chips because they read the part's real turning and then pass it through what their data sheets say: a range you choose (±250 to ±2000 °/s; turn faster and it just reads its maximum), steps of one count, a filter that smooths but lags behind (2.8 ms at 98 Hz), and a little jitter (0.05 °/s standing still for the MPU-6050, 0.028 for the ICM-42688-P). Falling or being pushed reads nothing: they feel only turning.
+  - Checked against the data sheets: jitter, lag at each filter setting, the end of the range, and a tilted, tumbling board reading its own turning exactly. On the example's wheel at 110 rpm the chip reads 660 °/s (110 × 6).
+  - Said plainly in the app: they start calibrated (a real MPU-6050 is up to 20 °/s off until it calibrates itself at power-up); the ICM-42688-P's weight is our estimate; their accelerometers aren't built yet.
+  - The example is now "Servo arm, motor and gyro chips": one chip on the motor's wheel, one on the servo's arm.
+
 ## [Unreleased] — 2026-12-02 (session 7)
 - **The small wind turbine now does what a real one does.** In 8 m/s of wind it starts by itself, surges when the air grips the blades, and settles at 838 rpm; blade theory says 850–880. (Before, its blades stayed stalled and it crept to about 350.) With a dry shaft in its loose bushing it starts to rattle round above 600 rpm and brakes itself, as real dry bearings do, so the example's shaft is oiled.
 - **Wings lift as theory says,** and drilled wings no longer depend on where exactly a hole is: 0012 wing 0.237 (lifting-line theory 0.235, was 0.284), flat sheet 0.20 (was 0.16), 2412 with one / two / three holes 0.32 / 0.30 / 0.28, steady within 5 % when the holes shift a few mm (was 23 %).

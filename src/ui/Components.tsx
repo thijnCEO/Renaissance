@@ -5,14 +5,14 @@ import { useState } from 'react';
 import { create } from 'zustand';
 import { useStore } from '../app/store';
 import { CATALOG, componentById, specOf, type Category, type Component } from '../components/catalog';
-import { ROTARY, type RotarySpec } from '../components/specs';
+import { GYROS, ROTARY, gyroSettings, type RotarySpec } from '../components/specs';
 import { descendantParts, type Device, type Group } from '../core/model';
 import { drive, usePlay } from '../sim/controller';
 import { NumberField, Section, Toggle } from './fields';
 import { Icon } from './icons';
 
 export const useComponentList = create<{ open: boolean }>(() => ({ open: false }));
-const ORDER: Category[] = ['Bearings', 'Servos', 'Motors'];
+const ORDER: Category[] = ['Bearings', 'Servos', 'Motors', 'Gyros'];
 
 export function ComponentList() {
   const open = useComponentList((s) => s.open);
@@ -60,6 +60,8 @@ export function ComponentSection({ group }: { group: Group }) {
     <Section id="component" title={c.name}>
       <p className="hint small">{c.blurb}</p>
       {devices.map((d) => <DeviceFields key={d.id} d={d} />)}
+      {c.note && <p className="hint small">{c.note}</p>}
+      {c.source && <p className="hint small">Size and weight from: {c.source.map((x, i) => <span key={x.url}>{i ? ', ' : ''}<a href={x.url} target="_blank" rel="noreferrer">{x.label}</a></span>)}</p>}
       {devices.map((d) => { const s = specOf(d); return s && (
         <div key={d.id} className="sources">
           {s.note && <p className="hint small">{s.note}</p>}
@@ -74,6 +76,7 @@ function DeviceFields({ d }: { d: Device }) {
   const { updateDevice } = useStore.getState();
   const s = ROTARY[d.spec];
   const turns = useStore((x) => x.project.nodes[d.b]?.name ?? '?');
+  if (d.kind === 'gyro') return <GyroFields d={d} />;
   if (d.kind === 'bearing') return <p className="hint small">Fix your shaft to the inner ring and your wheel to the outer one (press-fit): they turn freely against each other.</p>;
   if (!s) return null;
   const volts = d.volts ?? s.volts, k = volts / s.volts;
@@ -92,17 +95,42 @@ function DeviceFields({ d }: { d: Device }) {
   );
 }
 
+/** A gyro chip's settings: the same choices its data sheet offers, and what they mean. */
+function GyroFields({ d }: { d: Device }) {
+  const { updateDevice } = useStore.getState();
+  const s = GYROS[d.spec];
+  if (!s) return null;
+  const g = gyroSettings(s, d.range, d.filter), noise = s.noise * Math.sqrt(g.hz), delay = g.ms ?? 1000 / (4 * g.hz);
+  return (
+    <>
+      <p className="hint small">It reads how fast the part it is fixed to turns: about X (along the chip), Y, and Z (out of its top). Fix it to what you want to measure. Its readings show while playing.</p>
+      <label className="field" title="Fastest turning it can tell; past this it just reads its maximum. A smaller range gives finer steps.">
+        <span className="field-label">Range</span>
+        <select value={g.fs} onChange={(e) => updateDevice(d.id, { range: Number(e.target.value) })}>{s.ranges.map((r) => <option key={r.fs} value={r.fs}>±{r.fs} °/s</option>)}</select>
+      </label>
+      <label className="field" title="Smooths the noise away but makes the reading lag behind. Drones use a fast one, steady instruments a slow one.">
+        <span className="field-label">Filter</span>
+        <select value={g.hz} onChange={(e) => updateDevice(d.id, { filter: Number(e.target.value) })}>{s.filters.map((f) => <option key={f.hz} value={f.hz}>{f.hz} Hz</option>)}</select>
+      </label>
+      <div className="stat" title="One count of its output: it can't tell differences smaller than this."><span>Smallest step</span><strong>{g1(1 / g.lsb)} °/s</strong></div>
+      <div className="stat" title="How much the reading jitters standing still: noise density × √filter bandwidth, as the data sheet works it out."><span>Jitter standing still</span><strong>{g1(noise)} °/s</strong></div>
+      <div className="stat" title={g.ms ? 'From the data sheet’s filter table.' : 'The data sheet gives no delay for this setting: this is the delay of a simple filter of this bandwidth (estimate).'}><span>Lags behind by</span><strong>{g1(delay)} ms{g.ms ? '' : ' (estimate)'}</strong></div>
+    </>
+  );
+}
+
 /** While playing: a slider for every servo and motor, and what it is doing right now. */
 export function DriveControls() {
   const status = usePlay((s) => s.status);
   const devices = useStore((s) => s.project.devices);
   const [folded, setFolded] = useState(false);
-  const mine = (devices ?? []).filter((d) => d.kind !== 'bearing' && ROTARY[d.spec]);
-  if (status === 'stopped' || status === 'loading' || !mine.length) return null;
+  const mine = (devices ?? []).filter((d) => d.kind !== 'bearing' && d.kind !== 'gyro' && ROTARY[d.spec]), gyros = (devices ?? []).filter((d) => d.kind === 'gyro' && GYROS[d.spec]);
+  if (status === 'stopped' || status === 'loading' || !(mine.length + gyros.length)) return null;
   return (
-    <div className="drives" aria-label="Motors and servos">
+    <div className="drives" aria-label="Motors, servos and gyros">
       <header><button className="section-title" onClick={() => setFolded(!folded)} aria-expanded={!folded}>Controls<Icon name={folded ? 'chevronRight' : 'chevronDown'} size={9} /></button></header>
       {!folded && mine.map((d) => <DriveRow key={d.id} d={d} s={ROTARY[d.spec]} />)}
+      {!folded && gyros.map((d) => <GyroRow key={d.id} d={d} />)}
     </div>
   );
 }
@@ -120,6 +148,22 @@ function DriveRow({ d, s }: { d: Device; s: RotarySpec }) {
       {r && (
         <div className={`drive-now ${r.stalled ? 'stalled' : ''}`} title="Why? It pushes with what its data sheet says at this speed. The load decides how fast it really goes; current grows with the push.">
           {servo ? `at ${r.angle.toFixed(1)}°` : `${Math.round(r.rpm)} rpm`} · {(Math.abs(r.torque) / 0.0980665).toFixed(2)} kg·cm · {r.amps.toFixed(2)} A{r.stalled ? ' · stalled: too heavy for it' : ''}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GyroRow({ d }: { d: Device }) {
+  const r = usePlay((x) => x.drives.find((y) => y.id === d.id));
+  const name = useStore((x) => { for (let g = x.project.nodes[d.a]?.parentId; g; g = x.project.nodes[g]?.parentId ?? null) { const n = x.project.nodes[g]; if (n?.type === 'group' && n.component) return n.name; } return x.project.nodes[d.a]?.name ?? '?'; });
+  const f = (v: number) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(Math.abs(v) < 100 ? 2 : 0).padStart(6, ' ');
+  return (
+    <div className="drive">
+      <div className="drive-head"><span title={name}>{name}</span></div>
+      {r?.rates && (
+        <div className={`drive-now gyro-now ${r.saturated ? 'stalled' : ''}`} title="What the chip puts out, in degrees per second about its own X, Y and Z. Why it jitters: every real chip has noise; the data sheet says how much.">
+          <span>X {f(r.rates[0])}</span><span>Y {f(r.rates[1])}</span><span>Z {f(r.rates[2])} °/s</span>{r.saturated ? <span>at the end of its range: turning faster than it can tell</span> : null}
         </div>
       )}
     </div>

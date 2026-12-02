@@ -12,7 +12,7 @@
 import initJolt from 'jolt-physics/wasm';
 import * as THREE from 'three';
 import type { SimScene, SimBody, SimCollider, SimDevice } from './simScene';
-import { BEARINGS, ROTARY, SERVO_EASE, motorAmps, motorTorque } from '../components/specs';
+import { BEARINGS, GYROS, ROTARY, SERVO_EASE, gyroSettings, motorAmps, motorTorque, type GyroSpec } from '../components/specs';
 import { pairFriction } from '../core/friction';
 import type { Vec3 } from '../core/math';
 import type { AirProps, AirLoad } from '../core/air';
@@ -80,8 +80,12 @@ export const AIR_EVERY = 8;
 type BodyID = InstanceType<JoltModule['BodyID']>;
 
 interface Drive { d: SimDevice; hinge: InstanceType<JoltModule['HingeConstraint']>; set: number; on: boolean; volts?: number; /** rad turned since the start */ turned: number; last: number; torque: number; speed: number; /** s standing still at full power */ stalled: number }
-/** rpm and degrees of the shaft relative to its housing; torque it gives (N·m), current (A); a bearing's load (N) */
-export interface DriveReading { id: string; rpm: number; angle: number; torque: number; load: number; amps: number; stalled: boolean }
+/** rpm and degrees of the shaft relative to its housing; torque it gives (N·m), current (A); a bearing's load (N);
+ *  a gyro chip's output about its X, Y, Z (°/s) and whether it is at the end of its range */
+export interface DriveReading { id: string; rpm: number; angle: number; torque: number; load: number; amps: number; stalled: boolean; rates?: Vec3; saturated?: boolean }
+interface Gyro { d: SimDevice; s: GyroSpec; fs: number; lsb: number; tau: number; bw: number; y: number[]; m: number[]; out: Vec3; rnd: () => number }
+/** Repeatable random numbers (mulberry32), so a run plays the same every time. */
+const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 export class Simulation {
   private jolt: InstanceType<JoltModule['JoltInterface']>;
@@ -227,7 +231,35 @@ export class Simulation {
   // speed with at most this torque"; speed and torque are set from the line every step, so light loads run at the no-load
   // speed, heavy ones slow it, too heavy ones stall it, and everything pushes back on the housing.
   readonly drives = new Map<string, Drive>();
+  // ─── Gyro chips: what the part they sit on is really doing, as the chip reports it ─────────────────
+  // The body's turning speed about the chip's own axes (which turn with it), through a one-step filter whose delay is the
+  // data sheet's (or, where it gives none, that of a filter with the stated bandwidth), plus noise of exactly the data sheet's
+  // size (noise density × √bandwidth) and shape (the same filter), then cut to whole counts and to the ends of its range.
+  readonly gyros = new Map<string, Gyro>();
+  private addGyro(d: SimDevice) {
+    const s = GYROS[d.device.spec];
+    if (!s) return;
+    const g = gyroSettings(s, d.device.range, d.device.filter);
+    let h = 0; for (const c of d.id) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
+    this.gyros.set(d.id, { d, s, fs: g.fs, lsb: g.lsb, tau: g.ms ? g.ms / 1000 : 1 / (4 * g.hz), bw: g.hz, y: [0, 0, 0], m: [0, 0, 0], out: [0, 0, 0], rnd: random(h) });
+  }
+  private senseGyros(dt: number) {
+    for (const g of this.gyros.values()) {
+      const w = this.bi.GetAngularVelocity(this.bodies.get(g.d.bodyA)!), q = this.bi.GetRotation(this.bodies.get(g.d.bodyA)!);
+      this.aq.set(q.GetX(), q.GetY(), q.GetZ(), q.GetW());
+      const a = 1 - Math.exp(-dt / g.tau), scale = (g.s.noise * Math.sqrt(g.bw)) / Math.sqrt(a / (2 - a)), top = 32767 / g.lsb;
+      for (let i = 0; i < 3; i++) {
+        const ax = this.av.set(...g.d.frame![i]).applyQuaternion(this.aq), rate = ((w.GetX() * ax.x + w.GetY() * ax.y + w.GetZ() * ax.z) * 180) / Math.PI;
+        // a normal random number (Box–Muller) for the noise
+        const n = Math.sqrt(-2 * Math.log(1 - g.rnd())) * Math.cos(2 * Math.PI * g.rnd());
+        g.y[i] += a * (rate - g.y[i]); g.m[i] += a * (n - g.m[i]);
+        g.out[i] = Math.max(-32768 / g.lsb, Math.min(top, Math.round((g.y[i] + g.m[i] * scale) * g.lsb) / g.lsb));
+      }
+    }
+  }
+
   private addDevice(d: SimDevice) {
+    if (d.device.kind === 'gyro') { this.addGyro(d); return; }
     const Jm = J!, h = new Jm.HingeConstraintSettings(), P = d.point, A = new THREE.Vector3(...d.axis).normalize(), N = new THREE.Vector3(Math.abs(A.x) < 0.9 ? 1 : 0, Math.abs(A.x) < 0.9 ? 0 : 1, 0).cross(A).normalize();
     h.mSpace = Jm.EConstraintSpace_WorldSpace;
     h.mPoint1 = h.mPoint2 = new Jm.RVec3(P[0] * K, P[1] * K, P[2] * K);
@@ -280,7 +312,8 @@ export class Simulation {
   }
   /** What every motor, servo and bearing is doing right now. */
   driveReadings(): DriveReading[] {
-    return [...this.drives.values()].map((x) => { const s = ROTARY[x.d.device.spec]; return { id: x.d.id, rpm: (x.speed * 60) / (2 * Math.PI), angle: (x.turned * 180) / Math.PI, torque: x.d.device.kind === 'bearing' ? 0 : x.torque, load: x.d.device.kind === 'bearing' ? x.torque : 0, amps: s && x.on ? motorAmps(s, x.torque) : 0, stalled: x.stalled > 0.15 }; });
+    return [...this.drives.values()].map((x): DriveReading => { const s = ROTARY[x.d.device.spec]; return { id: x.d.id, rpm: (x.speed * 60) / (2 * Math.PI), angle: (x.turned * 180) / Math.PI, torque: x.d.device.kind === 'bearing' ? 0 : x.torque, load: x.d.device.kind === 'bearing' ? x.torque : 0, amps: s && x.on ? motorAmps(s, x.torque) : 0, stalled: x.stalled > 0.15 }; })
+      .concat([...this.gyros.values()].map((g) => ({ id: g.d.id, rpm: 0, angle: 0, torque: 0, load: 0, amps: 0, stalled: false, rates: [...g.out] as Vec3, saturated: g.out.some((v) => Math.abs(v) * g.lsb >= 32767) })));
   }
 
   private body(bid: string) { return this.jolt.GetPhysicsSystem().GetBodyLockInterfaceNoLock().TryGetBody(this.bodies.get(bid)!); }
@@ -403,13 +436,14 @@ export class Simulation {
       if (this.drives.size) this.applyDrives();
       this.applyHand();
       if (this.stepCount % 16 === 1) this.finer = this.finerSteps();
-      if (this.finer === 1) this.jolt.Step(this.step, 1);
+      if (this.finer === 1) { this.jolt.Step(this.step, 1); if (this.gyros.size) this.senseGyros(this.step); }
       else {
         // the same push in every small step: the engine clears forces after each one
         const dt = this.step / this.finer;
         for (let k = 0; k < this.finer; k++) {
           if (k) { if (this.air) this.applyAir(); if (this.drives.size) this.applyDrives(dt); this.applyHand(); }
           this.jolt.Step(dt, 1);
+          if (this.gyros.size) this.senseGyros(dt);
           this.lastDt = dt;
         }
       }

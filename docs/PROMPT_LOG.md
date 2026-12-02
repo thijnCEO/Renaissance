@@ -266,3 +266,8 @@
 > also give it instructions of what the /handoff skill is please so it can use it and is the part about the ai assistant?
 
 **Interpretation:** add to the handoff prompt (a) what the `/handoff` skill is and when/how to use it, with the logging routine before any session ends; (b) a full section on the AI assistant (architecture, providers, key handling, status, failures, gaps). **Outcome:** both added to `docs/HANDOFF_PROMPT.md` (+ pointer in HANDOFF §0.4); top AI gap identified: the assistant can't create connections yet.
+
+### 40
+> keybinds etc? i mean itll find it in the changelog you pushed right?
+
+**Outcome:** the CHANGELOG mentions shortcuts but the authoritative list is `src/app/keymap.ts` (also shown in-app with `?`); added a "Keyboard shortcuts" section pointing there, with highlights, to `docs/HANDOFF_PROMPT.md`.

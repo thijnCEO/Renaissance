@@ -40,6 +40,9 @@ Repo: https://github.com/thijnCEO/Renaissance (branch `main`). Stack: Tauri 2 (t
 20. **Drone**: X-quad base, 4 motors, body curving up rocket-style to a rounded dome tip, next to the glider — the AI assistant should be able to build it, give good advice, and align things based on its analysis.
 21. **Gravity at 1000 km** looked "too strong" — it's correct (~7.3 m/s²); astronauts float because they're falling. Teach that (done: orbit concept card).
 
+## Keyboard shortcuts
+Single source of truth: `src/app/keymap.ts` (the `BINDINGS` table drives both the shortcuts and the in-app cheatsheet, `?`). Add or change keys only there. Highlights: `⇧A` add part · `W`/`E`/`S` move / rotate / resize handles · `G X 20 ⏎`, `R Z 90 ⏎`, `S X 40 ⏎` typed move/rotate/extend · arrows / PgUp/PgDn nudge, `[ ]` turn · `⌘C ⌘V ⌘D` copy, paste, smart duplicate · `⌘G` / `⇧⌘G` group / ungroup · `⌘J` connect two parts · `F` frame, `1 3 7 0` views · `B` explode, `C` section, `Z` wireframe, `D` dimensions, `⇧G` grid, `⇧S` snap · `O` centre of mass, `I` collisions, `J` connections view, `T` structure view, `A` attitude · `Space` play/pause, `⇧Space` reset · `⌘K` assistant · `Tab` next panel · drag modifiers ⌘ free, ⌥ fine, ⇧ coarse. Known pitfall (fixed): shortcuts must only be blocked inside text-entry fields, never after using a slider, toggle or dropdown.
+
 ## Design rules
 "Ink & Instrument" (`docs/design-system.md`): Leonardo da Vinci notebooks × sleek AI/defense UI; minimal, artisan, fluid; warm graphite (Atelier) and parchment (Codex) themes; one sanguine accent; verdigris for live data; Cormorant Garamond / Inter / Geist Mono. Gizmos, axes, pitch/roll instruments must look great. **No "vibecoded tells"**: no pills/badges, dashed help boxes, curved accent bars on rounded cards ("eyebrows"), uppercase tracked labels, gradients, focus rings on mouse clicks.
 

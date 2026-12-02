@@ -1,6 +1,7 @@
 // The Play-mode world: Rapier rigid-body dynamics driven by a fixed clock.
-// One world, general rules: gravity, contacts (material friction & bounce),
-// hinges and sliders with limits, friction and servos. No object-specific code.
+// One world, general rules: gravity, contacts (material friction & bounce).
+// No object-specific code. (addJoint is dormant: buildSimScene never emits joints —
+// mechanisms are built from parts and held by contact.)
 
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
@@ -10,7 +11,17 @@ import type { Vec3 } from '../core/math';
 let ready: Promise<void> | null = null;
 export const initPhysics = () => (ready ??= RAPIER.init());
 
-export const STEP = 1 / 240;
+/** Fixed physics step. 1/480 s: at mm-scale parts this keeps a pin resting in its hole to within
+ *  ~0.3 mm of where geometry says it should (1/240 s was measured at up to ~1 mm off). */
+export const STEP = 1 / 480;
+/** Rapier's tolerances (allowed overlap, contact prediction) assume objects about this many metres
+ *  big. Its default (1 m) allows 1 mm of overlap — as big as a hinge's clearance. 0.05 m → 0.05 mm. */
+export const LENGTH_UNIT = 0.05;
+/** How closely contacts are resolved — the honest accuracy statement shown to the user. Measured in
+ *  session 2 (src/sim/contact-accuracy.test.ts): a pin resting in a bore lands within ~0.7 mm of where
+ *  geometry puts it, whatever the size; clearances of 1 mm or more come out within ~0.3 mm. Finer steps
+ *  (1/960 s) and more solver iterations did not improve it. Owner accepted ≈1 mm (prompt #42). */
+export const CONTACT_ACCURACY_MM = 0.75;
 
 export interface SimOptions {
   /** m/s², downward */
@@ -30,10 +41,12 @@ export class Simulation {
   constructor(readonly scene: SimScene, opts: SimOptions) {
     this.world = new RAPIER.World({ x: 0, y: -opts.gravity, z: 0 });
     this.world.timestep = STEP;
+    this.world.lengthUnit = LENGTH_UNIT;
     if (opts.ground) {
       const g = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, scene.groundY - 0.05, 0));
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(200, 0.05, 200).setFriction(0.8).setRestitution(0.2), g);
     }
+    this.warnings.push(...scene.warnings);
     for (const b of scene.bodies) this.bodies.set(b.id, this.addBody(b));
     for (const j of scene.joints) {
       const joint = this.addJoint(j);
@@ -44,7 +57,7 @@ export class Simulation {
   private addBody(b: SimBody): RAPIER.RigidBody {
     const desc = (b.anchored ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic())
       .setTranslation(b.com[0], b.com[1], b.com[2])
-      .setCcdEnabled(true);
+      .setCcdEnabled(true).setCanSleep(false);
     if (!b.anchored) {
       const [x, y, z, w] = b.frame;
       desc.setAdditionalMassProperties(b.mass, { x: 0, y: 0, z: 0 }, { x: b.principal[0], y: b.principal[1], z: b.principal[2] }, { x, y, z, w });
@@ -95,7 +108,7 @@ export class Simulation {
 
   /** Advance by real time dt (s), at the given speed; fixed internal steps keep it stable and repeatable. */
   advance(dt: number, speed = 1) {
-    this.acc = Math.min(this.acc + dt * speed, STEP * 64);
+    this.acc = Math.min(this.acc + dt * speed, STEP * 128);
     while (this.acc >= STEP) {
       this.world.step();
       this.acc -= STEP;

@@ -2,7 +2,17 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
-## [Unreleased] — 2026-12-02 (session 2, planning)
+## [Unreleased] — 2026-12-02 (session 2)
+
+### Changed — Play: mechanisms come from parts + contact, not labels
+- **Contact accuracy**: Rapier length unit 0.05 m (default 1 m tolerances allowed 1 mm overlaps), fixed step 1/480 s, round parts as 32-sided convex pieces (the engine's round cylinder fell through thin tube walls), collider shrink 0.3 → 0.05 mm, sleeping off. Stated accuracy ≈ 0.75 mm (`CONTACT_ACCURACY_MM`), measured by `src/sim/contact-accuracy.test.ts`.
+- **No preset mechanisms**: old "hinge"/"slider" connections are ignored by Play with a warning; the connection menu offers only fused / glued / bolted / press-fit (old kinds shown disabled with a hint); the hinge axis/limit/servo panel is gone.
+- **Examples** now only contain scenes built from ordinary parts: *Pin hinge, built from parts* (leaves, hollow knuckles, loose pin with 0.5 mm clearance, stopper caps), *no stoppers, axis tilted 60°*, *loose pin in knuckles, tilted 60°*.
+- Tests: `src/sim/mechanisms.test.ts` — the 10°-tilted leaf swings and rests on the stop at 36.6° (the geometric answer), stays on the pin; no unjoined overlaps; the "pin through solid leaves" version is reported by the collision check; stoppers hold the pin. 75 tests + 1 expected fail.
+- **Known limitation**: a loose pin in a sloped bore doesn't slide out when physics says it should (Rapier friction at the pin/bore contact; reproduced in bare Rapier). Recorded as `it.fails`; see HANDOFF §0.
+- Session ledger `docs/SESSIONS.md`; branch merged into `main`.
+
+### Planning
 
 ### Docs / planning (no product code changed)
 - `docs/plan.md`: detailed build plan for HANDOFF §0 steps 1–7 (files + line numbers, acceptance tests, risks, knock-on effects, open owner decisions).

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import * as THREE from 'three';
-import { emptyProject, ROOT, worldToLocal, type Part, type Project } from '../core/model';
+import { emptyProject, ROOT, type Part, type Project } from '../core/model';
 import { buildSimScene } from './simScene';
 import { Simulation, initPhysics } from './runtime';
 
@@ -11,52 +11,7 @@ const add = (p: Project, part: Partial<Part> & Pick<Part, 'id' | 'shape'>) => {
   p.children[ROOT].push(part.id);
 };
 
-/** The owner's hinge: an upright hinge whose top leaf starts tilted 10° to the left. */
-function hinge(withStop: boolean): Project {
-  const p = emptyProject();
-  // bottom leaf: fixed, upright, spans y 0..100 (10 mm thick in X, 50 mm deep in Z)
-  add(p, { id: 'bottom', shape: { kind: 'box', width: 10, height: 100, depth: 50, fillet: 0 }, position: [0, 50, 0], anchored: true });
-  // top leaf: hinged at the pin (0, 101, 0), axis Z, tilted 10° to the left (towards −X)
-  const tilt = (10 * Math.PI) / 180;
-  const centre = new THREE.Vector3(0, 50, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), tilt).add(new THREE.Vector3(0, 101, 0));
-  add(p, { id: 'top', shape: { kind: 'box', width: 10, height: 100, depth: 50, fillet: 0 }, position: [centre.x, centre.y, 0], rotation: [0, 0, 10] });
-  if (withStop) add(p, { id: 'stop', shape: { kind: 'box', width: 10, height: 160, depth: 60, fillet: 0 }, position: [-55, 80, 0], anchored: true });
-  p.joints = [{ id: 'pin', a: 'bottom', b: 'top', kind: 'hinge', point: worldToLocal(p.nodes, 'bottom', [0, 101, 0]), axis: [0, 0, 1] }];
-  return p;
-}
-
-/** Angle of the top leaf from vertical, degrees (positive = to the left). */
-function leafAngle(sim: Simulation): number {
-  const m = sim.partMatrix('top')!;
-  const up = new THREE.Vector3(0, 1, 0).transformDirection(m);
-  return (Math.atan2(-up.x, up.y) * 180) / Math.PI;
-}
-
-describe('Play mode: the hinge example', () => {
-  it('gravity on: the tilted leaf swings down, hits the stop and does not pass through', () => {
-    const sim = new Simulation(buildSimScene(hinge(true)), { gravity: 9.80665, ground: true });
-    expect(leafAngle(sim)).toBeCloseTo(10, 3);
-    let maxAngle = 0;
-    for (let i = 0; i < 3 * 60; i++) { sim.advance(1 / 60); maxAngle = Math.max(maxAngle, leafAngle(sim)); }
-    const final = leafAngle(sim);
-    // geometric contact: the leaf's corner passes above the 160 mm post, so the leaf comes to rest on
-    // the post's top edge (−50, 160): 40.3° to that point minus asin(5/77.3) = 3.7° for the leaf's half
-    // thickness → 36.6°.
-    const contact = (Math.atan2(50, 59) - Math.asin(5 / Math.hypot(50, 59))) * 180 / Math.PI;
-    expect(final).toBeGreaterThan(contact - 1.5);
-    expect(final).toBeLessThan(contact + 1.5);
-    expect(maxAngle).toBeLessThan(40);             // never swung through the post
-    expect(sim.bodySpeed(sim.scene.bodyOfPart.get('top')!).ang).toBeLessThan(0.5); // settled
-    sim.dispose();
-  });
-
-  it('without the stop it keeps falling past horizontal (nothing to catch it)', () => {
-    const sim = new Simulation(buildSimScene(hinge(false)), { gravity: 9.80665, ground: true });
-    for (let i = 0; i < 2 * 60; i++) sim.advance(1 / 60);
-    expect(leafAngle(sim)).toBeGreaterThan(90);
-    sim.dispose();
-  });
-
+describe('Play mode: general behaviour', () => {
   it('a part that is not connected falls to the ground', () => {
     const p = emptyProject();
     add(p, { id: 'ball', shape: { kind: 'sphere', radius: 20 }, position: [0, 300, 0] });
@@ -80,5 +35,18 @@ describe('Play mode: the hinge example', () => {
     expect(y).toBeGreaterThan(28);
     expect(y).toBeLessThan(40);
     sim.dispose();
+  });
+});
+
+describe('legacy preset mechanisms', () => {
+  it('an old "hinge" connection is ignored by Play, with a warning', () => {
+    const p = emptyProject();
+    add(p, { id: 'a', shape: { kind: 'box', width: 10, height: 10, depth: 10, fillet: 0 }, anchored: true });
+    add(p, { id: 'b', shape: { kind: 'box', width: 10, height: 10, depth: 10, fillet: 0 }, position: [0, 30, 0] });
+    p.joints = [{ id: 'h', a: 'a', b: 'b', kind: 'hinge', point: [0, 10, 0], axis: [0, 0, 1] }];
+    const scene = buildSimScene(p);
+    expect(scene.joints).toEqual([]);
+    expect(scene.warnings.join(' ')).toMatch(/hinge.*ignores/);
+    expect(scene.bodyOfPart.get('a')).not.toBe(scene.bodyOfPart.get('b'));
   });
 });

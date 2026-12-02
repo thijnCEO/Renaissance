@@ -34,6 +34,9 @@ Write the pin-in-bore accuracy probe as a real test first (`src/sim/contact-accu
 
 ---
 
+## Status after session 2
+Steps 1a, 1b/c and 2 are **done** (see HANDOFF §0). A new blocker was found: **sliding in a bore**. A loose pin doesn't slide out of a sloped bore when physics says it should. This is a Rapier friction artefact, reproduced in bare Rapier. It is the next task, time-boxed. The ideas are listed in HANDOFF §0. One deviation from this plan: the Examples menu was **kept**, and now holds only scenes built from ordinary parts (the pin hinge). It is useful for learning and for checking in the browser.
+
 ## Step 1: physical mechanism tests (`src/sim/mechanisms.test.ts`)
 - **1a** Contact accuracy (see above). Add the probe test and pick solver settings. Settings go in `src/sim/runtime.ts` (`Simulation` constructor: `world.lengthUnit`, `numSolverIterations`, `STEP`) and collider building goes in `src/sim/simScene.ts` (`partHulls`, `primitiveCollider`, `SHRINK_MM`).
 - **1b** Port the spike into `mechanisms.test.ts` with real assertions:

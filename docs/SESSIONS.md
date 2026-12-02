@@ -7,7 +7,7 @@
 | # | Session | Role | Branch | Commits | Outcome |
 |---|---|---|---|---|---|
 | 1 | (before trailers were used) | Builder | `main` | `463f53b` → `ebf84e8` | Everything up to Play mode core: kernel, Learn, design system, connections & structure check, patterns, smart guides, lift & drag, Rapier Play core; handoff prompt (#1–#40). |
-| 2 | https://claude.ai/code/session_01NDoRcvBBCMRMjFGvjWm7Sk | Planner, then builder | `claude/inspiring-sagan-e9zyf6` → merged to `main` | `b3b3d4f` → … | Verified the baseline; hinge physics spike (it works from parts alone; sub-mm contact is the weak spot); wrote `docs/plan.md`. Owner answered the open questions (#42). Then started building: see HANDOFF §0 for the latest step. |
+| 2 | https://claude.ai/code/session_01NDoRcvBBCMRMjFGvjWm7Sk | Planner, then builder | `claude/inspiring-sagan-e9zyf6` → merged to `main` | `b3b3d4f` → end-of-session commit | Planner: verified baseline, hinge spike, `docs/plan.md`; owner answered questions (#42). Builder: step 1a contact accuracy, step 1b/c pin hinge from parts + tests, step 2 no preset mechanisms (sim + UI). Found and documented the "sliding in a bore" Rapier limitation (unresolved, `it.fails`). Merged to `main`. |
 
 ## Rules for the next agent
 - Add your row first, with your session link from your commit trailer, role and branch.

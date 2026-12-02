@@ -50,14 +50,14 @@ Single source of truth: `src/app/keymap.ts` (the `BINDINGS` table drives both th
 Exact mass/CoM/inertia for all shapes (box with fillets, cylinder/tube/N-sided columns, cone/pyramid, sphere, torus, capsule, NACA wing, hollow variants); 44 materials with mechanical, thermal and phase data; the **kernel** (`src/kernel/`: laws with automatic provenance → "Why?" on every value, law switches, Earth/Mars/Moon/Orbit/Lab presets, ISA + upper atmosphere, orbit); Learn tab; connections (fused/glued/bolted/press) + structure check (joint loads, bending stress, safety factor, max g, weakest link, load-case presets); lift & drag estimates; copy/paste, smart duplicate, patterns; smart guides, Align; armillary gizmo, push/pull, attitude instrument, dimensions; keymap + `?` cheatsheet; multi-provider AI (Anthropic, OpenRouter, OpenAI, OpenAI-compatible/local); **Play mode core** (`src/sim/`: Rapier rigid bodies from rigid connections, exact mass, primitive + hull colliders, hollow parts as wall segments, ground, material friction/bounce; Space to play).
 
 ## Exactly where it stopped — do these in order (details in HANDOFF §0 and `docs/plan.md`)
-0. **Contact accuracy first** (step 1a in `docs/plan.md`): a session-2 spike showed the hinge already works from plain parts + contact (leaf swings and rests on the stop, pin slides out without stoppers when tilted 45°), but a pin in a 0.5 mm-clearance bore sinks ≈2 mm — Rapier's default tolerances are metre-scale. Add a pin-in-bore accuracy test and fix or honestly bound it before writing the mechanism tests. Spike code: `docs/spikes/`.
-1. **Physical mechanism tests** `src/sim/mechanisms.test.ts`: knuckles (hollow tubes fused to each leaf), 0.5 mm clearance, loose pin with fused stopper heads; the tilted top leaf swings and stays on the pin. Then remove the stoppers, slope the axis 45° → the pin slides out and the leaf falls off. Replace the two abstract-hinge tests in `src/sim/sim.test.ts`.
-2. **Remove preset hinge/slider** from the UI and the hinge example (connections = fused / glued / bolted / press only).
-3. **Remove remaining eyebrows** (curved inset bars on toasts, callouts, messages, chips; mouse focus rings).
-4. **Collision report**: don't list deliberately joined parts as collisions.
-5. **Rigid-cluster editing**: dragging moves everything rigidly attached; ⌥ while dragging detaches.
-6. **Grab and drag in Play** with a spring "hand" — physics decides how things move.
-7. **Verify Play in the browser**, then: holes & cuts (manifold-3d), clearance measurement, pull-out tool, loop cuts, layer 2 air (wind, per-surface aerodynamics, wind-tunnel lens), layer 3 heat (sources, heat flow, heat lens, hover loupe), flight paths, live AI test with my key (ask before spending).
+Done in session 2: contact accuracy (≈0.75 mm), the pin hinge built from parts (swings and rests at the geometric 36.6°, verified in the browser), preset hinges/sliders removed from sim + UI. Next:
+1. **Sliding in a bore** — a loose pin doesn't slide out of a sloped bore when physics says it should (Rapier friction artefact, reproduced in bare Rapier; `it.fails` in `src/sim/mechanisms.test.ts`). Time-box; ideas in HANDOFF §0.
+2. **Remove remaining eyebrows** (curved inset bars on toasts, callouts, messages, chips; mouse focus rings).
+3. **Collision report**: don't list deliberately joined parts as collisions.
+4. **Rigid-cluster editing**: dragging moves everything rigidly attached; a modifier detaches — update the keymap + `?` cheatsheet.
+5. **Grab and drag only in Play / pause** with a spring "hand" — physics decides how things move.
+6. Then: holes & cuts (manifold-3d), clearance measurement, pull-out tool, loop cuts, layer 2 air, layer 3 heat, flight paths, live AI test (I'll add my key later).
+Session ledger (who did what): `docs/SESSIONS.md` — add your row when you start; merge your branch into `main` after each finished, green step.
 
 ## The AI assistant (⌘K) — how it works and its honest status
 - **Code:** `src/ai/assistant.ts` (system prompt, both provider paths), `src/ai/operations.ts` (zod schema of edit operations + `applyOperations`), `src/ai/providers.ts` + `ProviderSettings.tsx` (provider/key/model UI, live model lists), `src/ai/AssistantPanel.tsx` (chat, image/sketch drop, apply, auto-repair round, skipped reasons). Tests: `src/ai/operations.test.ts`, `src/ai/routers.test.ts` (mocked HTTP).

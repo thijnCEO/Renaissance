@@ -14,3 +14,9 @@
 
 ## Claude's verification screenshots (chronological, session 1) — `verification/01–20.jpg`
 Taken in the in-app browser while testing. Roughly in order: the first v0.1 render (demo fuselage pod), battery selected + section view, collision check toast, Mass & Balance tab, Flight tab, the assistant panel, the first "Ink & Instrument" restyle (armillary gizmo, attitude instrument, dimension lines), wing selection with the new outline, hierarchical exploded view, structure view (safety-factor colours, joint chips), the "drop on floor" load case (foam wing panels failing), battery framed for the smart-guide drag test, and the hinge example before Play worked. Use them to compare visuals, not as specs.
+
+## Session 2 — `verification/21–22.jpg`
+| File | What it shows |
+|---|---|
+| 21-pin-hinge-edit.jpg | Examples → "Pin hinge, built from parts": leaves, knuckles, loose pin with stopper caps, stop post — no hinge label anywhere. |
+| 22-pin-hinge-played.jpg | After Space: the top leaf has swung down by gravity and rests on the stop post, still on its pin (contact physics only). |

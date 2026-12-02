@@ -1,12 +1,15 @@
 // Turns a project into something a physics engine can run — without knowing
 // what the object *is*. Parts joined by rigid connections (fused, glued,
-// bolted, press-fit) become one rigid body; hinges and sliders become real
-// joints between bodies; unconnected parts are free bodies (they fall).
+// bolted, press-fit) become one rigid body; everything else is a free body
+// held only by contact (a pin in a knuckle, a battery in a tube) or by nothing
+// (it falls). There are no preset mechanisms: old files may still contain
+// "hinge"/"slider" connections — they are ignored, with a warning (owner,
+// prompts #34–#35, #42). Rapier joint support in runtime.ts stays dormant.
 // Mass, centre of mass and inertia come from the exact physics core.
 
 import * as THREE from 'three';
-import type { Project, Part, Joint } from '../core/model';
-import { worldTransform, jointWorldPoint, isRigidJoint } from '../core/model';
+import type { Project, Part } from '../core/model';
+import { isRigidJoint } from '../core/model';
 import { partMassProps, combine, type MassProps } from '../core/massProperties';
 import { symmetricEigen, m3, type Vec3 } from '../core/math';
 import { sidesOf, insetRadius } from '../core/shapes';
@@ -63,9 +66,15 @@ export interface SimJoint {
   collide: boolean;
 }
 
-export interface SimScene { bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number }
+export interface SimScene { bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number; warnings: string[] }
 
-const SHRINK_MM = 0.3; // keeps exactly-touching parts from starting in contact
+// Collider shrink: keeps exactly-touching parts from starting in deep contact. Kept tiny: at a few
+// tenths of a mm it would eat the clearance of a pin in a hole (session 2 contact-accuracy work).
+const SHRINK_MM = 0.05;
+// Round parts become 32-sided convex pieces. Rapier's own round cylinder primitive falls through thin
+// convex wall segments (measured in session 2: a pin dropped straight through its tube), and 16 sides
+// left visible flats in small bores.
+const ROUND_SIDES = 32;
 
 // ─── Collision shapes (part-local, mm) ─────────────────────────────────────
 
@@ -93,7 +102,7 @@ function partHulls(part: Part): number[][][] {
   };
   if (t > 0 && (s.kind === 'cylinder' || s.kind === 'cone' || s.kind === 'capsule')) {
     const n = s.kind === 'capsule' ? 0 : sidesOf(s.sides);
-    const seg = n || 16;
+    const seg = n || ROUND_SIDES;
     const h = s.length / 2;
     const rB = s.kind === 'cone' ? s.radiusBottom : s.radius;
     const rT = s.kind === 'cone' ? s.radiusTop : s.radius;
@@ -149,7 +158,7 @@ function partHulls(part: Part): number[][][] {
     return hulls;
   }
   if (s.kind === 'cone' || s.kind === 'cylinder') {
-    const n = sidesOf(s.sides) || 24;
+    const n = sidesOf(s.sides) || ROUND_SIDES;
     const rB = s.kind === 'cone' ? s.radiusBottom : s.radius, rT = s.kind === 'cone' ? s.radiusTop : s.radius;
     const pts: number[][] = [];
     for (let i = 0; i < n; i++) {
@@ -178,7 +187,7 @@ function primitiveCollider(part: Part): ColliderShape | null {
       return { kind: 'roundCuboid', half: [m(s.width / 2 - r - k), m(s.height / 2 - r - k), m(s.depth / 2 - r - k)], radius: r / 1000 };
     }
     case 'sphere': return { kind: 'ball', radius: m(s.radius - k) };
-    case 'cylinder': return sidesOf(s.sides) ? null : { kind: 'cylinder', halfHeight: m(s.length / 2 - k), radius: m(s.radius - k) };
+    // cylinders: faceted hulls (see ROUND_SIDES), never the engine's round primitive
     case 'capsule': return { kind: 'capsule', halfHeight: m(Math.max(0, s.length / 2 - s.radius)), radius: m(s.radius - k) };
     default: return null;
   }
@@ -262,31 +271,11 @@ export function buildSimScene(project: Project): SimScene {
     });
   }
 
-  const simJoints: SimJoint[] = [];
-  for (const j of joints) {
-    if (j.kind !== 'hinge' && j.kind !== 'slider') continue;
-    const bA = bodyOfPart.get(j.a)!, bB = bodyOfPart.get(j.b)!;
-    if (bA === bB) continue; // locked by other rigid connections — nothing can move
-    simJoints.push(toSimJoint(project, j, bodies.find((b) => b.id === bA)!, bodies.find((b) => b.id === bB)!));
+  const warnings: string[] = [];
+  const legacy = joints.filter((j) => j.kind === 'hinge' || j.kind === 'slider');
+  if (legacy.length) {
+    const names = legacy.map((j) => `${project.nodes[j.a]?.name ?? j.a} ↔ ${project.nodes[j.b]?.name ?? j.b}`).join(', ');
+    warnings.push(`This file has ${legacy.length} old "${legacy[0].kind}" connection${legacy.length > 1 ? 's' : ''} (${names}). Play ignores ${legacy.length > 1 ? 'them' : 'it'} — build the mechanism from parts instead: a pin through hollow knuckles, with clearance and stoppers.`);
   }
-  return { bodies, joints: simJoints, bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0 };
-}
-
-function toSimJoint(project: Project, j: Joint, A: SimBody, B: SimBody): SimJoint {
-  const w = jointWorldPoint(project.nodes, j).map((v) => v / 1000) as Vec3;
-  const R = worldTransform(project.nodes, j.a).R;
-  const ax = m3.mulVec(R, j.axis ?? [0, 1, 0]);
-  const len = Math.hypot(...ax) || 1;
-  const kind = j.kind as 'hinge' | 'slider';
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  return {
-    id: j.id, kind, bodyA: A.id, bodyB: B.id,
-    anchorA: [w[0] - A.com[0], w[1] - A.com[1], w[2] - A.com[2]],
-    anchorB: [w[0] - B.com[0], w[1] - B.com[1], w[2] - B.com[2]],
-    axis: ax.map((v) => v / len) as Vec3,
-    limits: j.limits ? (kind === 'hinge' ? [toRad(j.limits[0]), toRad(j.limits[1])] : [j.limits[0] / 1000, j.limits[1] / 1000]) : null,
-    damping: j.damping ?? 0,
-    drive: j.drive ? { target: kind === 'hinge' ? toRad(j.drive.target) : j.drive.target / 1000, stiffness: j.drive.stiffness } : null,
-    collide: j.collide ?? false,
-  };
+  return { bodies, joints: [], bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0, warnings };
 }

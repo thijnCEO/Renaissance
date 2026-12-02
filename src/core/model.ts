@@ -21,6 +21,8 @@ export interface Part extends NodeBase {
   type: 'part';
   /** this part carries the body (held / supported here in the structure check) */
   support?: boolean;
+  /** fixed in place in Play mode (bolted to the world: a table, a wall, a test stand) */
+  anchored?: boolean;
   shape: Shape;
   shell: Shell;
   materialId: string;
@@ -50,7 +52,9 @@ export interface Environment {
   world?: import('../kernel/world').WorldSettings;
 }
 
-export type JointKind = 'bonded' | 'bolted' | 'hinge' | 'press';
+export type JointKind = 'fused' | 'bonded' | 'bolted' | 'hinge' | 'slider' | 'press';
+/** joints that lock parts together into one rigid body */
+export const isRigidJoint = (k: JointKind) => k === 'fused' || k === 'bonded' || k === 'bolted' || k === 'press';
 export type BoltSize = 'M2' | 'M2.5' | 'M3' | 'M4' | 'M5' | 'M6';
 
 /** A physical connection between two parts. Grouping organises; joints attach. */
@@ -62,6 +66,16 @@ export interface Joint {
   /** where the parts meet, in part `a`'s own frame (mm) — so the joint moves with the part */
   point: Vec3;
   fastener?: { size: BoltSize; count: number };
+  /** hinge / slider: axis in part `a`'s frame (unit vector). Default +Y. */
+  axis?: Vec3;
+  /** hinge: allowed rotation in degrees from the start position; slider: travel in mm */
+  limits?: [number, number] | null;
+  /** hinge: friction-like damping (0 = free-swinging) */
+  damping?: number;
+  /** hinge servo / slider actuator: drive towards this angle (°) or position (mm) */
+  drive?: { target: number; stiffness: number } | null;
+  /** let the two connected parts collide with each other (default off for hinges and sliders) */
+  collide?: boolean;
 }
 
 export interface Project {

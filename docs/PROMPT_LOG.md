@@ -1,0 +1,210 @@
+# Prompt log — the owner's words, verbatim, with interpretation
+
+> Paper trail requested by the owner. Each entry: the exact prompt (typos kept), then **Interpretation** (what Claude understood) and **Outcome** (what was done / where it stands). Newest at the bottom. Screenshots referenced are in `docs/screenshots/`. Keep appending.
+
+---
+
+### 1 — Project brief
+> Let's build Renaissance.
+>
+> The spec of this project:
+>
+> Aerospace Engineering, Modeling, Simulation and Real World Testing & Calculations. AI integrated into every feature.
+>
+> Example of a workflow.
+>
+> Upload sketches or images of a project I've been working on. AI maps it and builds it out in 3d. using components, meshes, and other state of the art tech/modelling features borrowed from opensource technologies and software like Blender, CAD, etc. Can also edit each thing myself individually.
+>
+> Hinges, interaction, simulation for overlap. all of that.
+>
+> AI can make changes to the model aswell. 3d view of the model, exploded view, components seperate and selectable.
+>
+> Applied physics. groups, materials, measurements, weights, calculations. Real world physics applied. Large database of materials (preset) along with ability and feature to create a custom element with properties. Large scale, larger than high school physics. Basics first, we need a strong foundation. Easy to use for people without a physics background. So UI and UX is important and having a good one is a must.
+>
+> Every material has rules, the way its shaped, the rounding of the corners, the thickness of the materials. Whether its solid, hollow. Maybe I have a hollow tube with an engine and battery inside, how far away is the battery from center, how does the center of mass get affected? and how would it work if i now bolt that on to another structure. All things to think about. We must built this dynamically and progressevily. So things fit together and work as they would in real life. Automatic calculations like weight based on volume, dimensions, and material.
+>
+> Applied simulation + physics. Wind tunnels, clear graphs, physics theories applied in real time. Being able to make a controlled environment. What's the altitude? Tests? What if it flies 100 meters higher over the span of 1km travelled? All shown, animated, and modeled in real time.
+>
+> Exporting for 3d printing, etc.
+>
+> And much more. but this is a basic explanation of what I want to create.
+>
+> Optimized for macOS
+>
+> Are you up to the task?
+
+**Interpretation:** a macOS engineering CAD + physics + simulation app for non-experts, AI everywhere; start with a strong, exact foundation (parts, materials, mass/CoM), then simulation. **Outcome:** v0.1 foundation built (Tauri + React + three.js, exact mass properties, 44 materials, ISA, collisions, exploded/section views, AI assistant, STL export).
+
+### 2–4 — Stack
+> no rust.
+
+> actually use rust
+
+> keep it. simple though. no 500 different languages
+
+**Interpretation:** keep Tauri (Rust) only as a thin native shell; everything else TypeScript. **Outcome:** done; rule recorded in HANDOFF.
+
+### 5 — Research
+> https://developer.nvidia.com/isaac/sim?size=n_6_n&sort-field=featured&sort-direction=desc
+>
+> maybe something useful. research (extensive) is needed for this.
+>
+> https://gazebosim.org/home
+>
+> Thermals, temperatures in an environemnt, heat transfer from energy sources. Estimates. Thermal insulation.
+>
+> The whole 9 yards.
+
+**Interpretation:** research simulator architecture (Isaac Sim, Gazebo), reusable libraries, aerodynamics, thermal modelling. **Outcome:** `reports/Simulation stack for Renaissance.md` + notes.
+
+### 6 — Collision
+> colision etc
+
+**Interpretation:** collision/overlap detection. **Outcome:** BVH interference check (hollow cavities respected); dynamic collisions planned with Rapier (now being built — Play mode).
+
+### 7 — Providers & design
+> integrate with openrouter and other openai routers.
+>
+> need to make it look sexy. fluid. its called Renaissance for a reason baby. another subagent for design system research. i like easy ux, minimalistic yet artisan style. think of leonardo davincis inventions in combination with a sleek AI/defense look.
+>
+> Even the dimensional axis /pitch roll etc lines and arrows need to look amazing.
+
+**Interpretation:** multi-provider AI (OpenRouter/OpenAI-compatible); design-system research; Leonardo notebook × defense-UI aesthetic; beautiful gizmos/instruments. **Outcome:** providers done; "Ink & Instrument" design system (`docs/design-system.md`); armillary gizmo, attitude instrument.
+
+### 8 — Part modelling & keys
+> also extensive part modeling. spheres, columns, amount of edges. all intuitively designed for easy manipulation. keybinds fitting for this kind of work. with a cheatsheet of course 😉
+
+**Outcome:** N-sided columns/pyramids, torus, capsule; push/pull handles; scrubbable fields; keymap + `?` cheatsheet.
+
+### 9–12 — Physics engine vision
+> collision gravity, sturdiness, density, reacting to heat/cold (melting, bouncing, fluid, etc).
+
+> as i said a progressive physics engine. laws interacting with eachother.
+
+> yeah but of course gravity, motion, whatever things are also a factor. so many factors. thats why we need a progressive engine. a kernel. something that processes efficiently and connects dots on its own.
+>
+> also i'd like to be able to learn while using this aswell. i dont have a physics background for example
+
+> of course controlled environemtn so i can turn things off etc etc. progressive.
+
+**Interpretation:** a kernel of quantities + laws that wire themselves, provenance for learning ("Why?"), every law switchable. **Outcome:** `src/kernel/` built; Why? panel; Learn tab; World presets + law switches.
+
+### 13 — QoL, bodies, paths
+> add grid snap for example. toggle grid, remove groups/elements. on the right: reset properties. basic quality of life stuff. also how do i know whats one part? what if i have 2 models and i want them to interact. draw a path of traver. properties of that path to simulate, etc etc.
+
+**Outcome:** grid toggle/snap, ungroup, reset buttons, bodies concept; **flight paths still TODO**.
+
+### 14–15 — Modelling power
+> angles so i can make angled things, etc etc.
+
+> vertices, meshes. nice curves
+
+**Interpretation:** sketch-based parts (vertices, sharp/smooth points, angles) → extrude/revolve; mesh import. **Outcome:** TODO (HANDOFF §6 C).
+
+### 16 — Gravity in orbit (screenshot of World tab at 1000 km)
+> im at an altitude of 1000km and gravity is still that strong lmao
+
+**Interpretation:** looks wrong, but g at 1000 km ≈ 7.3 m/s² is correct; the *air* values were wrong (ISA clamped at 86 km). **Outcome:** upper atmosphere to 1000 km, Kármán line, orbit law & concept card.
+
+### 17–18 — Exploded view
+> looks like the exploded view goes too wide for the max on the other slider to splice it
+
+> also no dimension or controls in exploded view?
+
+**Outcome:** cut range follows the model; dimensions/handles follow exploded parts.
+
+### 19–20 — Extend by direction, areas / loop cuts
+> also is there a way to like exend shapes, based on direction. like hold axis picker plus key combo and then expand it.
+>
+> or like areas. lets say i have a hollow tube. i put a line 5cm of middle on the left and on the right. thats now spliced and i can interact seperately with that. for example, dragging it out to form like a tri thing. or a hump with curved edges, giving me access over the curve etc.
+
+**Interpretation:** typed directional extend (`S X 40 ⏎`) ✅; **station bodies / loop cuts** with pullable sections and spline curves — TODO.
+
+### 21 — Big feedback round (screenshots 1–7)
+> exploded view could be even further maybe. and here the screen is very crowded. im trying to align battery in the middle of tube. how could i find perfect middle easily? suggestion lines? light snapping. and a keybind combo while dragging for more control? kinda like canva has.
+>
+> and what if i wanted to create a mount of it? do i mount/bolt it/connect it to the bottom of the hollow tube inside, with measurements specifically made for battery. how do i know if its connected? and not just 'floating around' in there?
+>
+> for eventual printing.
+>
+> hinges? screws? remember im no expert so think about this. not just for this specific use case
+>
+> also youre supposed to be building it progressivle. make your own wings. even when hollow maybe top is thicker, etc. area thing i mentioned: what if we can also 'remove' material instead of extending. so we can gut grooves, etc.
+>
+> maybe copy paste the action. like, for example, im building a serrated knife i can just copy paste the grooves the whole time.
+>
+> which brings me to another thing: keybinds. they dont seem to work.
+>
+> also i assume grouping things is how you connect them together. and you can have groups inside groups, correct?
+>
+> also cannot return after this? from assistant.
+>
+> also i asked it to build a drone with a quad base (x) 4 motors, curved from base to top rocket style with non-sharp, dome point. next to glider as seperate object.
+>
+> couldnt do it but could we do it? especially after all these improvements. remember to think critically. gotta walk before you can run.
+>
+> also cant turn it etc
+>
+> also maybe structural integrity. max g it can take, forces at speed on hinges/connection points. keybind to highlight connection points and then seeing forces it can take (like at wing connection)
+>
+> nevermind i can turn it...
+>
+> AND I WANTED to create struts. how do i attach it? also max exploded view doesnt even get it out. should be relative. and i want exploded view in all directions so i can literally see everything. and the overlap? please look closely at the screenshots.
+>
+> also need better alignment system so i can see where the middle /point of weakness is. like for example the wing (and this is in general, not wing specific) if hollow would be weakest at its widest surface area part. right? maybe a filter or a general view where we can see things. also maybe rleated to my stress/force points idea.
+>
+> see what makes sense, do more research, and make sure assistant works. it could give good advice and maybe even align based on it.
+>
+> also put sphere in group now its attached? theres no connection lol.
+>
+> and also what if the sphere was 10kg, i attached it to the wing with a 3m radius aluminum rod. what would happen? in real life it'd snap. or bend the rod if it was made/connected to hold more force than it excudes of a 1m long rod at gravity at the specific angle... this is what i mean. physics.
+>
+> I hit my usage limit while you were working, but it has reset now. Please continue from where you left off.
+> take all of this context and screenshots i just gave you and lock in
+
+**Interpretation:** fix keybinds/assistant/outline/explode; *grouping ≠ attaching* → real connections; structure check (loads, stress, safety factor, max g, weakest link); alignment + smart guides + drag modifiers; copy/paste & repeat; struts; research structures/joints; cut material; overlap regions; wing skin thickness; mounts. ("3m radius" read as 3 mm radius.) **Outcome:** all fixed/built except cut material, overlap-region view, wing skin thickness, mounts, live assistant test (see CHANGELOG).
+
+### 22–24 — Multi-select, design tells
+> and if i select multiple things i cant drag or do anything btw
+
+> should also be possible ungrouped.
+
+> and these eyebrow things on the left are not it. too many vibecoded tells still in our design system
+
+**Outcome:** multi-select gizmo around shared centre; removed pills, dashed help box, bracket-shaped selection bars, uppercase tracked labels.
+
+### 25 — Handoff
+> and btw keep ready a handoff note after every change tracking pgoress
+>
+> I want you to summarize what you've been working on get all context and all sub agents or rather handle sessions that may have stopped or have incomplete uncommitted work commit everything to the repo. Make sure everything is logged in a change log as up-to-date. This is all in preparation for a handoff session to another Claude code account. Make sure I get a copy paste problem with everything I need so I can resume exactly where we left off with all the context necessary on the new cloud code account for the same project in the same GitHub repository. Including all unfinished work, to dos, maybe even screenshots to debug, etc.
+
+**Outcome:** git repo initialised, CHANGELOG/HANDOFF, screenshots, paste-ready prompt. No GitHub remote existed.
+
+### 26 — Stay local
+> no itll stay local for now. still got usage left. contoinue
+
+**Outcome:** continued locally (connections & structure, patterns, smart guides, lift & drag).
+
+### 27–28
+> and not only wings lol. this is just an engineering thing not necesarilly aerospace. but that is how it started.
+
+> also drag, lift, etc.
+
+**Interpretation:** general engineering tool; aerodynamics as general laws. **Outcome:** structure check is shape-general; lift & drag laws v1 done.
+
+### 29 — The simulation principle (most important)
+> Now, this is also going in the hand of prompt, by the way, because I'm going to explain something and give a couple of examples. Let's say I want to build a hinge. Very simple, a hinge. How would I do that? Does the system allow that right now? I'm not sure. You know, but does the system Does the system allow that? The goal is not to build a system that's excellent at that thing, building hinges, because it's made to do that. The goal is to build a system that allows us to do such things. Now, another example. Simple glider. I build it, I connect it, some Avalons, control services, whatever. How do we simulate that? Does the system allow it? Is the plan now to build a system that's excellent at simulating airplanes on these specific? No, we simulate the real world. I'm going to give you an example, very rough. Again, I don't have a physics background, but let's say we have a play mode. Or we have the gravity. I can control wind speed. Now, I want to visualization Again, I want a visualization of a wind tunnel, of the winds going across the surface, the drag, the way that you build it. Not because we built a system that does that very well, but because the system can do it, and I built it. Same with the hinge example. Hinge, bum, it's straight up. But what if the top part of the hinge is 10 degrees to the left? Well, gravity on, bum, it falls down. Collision, it doesn't go through. No, it collides with a part. You know, it doesn't go further down. I want to see that as well. Visualization. Now, another example. Okay, the aircraft or a fucking car or whatever I decide to make. That's a system. We can make anything and simulate it. Let's say the airplane goes 100 kilometers an hour, wind speed is this, or we have normal atmospheric winds at this altitude with this gravity, this is the material. Oh, I want to see where are the hot parts, what's the friction, what's warming up. If I hover on it, our Da Vinci style, Renaissance style, if I hover on it, how hot is it? What's the material like in that area? Is it going to burn? What if it's hollow and the battery is inside and the heat is coming from two ways? How does that work? Build a system that makes that work so I can build these kind of things.
+
+> do you understamd
+
+**Interpretation:** build a general real-world simulation (bodies, connections, materials, surfaces, air, gravity, heat, time) so hinges/gliders/cars *emerge*; visualisations are lenses on one state; hover loupe. ("Avalons, control services" = ailerons, control surfaces.) **Outcome:** `docs/simulation-principle.md`; Play mode (layer 1) in progress.
+
+### 30 — One-piece parts & pull-out
+> also added key. and for connecting parts what if i just add it? so for 3d printer. lets say i have a hollow tube and inside i want a smaller tube connected end to end. i dont glue or bolt it (i can to make it part of structure of course) but its 1 thing. thats what i meant with i can add a point (with the cut lines, or a circle shape or something) and drag it out/make another structure on it.
+
+**Interpretation:** (a) the owner added an API key (in their browser) so the assistant can now be tested; (b) a **fused / one-piece** connection (printed as one solid); (c) a **pull-out tool**: pick a point on a surface, choose a profile (circle/rectangle), drag out a new shape fused to it — related to loop cuts / sketch-on-face. **Outcome:** `fused` joint kind added; pull-out tool queued right after Play mode.
+
+### 31 — Paper trail
+> and remember to log every decision, work in progress, idea, and state of something in the changelog/handoff so when my usage cuts of for example we can continue EXACTLY where we left of. also wth my exact prompts with your interpretation following so we always have a paper trail
+
+**Interpretation:** maintain this log + a live "work in progress" section in HANDOFF, updated before/after every step. **Outcome:** this file; HANDOFF §0.

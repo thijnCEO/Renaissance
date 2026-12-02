@@ -3,6 +3,16 @@
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
 > Last updated: 2026-12-01, session 1 (continued, local only — no GitHub remote yet). State: **green** (typecheck clean, 61/61 tests, build OK).
 
+## 0. Work in progress right now (update before/after every step)
+
+- **Current step:** Play mode, layer 1 of `docs/simulation-principle.md`.
+  - Done in this step so far (uncommitted until the step completes): `@dimforge/rapier3d-compat@0.21.0` installed; `symmetricEigen` (eigenvectors) in `src/core/math.ts`; `Joint` gained `axis`, `limits`, `damping`, `drive`, `collide`; new joint kinds `fused` (one piece) and `slider`; `isRigidJoint()`; `Part.anchored` (fixed to the world in Play).
+  - Next: `src/sim/simScene.ts` (rigid clusters via union-find over rigid joints; exact cluster mass/CoM/principal inertia; collider point sets — convex hulls for solids, wall segments for hollow parts), `src/sim/runtime.ts` (Rapier world, fixed 1/240 s step, gravity from kernel, ground plane, materials → friction/restitution, hinge = revolute with limits/damping/servo, slider = prismatic), viewport reads poses each frame, Play bar UI (play/pause/step/reset/speed, Space key), inspector hinge controls (axis, limits, servo), anchored toggle.
+  - Acceptance test (unit + live): upright hinge, top leaf starts 10° to the left, gravity on → swings down and stops against a stop part without passing through.
+- **Queued next (in order):** pull-out tool (click a surface → new fused shape grows out along the normal; drag to length) → live assistant test (owner added a key in their browser) → layer 2 air (wind, per-surface aerodynamics, wind-tunnel lens) → layer 3 heat (sources, flow, heat lens, hover loupe).
+- **Decisions made this round:** "fused" = one solid piece (full material strength, rigid in Play, one print); hinges/sliders don't collide with their own partner by default (real hinges have clearance; avoids solver fights); jointed bodies start with identity orientation in Rapier and colliders carry the part poses.
+- **Paper trail:** every owner prompt verbatim + interpretation in `docs/PROMPT_LOG.md` — append each new prompt.
+
 ## 1. What Renaissance is (owner's vision)
 
 A macOS desktop app for **aerospace engineering, modelling, simulation and real-world calculations, with AI in every feature**, built for people **without a physics background** who want to learn while using it.

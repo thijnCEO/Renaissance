@@ -10,7 +10,7 @@ import { Section, Toggle } from './fields';
 import { KStat } from './Why';
 import { Icon } from './icons';
 
-const KIND_LABEL: Record<JointKind, string> = { bonded: 'Glued / bonded', bolted: 'Bolted / screwed', hinge: 'Hinge', press: 'Press-fit' };
+const KIND_LABEL: Record<JointKind, string> = { fused: 'One piece (fused / printed together)', bonded: 'Glued / bonded', bolted: 'Bolted / screwed', press: 'Press-fit', hinge: 'Hinge (rotates)', slider: 'Slider (slides)' };
 const BOLTS: BoltSize[] = ['M2', 'M2.5', 'M3', 'M4', 'M5', 'M6'];
 
 export function ConnectionsSection({ part }: { part: Part }) {

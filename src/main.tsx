@@ -5,12 +5,14 @@ import './styles.css';
 import { useStore } from './app/store';
 import { initCuts } from './core/cuts';
 import { startShelf } from './app/shelf';
+import { EXAMPLES } from './app/examples';
 import { airInBackground } from './sim/airReadout';
 import * as sim from './sim/controller';
 import manifoldWasm from 'manifold-3d/manifold.wasm?url';
 
-// Dev only: lets browser checks (Playwright) read and drive the app state. Not in production builds.
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__renaissance = { store: useStore, sim };
+// For browser checks (docs/bench): in development, or with #bench behind the address, the page's own state can be
+// read and driven from its console.
+if (import.meta.env.DEV || location.hash === '#bench') (window as unknown as Record<string, unknown>).__renaissance = { store: useStore, sim, examples: EXAMPLES };
 
 airInBackground(sim.newSimWorker);
 

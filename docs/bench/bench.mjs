@@ -6,9 +6,8 @@ pg.on('pageerror', (e) => console.log('PAGEERROR', e.message)); pg.on('console',
 await pg.goto(url); await pg.waitForFunction(() => window.__renaissance?.store && window.__renaissance.camera, null, { timeout: 30000 });
 console.log('gpu', await pg.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); }));
 const res = await pg.evaluate(async () => {
-  const { bladedRotorExample } = await import('/src/app/examples.ts');
   const S = window.__renaissance.store, st = () => S.getState();
-  st().loadProject(bladedRotorExample());
+  st().loadProject(window.__renaissance.examples.find((e) => e.id === 'turbine-30').build());
   st().select(Object.keys(st().project.nodes)); st().pattern(st().selection, 3, { kind: 'linear', step: [0, 0, 600] });
   st().select([]); st().requestCamera({ kind: 'frame' });
   await new Promise((r) => setTimeout(r, 2500));

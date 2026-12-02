@@ -864,12 +864,14 @@ function demoProject(): Project {
     shape: { kind: 'cylinder', radius: 45, length: 900 }, shell: { hollow: true, wall: 1.5, openEnds: true }, materialId: 'cfrp-qi' });
   add({ ...base, id: 'nose', name: 'Nose cone', type: 'part', parentId: 'fus', position: [510, 0, 0], rotation: [0, 0, -90],
     shape: { kind: 'cone', radiusBottom: 45, radiusTop: 8, length: 120 }, shell: { hollow: true, wall: 1.2, openEnds: false }, materialId: 'gfrp' });
-  add({ ...base, id: 'bat', name: 'Battery 4S 5000 mAh', type: 'part', parentId: 'fus', position: [220, -10, 0],
+  add({ ...base, id: 'bat', name: 'Battery 4S 5000 mAh', type: 'part', parentId: 'fus', position: [220, -14.5, 0],   // its lower edges rest on the tube
     shape: { kind: 'box', width: 150, height: 45, depth: 50, fillet: 3 }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'lipo-pack', massOverride: 0.56 });
-  add({ ...base, id: 'motor', name: 'Motor', type: 'part', parentId: 'fus', position: [-480, 0, 0], rotation: [0, 0, 90],
+  add({ ...base, id: 'mount', name: 'Motor mount', type: 'part', parentId: 'fus', position: [-452, 0, 0], rotation: [0, 0, 90],
+    shape: { kind: 'cylinder', radius: 45, length: 4 }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6' });
+  add({ ...base, id: 'motor', name: 'Motor', type: 'part', parentId: 'fus', position: [-476.5, 0, 0], rotation: [0, 0, 90],
     shape: { kind: 'cylinder', radius: 28, length: 45 }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: 0.21 });
   // Airfoils have their leading edge toward local −X; turn the wing so it faces the nose (+X).
-  add({ id: 'wing', name: 'Main wing', type: 'group', parentId: 'glider', position: [60, 50, 0], rotation: [0, 180, 0], visible: true, collapsed: false });
+  add({ id: 'wing', name: 'Main wing', type: 'group', parentId: 'glider', position: [60, 46, 0], rotation: [0, 180, 0], visible: true, collapsed: false });
   add({ ...base, id: 'wingL', name: 'Wing panel L', type: 'part', parentId: 'wing', position: [0, 0, -400],
     shape: { kind: 'profile', length: 700, outline: { from: 'naca', code: '2412', chord: 220 } }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'xps' });
   add({ ...base, id: 'wingR', name: 'Wing panel R', type: 'part', parentId: 'wing', position: [0, 0, 400],
@@ -879,12 +881,13 @@ function demoProject(): Project {
   // real connections: the wing spar carries everything (it is where lift acts)
   const j = (id: string, a: string, b: string, kind: Joint['kind'], point: Vec3): Joint => ({ id, a, b, kind, point, ...(kind === 'bolted' ? { fastener: { size: 'M3' as const, count: 2 } } : {}) });
   p.joints = ([
-    j('j-wl', 'spar', 'wingL', 'bonded', [60, 54, 55]),   // wing roots, where real wings join
-    j('j-wr', 'spar', 'wingR', 'bonded', [60, 54, -55]),
+    j('j-wl', 'spar', 'wingL', 'bonded', [60, 50, 55]),   // wing roots, where real wings join
+    j('j-wr', 'spar', 'wingR', 'bonded', [60, 50, -55]),
     j('j-ft', 'spar', 'tube', 'bolted', [60, 45, 0]),
     j('j-nc', 'tube', 'nose', 'press', [450, 0, 0]),
     j('j-bt', 'tube', 'bat', 'bonded', [220, -33, 0]),
-    j('j-mt', 'tube', 'motor', 'bolted', [-450, 0, 0]),
+    j('j-mm', 'tube', 'mount', 'bonded', [-450, 0, 0]),
+    j('j-mt', 'mount', 'motor', 'bolted', [-454, 0, 0]),
   ] as Joint[]).map((jt) => ({ ...jt, point: worldToLocal(p.nodes, jt.a, jt.point) }));
   return p;
 }

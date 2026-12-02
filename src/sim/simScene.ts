@@ -12,6 +12,7 @@ import type { Project, Part } from '../core/model';
 import type { Material } from '../core/materials';
 import type { SurfaceCondition } from '../core/friction';
 import { rigidRoots } from '../core/structure';
+import { brokenJoints } from '../viewport/contacts';
 import { partMassProps, combine, type MassProps } from '../core/massProperties';
 import { bands, lineY } from '../core/turned';
 import { symmetricEigen, m3, type Vec3 } from '../core/math';
@@ -329,7 +330,8 @@ export function buildSimScene(project: Project): SimScene {
   const parts = matterParts(project);
 
   // rigid clusters: the same definition edit mode uses (core/structure.ts)
-  const find = rigidRoots(project);
+  const broken = new Set(brokenJoints(project).map((j) => j.id));   // glue holds nothing across a gap
+  const find = rigidRoots(project, (j) => !broken.has(j.id));
   const joints = (project.joints ?? []).filter((j) => project.nodes[j.a] && project.nodes[j.b]);
 
   const clusters = new Map<string, string[]>();
@@ -412,6 +414,10 @@ export function buildSimScene(project: Project): SimScene {
   }
 
   const warnings: string[] = [];
+  if (broken.size) {
+    const names = (project.joints ?? []).filter((j) => broken.has(j.id)).map((j) => `${project.nodes[j.a]?.name} ↔ ${project.nodes[j.b]?.name}`);
+    warnings.push(`${names.length === 1 ? 'A connection doesn’t hold' : `${names.length} connections don’t hold`}, because the parts don’t touch: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}.`);
+  }
   const legacy = joints.filter((j) => j.kind === 'hinge' || j.kind === 'slider');
   if (legacy.length) {
     const names = legacy.map((j) => `${project.nodes[j.a]?.name ?? j.a} ↔ ${project.nodes[j.b]?.name ?? j.b}`).join(', ');

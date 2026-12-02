@@ -631,3 +631,4 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .side-view path:hover { fill: var(--surface-4); }
 .side-view path.on { fill: var(--sanguine-wash); stroke: var(--sanguine-text); stroke-width: 1.5; }
 .side-view .axis { stroke: var(--text-3); stroke-width: .6; stroke-dasharray: 8 3 2 3; pointer-events: none; }
+.gizmo-tag.broken { color: var(--danger); white-space: nowrap; }

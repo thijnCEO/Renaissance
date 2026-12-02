@@ -31,4 +31,13 @@ describe('where parts touch', () => {
     expect(touchingPairs(st().project)).toEqual([[a, b]]);
     expect(c.point.x).toBeCloseTo(10.1, 5); expect(c.point.y).toBeCloseTo(3, 5);
   });
+  it('close is not touching: a rod 1 mm short of a tube’s wall, inside its box, doesn’t touch it', () => {
+    st().loadProject(emptyProject());
+    const tube = st().addPart('cylinder', { parentId: null, shape: { kind: 'cylinder', radius: 20, length: 60 }, shell: { hollow: true, wall: 2, openEnds: true } });
+    const rod = st().addPart('cylinder', { parentId: null, shape: { kind: 'cylinder', radius: 5, length: 100 }, shell: { hollow: false, wall: 1, openEnds: false }, position: [12, 0, 0] });
+    expect(findContact(st().project, rod, tube)!.distance).toBeCloseTo(1, 1);
+    expect(touchingPairs(st().project)).toEqual([]);
+    st().updateNode(rod, { position: [12.7, 0, 0] });
+    expect(touchingPairs(st().project)).toEqual([[tube, rod]]);
+  });
 });

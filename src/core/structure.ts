@@ -10,6 +10,7 @@ import { m3, v3 } from './math';
 import { ROOT, descendantParts, worldTransform, jointWorldPoint, isRigidJoint, type Joint, type Part, type Project } from './model';
 import { shapeProps, sectionFactors, sidesOf, insetRadius, profileSection } from './shapes';
 import { isCut, isMatter } from './cuts';
+import { jointTouches } from '../viewport/contacts';
 import { turnedLength } from './turned';
 
 export const jointsOf = (p: Project): Joint[] => p.joints ?? [];
@@ -44,7 +45,8 @@ export interface LoadPath {
 /** Build the load path. `massOf` is used to pick a default support (heaviest part). */
 export function loadPath(p: Project, massOf: (id: string) => number): LoadPath {
   const bodies = bodyIndex(p);
-  const joints = jointsOf(p).filter((j) => p.nodes[j.a] && p.nodes[j.b]);
+  // only connections that touch carry load: glue or a bolt holds nothing across a gap (owner #90)
+  const joints = jointsOf(p).filter((j) => p.nodes[j.a] && p.nodes[j.b] && (!isRigidJoint(j.kind) || jointTouches(p, j)));
   const adj = new Map<string, { other: string; joint: Joint }[]>();
   for (const j of joints) {
     (adj.get(j.a) ?? adj.set(j.a, []).get(j.a)!).push({ other: j.b, joint: j });
@@ -204,15 +206,16 @@ export { m3, shapeProps };
 // together when edited and become one rigid body in Play. One definition, shared by both (session 2).
 
 
-/** Union-find over rigid connections: returns a function giving each part's cluster root. */
-export function rigidRoots(p: Project): (id: string) => string {
+/** Union-find over rigid connections: returns a function giving each part's cluster root. `holds`: which
+ *  connections count (Play: only those that touch; editing: all, so an assembly you are building moves as one). */
+export function rigidRoots(p: Project, holds: (j: Joint) => boolean = () => true): (id: string) => string {
   const parent = new Map<string, string>();
   const find = (x: string): string => {
     if (!parent.has(x)) parent.set(x, x);
     while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x)!)!); x = parent.get(x)!; }
     return x;
   };
-  for (const j of p.joints ?? []) if (p.nodes[j.a] && p.nodes[j.b] && isRigidJoint(j.kind)) parent.set(find(j.a), find(j.b));
+  for (const j of p.joints ?? []) if (p.nodes[j.a] && p.nodes[j.b] && isRigidJoint(j.kind) && holds(j)) parent.set(find(j.a), find(j.b));
   return find;
 }
 

@@ -13,7 +13,7 @@ import { CameraRig } from './CameraRig';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { useStore, eulerFromMatrix } from '../app/store';
 import { useMass, useMaterials, useKernel } from '../app/derived';
-import { worldTransform, jointWorldPoint, isRigidJoint, type Part, type Project } from '../core/model';
+import { worldTransform, jointWorldPoint, type Part, type Project } from '../core/model';
 import { rigidClusterOf, rigidRiders } from '../core/structure';
 import { explodeOffsets, nodeBounds } from './explode';
 import { usePlay, activeSim, tick, grabPart, pullTo, releasePart, handInfo, isHolding } from '../sim/controller';
@@ -22,6 +22,7 @@ import { getGeometry, partGeometry } from './geometry';
 import { isCut } from '../core/cuts';
 import { holdInPlace } from '../core/edit';
 import { worldMatrix } from './interference';
+import { BrokenLines, settleAlone, useBroken } from './BrokenLines';
 import { SectionLines, lineHeight, useSplitHover } from './SectionLines';
 import { placeLine } from '../ui/Sections';
 import { sectionAt } from '../core/turned';
@@ -138,10 +139,10 @@ function HandController() {
   );
 }
 
-/** Dev only: exposes the camera so browser checks can find on-screen positions. */
+/** Lets browser checks find on-screen positions (only when main.tsx exposed the page's state). */
 function DevExpose() {
   const { camera, size, invalidate, gl } = useThree();
-  if (import.meta.env.DEV) Object.assign((window as unknown as { __renaissance?: Record<string, unknown> }).__renaissance ?? {}, { camera, size, invalidate, gl });
+  Object.assign((window as unknown as { __renaissance?: Record<string, unknown> }).__renaissance ?? {}, { camera, size, invalidate, gl });
   return null;
 }
 
@@ -403,6 +404,7 @@ function Scene() {
       {!playing && <SelectedDimensions />}
       {!playing && <WarpHandle />}
       {!playing && <SectionLines />}
+      {!playing && <BrokenLines explodeMap={explodeMap} />}
       {import.meta.env.DEV && <DevCamera />}
       {(view.connections || view.structure) && !playing && <JointMarkers explodeMap={explodeMap} />}
 
@@ -557,6 +559,8 @@ function Gizmo() {
   const selection = useStore((s) => s.selection);
   const mode = useStore((s) => s.view.gizmo);
   const stopper = useRef<ContactStop | null>(null);
+  const alone = useRef<Set<string> | null>(null);
+  const setMovingAlone = (on: boolean) => useBroken.setState({ dragging: on });
   const start = useRef<{ pivot: THREE.Vector3; items: { id: string; pos: THREE.Vector3; quat: THREE.Quaternion }[] } | null>(null);
 
   // only the top-most selected nodes move (children ride along with their group)
@@ -610,7 +614,7 @@ function Gizmo() {
   }
 
   // Parts rigidly joined (fused / glued / bolted / press-fit) to what is being moved ride along — they
-  // are one solid thing. ⌥ held when the drag starts detaches the selection from them instead.
+  // are one solid thing. ⌥ held when the drag starts moves the selection on its own instead.
   const ridersOf = (p: typeof project) => rigidRiders(p, ids);
 
   const pivot = worlds.reduce((a, w) => a.add(w.pos), new THREE.Vector3()).multiplyScalar(1 / worlds.length);
@@ -639,16 +643,11 @@ function Gizmo() {
         const st = useStore.getState();
         st.beginLive();
         const { moving, riders } = ridersOf(st.project);
-        let carried = riders;
-        if (altKey && riders.length) {
-          // detach: remove the rigid connections between the selection and the parts it was joined to
-          const riderSet = new Set(riders);
-          const cut = (st.project.joints ?? []).filter((j) => isRigidJoint(j.kind) && ((moving.has(j.a) && riderSet.has(j.b)) || (moving.has(j.b) && riderSet.has(j.a))));
-          st.live((p) => { const gone = new Set(cut.map((j) => j.id)); p.joints = (p.joints ?? []).filter((j) => !gone.has(j.id)); });
-          const names = [...new Set(cut.map((j) => st.project.nodes[moving.has(j.a) ? j.b : j.a]?.name))].join(', ');
-          st.setNotice(cut.length ? `Detached from ${names} — ⌘Z to reattach.` : null);
-          carried = ridersOf(useStore.getState().project).riders;
-        }
+        // ⌥ when the drag starts: only the selection moves, what it is joined to stays. Its connections stretch along
+        // as long as the parts still touch; where they don't when you let go, the connection is broken.
+        const carried = altKey ? [] : riders;
+        alone.current = altKey && riders.length ? moving : null;
+        setMovingAlone(!!alone.current);
         const riderWorlds = carried.map((id) => {
           const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
           worldMatrix(useStore.getState().project, id).decompose(pos, quat, scl);
@@ -678,7 +677,7 @@ function Gizmo() {
           })));
         }
       }}
-      onEnd={() => { const moved = start.current?.items.map((it) => it.id) ?? []; start.current = null; stopper.current = null; useStore.getState().settleCuts(moved); }}
+      onEnd={() => { const moved = start.current?.items.map((it) => it.id) ?? []; start.current = null; stopper.current = null; useStore.getState().settleCuts(moved); if (alone.current) settleAlone(alone.current); alone.current = null; setMovingAlone(false); }}
     />
   );
 }

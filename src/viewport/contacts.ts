@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
-import type { Project } from '../core/model';
+import { isRigidJoint, type Joint, type Project } from '../core/model';
 import { partGeometry } from './geometry';
 import { isMatter, matterParts, overlapCentre } from '../core/cuts';
 import { worldMatrix } from './interference';
@@ -64,7 +64,14 @@ function near(ga: BVHGeom, gb: BVHGeom, bToA: THREE.Matrix4): boolean {
   let hit = m.get(key);
   if (hit === undefined) {
     // overlapping surfaces first (cheap), then "within TOUCH_MM"
-    hit = ga.boundsTree.intersectsGeometry(gb, bToA) || !!ga.boundsTree.closestPointToGeometry(gb, bToA, undefined, undefined, TOUCH_MM, TOUCH_MM * 1.0001);
+    hit = ga.boundsTree.intersectsGeometry(gb, bToA);
+    if (!hit) {
+      // stops searching at the first spot closer than TOUCH_MM; the limits only steer the search, so the distance
+      // it comes back with still has to be looked at
+      const c = { point: new THREE.Vector3(), distance: Infinity, faceIndex: 0 };
+      ga.boundsTree.closestPointToGeometry(gb, bToA, c, undefined, TOUCH_MM);
+      hit = c.distance <= TOUCH_MM;
+    }
     if (m.size > 64) m.clear();
     m.set(key, hit);
   }
@@ -94,3 +101,14 @@ export function suggestConnections(project: Project, partId?: string): { a: stri
   const joined = new Set((project.joints ?? []).map((j) => key(j.a, j.b)));
   return touchingPairs(project, partId).filter(([a, b]) => !joined.has(key(a, b))).map(([a, b]) => ({ a, b }));
 }
+
+/** Do the two parts of a connection (still) touch? Glue, welds and bolts hold nothing across a gap. */
+export function jointTouches(project: Project, j: Joint): boolean {
+  const A = project.nodes[j.a], B = project.nodes[j.b];
+  if (!isMatter(A) || !isMatter(B)) return false;
+  const ga = partGeometry(project, A) as BVHGeom, gb = partGeometry(project, B) as BVHGeom, ma = worldMatrix(project, j.a), mb = worldMatrix(project, j.b);
+  if (!ga.boundingBox!.clone().applyMatrix4(ma).expandByScalar(TOUCH_MM).intersectsBox(gb.boundingBox!.clone().applyMatrix4(mb))) return false;
+  return near(ga, gb, ma.invert().multiply(mb));
+}
+/** Connections whose parts no longer touch. */
+export const brokenJoints = (project: Project): Joint[] => (project.joints ?? []).filter((j) => isRigidJoint(j.kind) && project.nodes[j.a] && project.nodes[j.b] && !jointTouches(project, j));

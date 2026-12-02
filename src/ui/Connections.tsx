@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { useStore } from '../app/store';
 import { useKernel, useSettledProject } from '../app/derived';
 import type { JointKind, Part, BoltSize } from '../core/model';
-import { suggestConnections } from '../viewport/contacts';
+import { brokenJoints, findContact, suggestConnections } from '../viewport/contacts';
 import { Section, Toggle } from './fields';
 import { KStat } from './Why';
 import { Icon } from './icons';
@@ -23,6 +23,7 @@ export function ConnectionsSection({ part }: { part: Part }) {
   const joints = (project.joints ?? []).filter((j) => j.a === part.id || j.b === part.id);
   const still = useSettledProject();
   const suggestions = useMemo(() => suggestConnections(still, part.id).filter(({ a, b }) => project.nodes[a] && project.nodes[b] && !joints.some((j) => (j.a === a && j.b === b) || (j.a === b && j.b === a))), [still, project, part.id]);
+  const gaps = useMemo(() => new Map(brokenJoints(still).filter((j) => j.a === part.id || j.b === part.id).map((j) => [j.id, findContact(still, j.a, j.b)?.distance ?? 0])), [still, part.id]);
   const attached = kernel.tryGet(part.id, 'attached') as boolean | undefined;
   const hangsFrom = kernel.tryGet(part.id, 'hangsFrom') as string | undefined;
   const isSupport = hangsFrom === 'it is the support';
@@ -69,6 +70,7 @@ export function ConnectionsSection({ part }: { part: Part }) {
                 </>
               )}
             </div>
+            {gaps.has(j.id) && <p className="callout danger">They don’t touch{gaps.get(j.id)! > 0 ? ` (${gaps.get(j.id)!.toFixed(gaps.get(j.id)! < 10 ? 1 : 0)} mm apart)` : ''}, so this holds nothing. Move them together, or remove it.</p>}
             {!CHOOSABLE.includes(j.kind) && <p className="hint small">Play ignores this old connection. Build the mechanism from parts instead — e.g. a pin through hollow knuckles, with clearance and stoppers (see Examples).</p>}
           </div>
         );

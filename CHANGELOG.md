@@ -3,7 +3,7 @@
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 7)
-- **Editing is fast again on big models.** Measured on the owner's Mac (M2) with 129 parts: renaming a part took 996 ms, now 26; each step of a drag 984, now 18; selecting 651, now 17; hiding 1056, now 18.
+- **Editing is fast again on big models.** Measured on the owner's Mac (M2) with 129 parts: renaming a part took 996 ms, now 26; each step of a drag 984, now 18; selecting 651, now 17; hiding 1056, now 18. (On the built site, which is faster than the development version these were measured on: about 13 ms each.)
   - The whole model's mass and physics were worked out again by every row of the part list and every field. Now once per change, shared.
   - The friction section measured the exact distance from the selected part to every other part at every change. Now it only asks "do they touch?", remembers the answer, and waits until you stop dragging.
   - Only what changed is redrawn (one row, one part), and the 3D view draws nothing while nothing moves (it used to redraw 60 times a second).
@@ -11,6 +11,9 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 - Folding a group is no longer an edit. ⌥-click a fold arrow folds or opens everything inside it. Selecting a part in the 3D view scrolls its row into sight.
 - **Panels fold away and resize.** L hides the part list, P the details, \ both (only the model). Drag a panel's inner edge to make it wider (long names), double-click to reset. Click a section's title in the details to fold it; it stays folded for every part. The attitude instrument can shrink to its three numbers. All remembered in this browser.
 - **The part list:** ⇧-click selects everything in between, ⏎ renames the selected part, one button folds or opens all groups.
+- **Move a joined part on its own:** hold ⌥ as you start dragging. Its connections stay as long as the parts touch (slide a bolted block along a plate and it is bolted at the new spot). Where they lose touch a **red dashed line** shows how far apart they are; let go there and the connection is broken (⌘Z puts it back, in one go).
+- **A connection only holds where the parts touch.** Glue across a gap holds nothing: Play lets such parts fall and says which, the strength check no longer counts them, and the red line stays until you fix it. The first model you see (the glider) was cheating in three places and is now really held together: its motor sits on a mount, its wing spar on the tube, its battery on the tube's wall.
+- Fixed: "touching" could be said of parts a little more than half a millimetre apart (a battery 1 mm from its tube).
 - **Round parts with sections.** On any cylinder or cone: Sections → "Put a line", click the part (the line snaps to where other parts begin or end). Each side of the line is now a section with its own length and width, and it is still one part: a pipe with a wide foot, a stepped shaft, a collar. Make a section a cone by giving its ends different radii, or "cone to neighbours" in one click. Remove a line, delete a section, or **cut off** the piece at a line: it becomes a part of its own, and its connections and holes go with it.
   - Click sections in the small side view, or click the selected part again in the 3D view. With the resize handles (S) you can drag every rim and slide the lines.
   - The mass is exact (a stack of cones), hollow parts keep their wall at steps, and collisions and air use the real shape. New shape in the add menu: "Turned part".

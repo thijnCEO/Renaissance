@@ -1,0 +1,12 @@
+export default async ({ pg, ev, wait, ok, toScreen, out }) => {
+  const g = (f) => ev(`(${f})(window.__renaissance.store.getState())`);
+  await g((s) => { s.newProject(); const box = (id, name, w, h, d, position) => s.addPart('box', { id, name, parentId: null, shape: { kind: 'box', width: w, height: h, depth: d, fillet: 0 }, position });
+    box('base', 'Base', 160, 12, 60, [0, 0, 0]); box('block', 'Block', 30, 30, 30, [-40, 21, 0]); box('post', 'Post', 12, 60, 12, [40, 36, 0]); s.connect('base', 'block', 'bolted'); s.connect('base', 'post', 'fused'); s.setNotice(null);
+    s.select([]); s.requestCamera({ kind: 'view', dir: [0, 0.25, 1] }); }); await wait(1000); await g((s) => s.select(['block'])); await wait(150);
+  const drag = async (axis, mm, alt, shot) => { const p = await g((s) => s.project.nodes.block.position); const a = await toScreen(p), u = await toScreen(p.map((v, i) => v + (i === axis ? 100 : 0))); const d = [u[0] - a[0], u[1] - a[1]], l = Math.hypot(...d); if (alt) await pg.keyboard.down('Alt'); await pg.mouse.move(a[0] + d[0] / l * 75, a[1] + d[1] / l * 75); await wait(80); await pg.mouse.down(); for (let i = 1; i <= 20; i++) { await pg.mouse.move(a[0] + d[0] / l * 75 + d[0] * mm / 100 * i / 20, a[1] + d[1] / l * 75 + d[1] * mm / 100 * i / 20); await wait(14); } await wait(200); if (shot) await pg.screenshot({ path: `${out}/${shot}.png` }); const tags = await pg.locator('.gizmo-tag.broken').allInnerTexts(); await pg.mouse.up(); if (alt) await pg.keyboard.up('Alt'); await wait(150); return tags; };
+  const pos = (id) => ev((id) => window.__renaissance.store.getState().project.nodes[id].position, id);
+  await drag(0, 20, false); ok('plain drag: everything joined comes along', (await pos('base'))[0] > 15 && (await pos('post'))[0] > 55, [await pos('base'), await pos('block')]);
+  const b0 = await pos('base'); let t = await drag(0, 25, true); ok('⌥: only the block slides, still joined', JSON.stringify(await pos('base')) === JSON.stringify(b0) && (await g((s) => s.project.joints.length)) === 2 && !t.length, [await pos('block'), await g((s) => s.notice)]);
+  t = await drag(1, 40, true, 'a1'); ok('⌥ lifted off: red line while dragging', t.length === 1, t); ok('let go: broken', (await g((s) => s.project.joints.length)) === 1, await g((s) => s.notice));
+  await pg.keyboard.press('Meta+z'); await wait(120); ok('⌘Z puts it back, in one go', (await g((s) => s.project.joints.length)) === 2 && Math.abs((await pos('block'))[1] - 21) < 0.1, await pos('block'));
+};

@@ -832,3 +832,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 **Interpretation:** section lines should not only run across a part's length: looking at a round part face-on, a line across the face should cut it into two half-circles; seen from the side, the other way. The line's direction follows the side you look from, for every shape. **Outcome:** queued as the next step after the gyro, before gears (one building session at a time).
 
+### 114 (Humboldt session)
+> the fold out wings are way too small lol. and where are the hooks? the shape is a kite now, not like my sketches
+
+**Interpretation:** follow the owner's sketch: wing 2 nearly as big as the outer half of wing 1, tucked under it, hinged under the wing TIP and swung round that hinge; the hooks (#107 idea 2); the main wing in concept #2's manta shape, not a kite. **Outcome:** manta planform (bulging front edges, sharp swept-back tips, back edges curving in); wing 2 = the main wing's own outline from 170 to 590 mm span, 15 mm inside its edges, hollow printed LW-PLA (skins + edge wall), hinged at the tip on a Pololu 47:1 25D gearmotor (a 180° swing: no catalogue servo turns that far), span ~1.3 → ~2.1 m; 1.38 kg empty, 2.67 kg with two beers. **Not done (flagged):** in Play both wing 2s stop at 71° of the 180° (motor not stalled, with or without the stop parts; `it.fails` in humboldt.test.ts); stop post + hook not placed — where the deployed edge rests, the main wing's tip is too narrow to hold them (needs an arm from the tip or a stop on the hinge). Also: orchestrated the "Renaissance component list build" session (on the owner's Mac) to continue section lines → gears; file split agreed (Humboldt session: humboldtExample + its test only).
+

@@ -323,18 +323,28 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
   });
   part(p, { id: 'pitot', name: 'Pitot probe', materialId: 'pla', shape: { kind: 'cylinder', radius: 2, length: 70 }, position: [-925, Y, 0], rotation: [0, 0, 90] });
   fuse('body', 'pitot', [-895, Y, 0]);
-  // the wing's outline in plan (x along the body, s across the span): a long diamond from just behind the nose
-  // to near the tail, its edges curving in like a manta's (concept #2) — then mirrored to the other side
+  // the wing's outline in plan (x along the body, s across the span), concept #2: front edges bulging out like a
+  // manta's, sharp swept-back tips, back edges curving in to the tail — then mirrored to the other side
   const bez = (a: [number, number], c: [number, number], b: [number, number], k: number): [number, number][] =>
     Array.from({ length: k }, (_, i) => { const t = (i + 1) / k, u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; });
-  const nose: [number, number] = [-700, 0], tip: [number, number] = [50, 650], tail: [number, number] = [800, 0];
-  const leading = bez(nose, [-250, 230], tip, 12);
-  const trailing = bez(tip, [400, 260], tail, 12);
+  const nose: [number, number] = [-700, 0], tip: [number, number] = [200, 650], tail: [number, number] = [800, 0];
+  const leading = bez(nose, [-520, 470], tip, 14);   // bulging out like a manta's front
+  const trailing = bez(tip, [420, 150], tail, 14);    // curving in to the tail: pointed, swept-back tips
   const half = [nose, ...leading, ...trailing];                 // nose → tip → tail along +s
   const outline: [number, number][] = [...half, ...half.slice(1, -1).reverse().map(([x, s2]) => [x, -s2] as [number, number])];
   // outline in the part's XY (X along the body, Y across the span); stretched 8 mm along its Z; turned so that
   // Y → world Z (span) and Z → world −Y (thickness): flat, at the fuselage's middle
   let plasticRibs: { id: string; z: number; xt: number }[] = [];
+  // where the wing is at span s: its leading and trailing x (the outline crossed by the line s = const)
+  const chordAt = (sq: number): [number, number] => {
+    const xs: number[] = [];
+    for (let i = 0; i < half.length - 1; i++) {
+      const [x0, s0] = half[i], [x1, s1] = half[i + 1];
+      if ((s0 - sq) * (s1 - sq) <= 0 && s0 !== s1) xs.push(x0 + ((sq - s0) / (s1 - s0)) * (x1 - x0));
+    }
+    return [Math.min(...xs), Math.max(...xs)];
+  };
+
   const plan = { from: 'points' as const, points: outline.map(([x, s2]) => [x, -s2] as [number, number]) };
   if (build === 'foam') {
     part(p, { id: 'wing', name: 'Diamond wing (foam core)', materialId: 'xps', shape: { kind: 'profile', length: WT, outline: plan }, position: [0, Y, 0], rotation: [90, 0, 0] });
@@ -347,15 +357,6 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
       part(p, { id, name: `Wing skin ${nm} (LW-PLA 0.5 mm)`, materialId: 'lw-pla', shape: { kind: 'profile', length: SKIN, outline: plan }, position: [0, y, 0], rotation: [90, 0, 0] });
       fuse('wing', id, [-700 + 3, y, 0]);
     }
-    // where the wing is at span s: its leading and trailing x (the outline crossed by the line s = const)
-    const chordAt = (sq: number): [number, number] => {
-      const xs: number[] = [];
-      for (let i = 0; i < half.length - 1; i++) {
-        const [x0, s0] = half[i], [x1, s1] = half[i + 1];
-        if ((s0 - sq) * (s1 - sq) <= 0 && s0 !== s1) xs.push(x0 + ((sq - s0) / (s1 - s0)) * (x1 - x0));
-      }
-      return [Math.min(...xs), Math.max(...xs)];
-    };
     const CLEAR = 1;   // a rib's ends meet the 1 mm edge wall (printed as one piece with it)
     const ribs: { id: string; z: number; xt: number }[] = [];
     for (const sq of [110, 230, 350, 470, 580]) for (const side of [1, -1]) {
@@ -433,24 +434,35 @@ export function humboldtExample(o: { airspeed?: number; aoa?: number; wings?: 'f
     part(p, { id, name: `Tail plane ${side > 0 ? 'left' : 'right'}`, materialId: 'lw-pla', shape: { kind: 'box', width: 90, height: 1.5, depth: 70, fillet: 0 }, position: [845, Y, side * 40] });
     fuse('body', id, [845, Y, side * 8]);
   }
-  // ── outer wings (owner #106): foam panels stowed flat under the main wing, each turned by a real servo
-  // (MG996R, 9.4 kg·cm, catalogue: it turns 60° each way) on a vertical axis near the wing tip. Folded =
-  // pointing back and 20° in (tucked under the main wing); out = swept back 50° past the tip — a 60° swing,
-  // span 1.3 → ~1.5 m. The smaller SG90 turns 90° but holds only 0.18 N·m; the air on a panel at 40 m/s
-  // pushes ~0.4 N·m about the pin. Out they add span and area: more lift at the same speed.
-  const pin = { x: -40, s: 520 }, panelL = 380, panelC = 140, panelT = 6, SWING = 60;
-  const D2 = Math.PI / 180;
-  const stow = new THREE.Vector2(Math.cos(-20 * D2), Math.sin(-20 * D2)), outDir = new THREE.Vector2(Math.cos(40 * D2), Math.sin(40 * D2));   // (x, s)
+  // ── fold-out wings (owner #106, #114: the owner's sketch): "wing 2", nearly as big as the outer half of the
+  // main wing, tucked under it, hinged under the wing TIP and swung 180° round that hinge to stick out past the
+  // tip (span ~1.3 → ~2.1 m). A servo turns 60–90° at most, so a gearmotor turns it (Pololu 47:1 25D, 15 kg·cm,
+  // catalogue). It swings forward and round, so at the end its tip moves aft — the air's drag then pushes it
+  // into a stop (still to place, see below): then air and stop hold it open and the motor only moves it.
+  // (A spring-loaded snap hook needs springs, which the app doesn't have yet.)
+  const S0 = 170, S1 = 590, IN2 = 15, PT = 6, SK = 0.5;
+  const [hl, ht] = chordAt(S1), hinge = { x: (hl + ht) / 2, s: S1 };
+  const ring: [number, number][] = [];
+  for (let k = 0; k <= 10; k++) { const sq = S0 + ((S1 - S0) * k) / 10; ring.push([chordAt(sq)[0] + IN2, sq]); }
+  for (let k = 10; k >= 0; k--) { const sq = S0 + ((S1 - S0) * k) / 10; ring.push([chordAt(sq)[1] - IN2, sq]); }
+  const out = wings === 'out';
+  const py = Y - HW - 0.5 - PT / 2;
   for (const side of [1, -1]) {
-    const id = side > 0 ? 'outerL' : 'outerR';
-    const d = wings === 'out' ? outDir : stow;
-    // plan (x, s) → world (x, z = −s); the panel's long side (its Z) along d, its inner end 20 mm past the pin
-    const dx = d.x, dz = -d.y * side;
-    const c: [number, number, number] = [pin.x + dx * (panelL / 2 - 20), Y - HW - panelT / 2 - 0.5, -pin.s * side + dz * (panelL / 2 - 20)];
-    part(p, { id, name: `Outer wing ${side > 0 ? 'left' : 'right'} (folds out)`, materialId: build === 'plastic' ? 'lw-pla' : 'xps', shape: { kind: 'box', width: panelC, height: panelT, depth: panelL, fillet: 0 }, ...(build === 'plastic' ? { shell: { hollow: true, wall: 0.5, openEnds: false } } : {}), position: c, rotation: [0, (Math.atan2(dx, dz) * 180) / Math.PI, 0] });
-    // the servo's axis, in the wing's frame (its Z is world −Y): turning out is about world +Y on the left
-    // (+s) side and world −Y on the right — so its "+" always swings the panel out
-    (p.devices ??= []).push({ id: `servo${side > 0 ? 'L' : 'R'}`, kind: 'servo', spec: 'mg996r', a: build === 'plastic' ? 'wingBot' : 'wing', b: id, point: worldToLocal(p.nodes, build === 'plastic' ? 'wingBot' : 'wing', [pin.x, Y - HW, -pin.s * side]), axis: [0, 0, -side], set: wings === 'out' ? 0 : SWING, on: true });
+    const k = side > 0 ? 'L' : 'R';
+    // plan points relative to the hinge (out = turned 180° about it), in the part's XY (x, −s·side)
+    const pts = ring.map(([x, sq]) => (out ? [hinge.x - x, sq - hinge.s] : [x - hinge.x, hinge.s - sq]) as [number, number]).map(([dx, ds]) => [dx, ds * side] as [number, number]);
+    const pos: [number, number, number] = [hinge.x, py, -hinge.s * side];
+    const plan2 = { from: 'points' as const, points: pts.map(([dx, ds]) => [dx, -ds] as [number, number]) };
+    part(p, { id: `outer${k}`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: bottom skin (folds out)`, materialId: 'lw-pla', shape: { kind: 'profile', length: SK, outline: plan2 }, position: [pos[0], py - PT / 2 + SK / 2, pos[2]], rotation: [90, 0, 0] });
+    part(p, { id: `outer${k}Top`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: top skin`, materialId: 'lw-pla', shape: { kind: 'profile', length: SK, outline: plan2 }, position: [pos[0], py + PT / 2 - SK / 2, pos[2]], rotation: [90, 0, 0] });
+    part(p, { id: `outer${k}Edge`, name: `Wing 2 ${side > 0 ? 'left' : 'right'}: edge wall`, materialId: 'lw-pla', shape: { kind: 'profile', length: PT, outline: plan2 }, shell: { hollow: true, wall: 1, openEnds: true }, position: pos, rotation: [90, 0, 0] });
+    fuse(`outer${k}Edge`, `outer${k}`, [pos[0], py - PT / 2 + SK / 2, pos[2]]);
+    fuse(`outer${k}Edge`, `outer${k}Top`, [pos[0], py + PT / 2 - SK / 2, pos[2]]);
+    // the gearmotor: housing in the main wing's bottom skin, shaft down through the hinge (vertical axis)
+    const housing = build === 'plastic' ? 'wingBot' : 'wing';
+    (p.devices ??= []).push({ id: `motor${k}`, kind: 'motor', spec: 'pololu-25d-47', a: housing, b: `outer${k}`, point: worldToLocal(p.nodes, housing, [hinge.x, Y - HW, -hinge.s * side]), axis: [0, 0, -side], set: 0.3, on: !out });
+    // stop post + hook lip: not placed yet — just past the hinge, where the deployed panel's back edge rests, the
+    // main wing's tip is too narrow to hold a post (handoff: an arm from the tip, or a stop on the hinge itself)
   }
   // ── cargo mount (owner #106): a carbon rail under the fuselage, right under the balance point so a load
   // doesn't tip the nose; brackets bolt on (M3 × 2 each) — unbolt one and bolt on another size to swap it.

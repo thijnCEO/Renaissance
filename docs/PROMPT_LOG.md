@@ -708,3 +708,39 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 > yeah but for gpu use etc no
 
 **Interpretation (#92–#96):** speed first, everywhere, not only Play: renaming, dragging, folding. Panels should fold away (minimise). Running locally would not help: the website already runs entirely on the owner's Mac and already draws on its graphics chip (measured: Metal, Apple M2, 60 frames a second). The calculations were the cause.
+
+### 97
+> Yes, go on
+
+**Interpretation:** continue with the air accuracy (panel layout along a wing).
+
+### 98
+> and can you run it locally
+
+**Outcome:** the built version runs on the owner's Mac at http://localhost:4180 (`npm run build`, `npm run preview`). Projects live per address: save on the website (⌘S), open here (⌘O).
+
+### 99
+> now im going to break my own rule a little bit but in a good way. we need to add components. like a component list. and also a way to rotate per 90 degrees for example. like a quality of life thing. this is why:
+>
+> i want:
+>
+> threads and rope/line physics (with different material)
+> gears
+> servos
+> rotors
+> sparkplugs
+> pumps
+> (fuel lines but could just use cylinders for that)
+> gyros
+>
+> and a more intuitive way to work on a smaller scale. graying rest out and only working on select group or something.
+>
+> make sure physics still check out in the real world though. and that all servos/rotors/whatever things i use ACTUALLY work like real life counterparts. use their names aswell
+
+**Interpretation:** a list of ready-made real components, by their real names and with their real sizes, weights and datasheet limits. The rule (#34/#35: nothing works because of a label) still holds for what they *do*: a component is ordinary geometry plus, where the real thing has one, a source of force with its real limits (a motor's torque–speed line, a servo's stall torque), and everything else follows from contact, mass and air. Also: turn by 90° in one go, and work on a selection with the rest greyed out. Finish the air work first, then the small tools, then the components.
+
+### 100
+> (a browser error: "Minified React error #310", pasted) also whenever i try to do anything
+
+**Outcome:** a hook after an early return in the attitude instrument (session 7's own change) crashed the page when a part was added to an empty project. Fixed, panels guarded, `scripts/check-hooks.sh` before every deploy, `docs/bench/smoke.mjs` walks through the built site.
+

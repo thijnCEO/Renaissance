@@ -12,4 +12,6 @@ mouse and keyboard. Both use the installed Chrome on the real graphics chip, aga
 The built site (faster than development): `npm run build && npx vite preview --port 4179`, then
 `node bench.mjs 'http://localhost:4179/#bench'`.
 
+**Before every deploy** (the built site, like a person would; any page error fails): `node smoke.mjs http://localhost:4179`.
+
 Without a browser: `REPORT=1 npx vitest run src/bench --reporter=verbose`.

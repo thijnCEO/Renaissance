@@ -1,0 +1,13 @@
+// the built site: empty project, then everything a person does first; any page error fails
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
+const pg = await b.newPage({ viewport: { width: 1400, height: 850 } }); let bad = 0; pg.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message.slice(0, 200)); }); pg.on('console', (m) => m.type() === 'error' && !/404|Failed to load/.test(m.text()) && (bad++, console.log('ERR', m.text().slice(0, 300))));
+await pg.goto(process.argv[2]); await pg.waitForSelector('canvas'); const w = (ms = 150) => pg.waitForTimeout(ms), name = (t) => pg.locator('.row-name', { hasText: t });
+await w(600); await pg.selectOption('.examples', '__new'); await w(); for (const s of ['Box', 'Cylinder', 'Cone', 'Sphere', 'Profile', 'Group']) { await pg.locator(`[title^="Add ${s === 'Group' ? 'group' : s}"]`).click(); await w(80); }
+for (const t of ['Box 1', 'Cylinder 1', 'Cone 1', 'Sphere 1', 'Profile 1']) { await name(new RegExp(`^${t}$`)).click(); await w(80); }
+await pg.mouse.click(950, 300); await w(); for (const k of ['a', 'a', 'd', 'd', 'j', 'j', 't', 't', 'c', 'c', 'z', 'z', 'b', 'b', 'x', 'k', 'k', 'l', 'l', 'p', 'p', 'e', 's', 'w', '1', '3', '7', '0', 'f', '?']) { await pg.keyboard.press(k); await w(70); } await pg.keyboard.press('Escape');
+for (const t of ['Mass', 'World', 'Learn', 'Inspector']) { await pg.locator('.segmented button', { hasText: new RegExp(`^${t}$`) }).first().click(); await w(200); }
+await name(/^Cylinder 1$/).click(); await w(); await pg.locator('button', { hasText: 'Line in the middle' }).click(); await w(); await name(/^Box 1$/).click(); await name(/^Profile 1$/).click({ modifiers: ['Shift'] }); await w(300); await pg.keyboard.press('Meta+d'); await w(); await pg.keyboard.press('Backspace'); await w(); await pg.keyboard.press('Meta+z'); await w();
+await pg.keyboard.press('Space'); await w(3500); console.log('play:', (await pg.locator('.playbar').innerText()).replace(/\s+/g, ' ').slice(0, 60)); await pg.keyboard.press('Shift+Space'); await w(); await pg.keyboard.press('Meta+a'); await w(); await pg.keyboard.press('Backspace'); await w(300);
+const ex = await pg.locator('.examples option').evaluateAll((o) => o.map((x) => x.value).filter((v) => v && !v.startsWith('_') && !v.startsWith('shelf'))); for (const v of ex) { await pg.selectOption('.examples', v); await w(350); }
+console.log(bad || (await pg.locator('.guard').count()) ? `FAIL: ${bad} errors` : `ok   no errors (${ex.length} examples opened)`); await b.close(); process.exit(bad ? 1 : 0);

@@ -3,6 +3,7 @@
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-02 (session 7)
+- **Fixed a crash:** opening an empty project and adding a part blanked the whole page. If a panel ever breaks again, only that panel stops, says so and can be tried again. Every deploy is now checked for this kind of mistake.
 - **Editing is fast again on big models.** Measured on the owner's Mac (M2) with 129 parts: renaming a part took 996 ms, now 26; each step of a drag 984, now 18; selecting 651, now 17; hiding 1056, now 18. (On the built site, which is faster than the development version these were measured on: about 13 ms each.)
   - The whole model's mass and physics were worked out again by every row of the part list and every field. Now once per change, shared.
   - The friction section measured the exact distance from the selected part to every other part at every change. Now it only asks "do they touch?", remembers the answer, and waits until you stop dragging.

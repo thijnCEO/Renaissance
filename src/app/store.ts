@@ -9,8 +9,9 @@ import {
   emptyProject, newId, ROOT, isAncestor, worldTransform, worldToLocal, jointWorldPoint, migrateProject,
   type Project, type Part, type Group, type SceneNode, type Environment, type Joint, type JointKind,
 } from '../core/model';
-import { DIMS, dimValue, heldEnd, partsIn, resizePart, type Keep } from '../core/edit';
-import { relativePose, removedByCut } from '../core/cuts';
+import { DIMS, dimValue, heldEnd, moveOrigin, partsIn, resizePart, type Keep } from '../core/edit';
+import { relativePose, removedByCut, removedByHole } from '../core/cuts';
+import { asTurned, lineY, simplest, splitAt, turnedLength } from '../core/turned';
 import { fitOf, moveWithRiders, rodRadius, rotationBetween } from '../core/fit';
 import { rigidRoots } from '../core/structure';
 import { findContact, touchingPairs, TOUCH_MM } from '../viewport/contacts';
@@ -110,6 +111,12 @@ interface State {
   /** Make a shape's hole part of the parts it cuts (or of `into`). The shape goes, unless `keep`: then it stays as
    *  the solid that fits in the hole. Returns the parts that got a hole. */
   applyCut: (tool: string, opts?: { into?: string[]; keep?: boolean }) => string[];
+  /** Cut a round part in two at height y (its own frame): the piece above the line becomes a part of its own.
+   *  Connections and holes go with the piece they are on. Returns the new part. */
+  sawOff: (part: string, y: number) => string | null;
+  /** the section being edited of a turned part (core/turned.ts), and the part waiting for a click to place a line */
+  activeSection: { part: string; i: number } | null;
+  splitPick: string | null;
   /** an applied hole becomes a cutting shape of its own again */
   takeOutHole: (part: string, hole: string) => void;
   /** fill an applied hole */
@@ -230,7 +237,7 @@ export const useStore = create<State>((set, get) => ({
     set({ project: future[0], future: future.slice(1), past: [...past, project], interference: null, dirty: true });
     pruneSelection();
   },
-  select: (ids) => set({ selection: ids }),
+  select: (ids) => set((s) => ({ selection: ids, ...(s.activeSection && !ids.includes(s.activeSection.part) ? { activeSection: null } : {}), ...(s.splitPick && !ids.includes(s.splitPick) ? { splitPick: null } : {}) })),
   toggleSelect: (id) =>
     set((s) => ({ selection: s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id] })),
   setView: (v) => set((s) => ({ view: { ...s.view, ...v } })),
@@ -326,6 +333,37 @@ export const useStore = create<State>((set, get) => ({
     });
     if (done.length && !keep) set({ selection: done });
     return done;
+  },
+  activeSection: null,
+  splitPick: null,
+  sawOff: (part, y) => {
+    const n0 = get().project.nodes[part], whole = n0?.type === 'part' ? asTurned(n0.shape) : null;
+    if (!whole || n0?.type !== 'part') return null;
+    // an existing line, or a new one there
+    let shape = whole, k = shape.sections.findIndex((_, i) => i > 0 && Math.abs(lineY(whole, i) - y) < 0.01);
+    if (k < 0) { const r = splitAt(whole, y); if (!r) return null; shape = r.shape; k = r.upper; }
+    const at = lineY(shape, k), half = turnedLength(shape) / 2, id = newId();
+    const low = { ...shape, sections: shape.sections.slice(0, k) }, up = { ...shape, sections: shape.sections.slice(k) };
+    const downBy: Vec3 = [0, (at - half) / 2, 0], upBy: Vec3 = [0, (at + half) / 2, 0];     // the pieces' middles
+    get().commit((p) => {
+      const n = p.nodes[part] as Part;
+      const b: Part = { ...structuredClone(n), id, name: `${n.name} (cut off)`, support: false, shape: simplest(up) };
+      p.nodes[id] = b;
+      const list = (p.children[n.parentId ?? ROOT] ??= []);
+      list.splice(list.indexOf(part) + 1, 0, id);
+      // connections: on the piece where they sit
+      for (const j of p.joints ?? []) {
+        if (j.a === part && j.point[1] > at) j.a = id;
+        else if (j.b === part && worldToLocal(p.nodes, part, jointWorldPoint(p.nodes, j))[1] > at) j.b = id;
+      }
+      for (const c of Object.values(p.nodes)) if (c.type === 'part' && c.cutFrom?.includes(part)) c.cutFrom.push(id);
+      n.shape = simplest(low);
+      moveOrigin(p, n, downBy); moveOrigin(p, b, upBy);
+      // a hole that doesn't reach a piece isn't in it
+      for (const x of [n, b]) { for (const h of [...(x.holes ?? [])]) if (removedByHole(p, x.id, h.id) <= 1e-15) dropHole(x, h.id); }
+    });
+    set({ selection: [id], activeSection: null });
+    return id;
   },
   takeOutHole: (part, hole) => {
     const id = newId();

@@ -102,6 +102,7 @@ export const ADD_ITEMS: { kind: ShapeKind; label: string; key: string; hint: str
   { kind: 'torus', label: 'Torus', key: '5', hint: 'Rings, O-rings, duct lips' },
   { kind: 'capsule', label: 'Capsule', key: '6', hint: 'Fuselages, pods, cells' },
   { kind: 'profile', label: 'Profile', key: '7', hint: 'Any outline stretched along a length — an airfoil, an I-beam, a fin' },
+  { kind: 'turned', label: 'Turned part', key: '8', hint: 'Round, with sections of their own width: a flared foot, a stepped shaft' },
 ];
 
 export const BINDINGS: Binding[] = [
@@ -147,7 +148,7 @@ export const BINDINGS: Binding[] = [
 
   // Select & edit
   { group: 'Select & edit', keys: ['⌘', 'A'], label: 'Select all', match: (e) => cmd(e) && k(e) === 'a', run: () => st().select(Object.keys(st().project.nodes)) },
-  { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { st().setOverlay(null); st().select([]); } },
+  { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { if (st().splitPick || st().warpPick) { useStore.setState({ splitPick: null, warpPick: null }); return; } st().setOverlay(null); st().select([]); } },
   { group: 'Select & edit', keys: ['⌫'], label: 'Delete', match: (e) => !cmd(e) && (e.key === 'Backspace' || e.key === 'Delete'), run: () => st().selection.length && st().deleteNodes(st().selection) },
   { group: 'Select & edit', keys: ['H'], label: 'Hide selected', match: (e) => plain(e) && !e.shiftKey && k(e) === 'h', run: () => st().selection.forEach((id) => st().updateNode(id, { visible: false })) },
   { group: 'Select & edit', keys: ['⌥', 'H'], label: 'Show everything', match: (e) => e.altKey && !cmd(e) && (k(e) === 'h' || e.code === 'KeyH'), run: () => st().commit((p) => Object.values(p.nodes).forEach((n) => { n.visible = true; })) },

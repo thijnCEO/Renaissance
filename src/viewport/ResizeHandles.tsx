@@ -7,6 +7,7 @@ import { Html, Line } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import type { Part } from '../core/model';
 import type { Shape } from '../core/shapes';
+import { lineY, turnedLength, type TurnedSection, type TurnedShape } from '../core/turned';
 import { rotationFromEulerDeg, m3, v3, type Vec3 } from '../core/math';
 import { theme3d } from './theme3d';
 import { useStore } from '../app/store';
@@ -68,6 +69,28 @@ export function handlesFor(shape: Shape): HandleDef[] {
       radial('Base radius', 'radiusBottom', [shape.radiusBottom, -shape.length / 2, 0], [1, 0, 0]);
       radial('Top radius', 'radiusTop', [shape.radiusTop, shape.length / 2, 0], [1, 0, 0]);
       break;
+    case 'turned': {
+      const n = shape.sections.length, get = (s: Shape) => (s as TurnedShape).sections;
+      const edit = (s: Shape, f: (x: TurnedSection[]) => void): Shape => { const x = get(s).map((k) => ({ ...k })); f(x); return { ...(s as TurnedShape), sections: x }; };
+      // the ends: the last section grows, the other end stays
+      for (const sign of [1, -1] as const) {
+        const i = sign > 0 ? n - 1 : 0;
+        out.push({ label: 'Length of the end section', at: [0, (sign * turnedLength(shape)) / 2, 0], dir: [0, sign, 0], value: (s) => get(s)[i].length,
+          apply: (s, d) => { const next = Math.max(MIN, get(s)[i].length + d); return { shape: edit(s, (x) => { x[i].length = next; }), shift: (next - get(s)[i].length) / 2 }; } });
+      }
+      for (let i = 0; i <= n; i++) {
+        const y = lineY(shape, i), low = shape.sections[i - 1], up = shape.sections[i], even = low && up && Math.abs(low.top - up.bottom) < 1e-6;
+        // the rim at each line: one handle where the two sections meet evenly, one each at a step
+        if (low) out.push({ label: even ? 'Radius at the line' : `Radius, section ${i}`, at: [low.top, y, 0], dir: [1, 0, 0], value: (s) => get(s)[i - 1].top,
+          apply: (s, d) => { const r = Math.max(0, get(s)[i - 1].top + d); return { shape: edit(s, (x) => { x[i - 1].top = r; if (even) x[i].bottom = r; }), shift: 0 }; } });
+        if (up && !even) out.push({ label: `Radius, section ${i + 1}`, at: [-up.bottom, y, 0], dir: [-1, 0, 0], value: (s) => get(s)[i].bottom,
+          apply: (s, d) => ({ shape: edit(s, (x) => { x[i].bottom = Math.max(0, x[i].bottom + d); }), shift: 0 }) });
+        // the line itself slides along the part
+        if (low && up) out.push({ label: 'Line, from the bottom', at: [0, y, Math.max(low.top, up.bottom)], dir: [0, 1, 0], value: (s) => lineY(s as TurnedShape, i) + turnedLength(s as TurnedShape) / 2,
+          apply: (s, d) => { const a = get(s)[i - 1].length, b = get(s)[i].length, m = Math.min(b - MIN, Math.max(MIN - a, d)); return { shape: edit(s, (x) => { x[i - 1].length = a + m; x[i].length = b - m; }), shift: 0 }; } });
+      }
+      break;
+    }
     case 'sphere':
       radial('Radius', 'radius', [shape.radius, 0, 0], [1, 0, 0]);
       radial('Radius', 'radius', [0, shape.radius, 0], [0, 1, 0]);

@@ -22,6 +22,9 @@ import { getGeometry, partGeometry } from './geometry';
 import { isCut } from '../core/cuts';
 import { holdInPlace } from '../core/edit';
 import { worldMatrix } from './interference';
+import { SectionLines, lineHeight, useSplitHover } from './SectionLines';
+import { placeLine } from '../ui/Sections';
+import { sectionAt } from '../core/turned';
 import { ContactStop } from './contactStop';
 
 /** Live meshes by part id — Play mode writes their matrices every frame. */
@@ -199,6 +202,7 @@ interface PartMeshProps {
 /** One solid part. Redrawn by React only when something about *this* part changes. */
 const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, roughness, fluid, selected, clash, floating, playing, drafting, wireframe, section, theme, clipPlanes }: PartMeshProps) {
   const hovered = useStore((s) => s.hoverBody != null && s.bodyOf(id) === s.hoverBody) && !selected;
+  const picking = useStore((s) => s.splitPick === id);
   const ref = useRef<THREE.Mesh>(null);
   const invalidate = useThree((s) => s.invalidate);
   // The mesh's pose is written here (as built) or by the simulation (while playing), never as a prop: when
@@ -240,9 +244,14 @@ const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, ro
             st().setNotice(`Warp point placed${snapped ? ` on a ${snapped}` : ''}. Drag the handle out or in; ⇧ slides it along the surface (snaps to corners, edge middles, the centre); ⇧⌥ moves it freely.`);
             return;
           }
-          if (e.metaKey || e.shiftKey) st().toggleSelect(id);
+          if (st().splitPick === id && p?.type === 'part') { placeLine(id, lineHeight(st().project, p, e.point.clone()).y); useSplitHover.setState({ at: null }); return; }
+          if (e.metaKey || e.shiftKey) { st().toggleSelect(id); return; }
+          // a second click on a part made of sections picks the section
+          if (p?.type === 'part' && p.shape.kind === 'turned' && st().selection.length === 1 && st().selection[0] === id)
+            useStore.setState({ activeSection: { part: id, i: sectionAt(p.shape, e.point.clone().applyMatrix4(worldMatrix(st().project, id).invert()).y) } });
           else st().select([id]);
         }}
+        onPointerMove={picking ? (e) => { const p = st().project.nodes[id]; if (p?.type === 'part') { useSplitHover.setState({ at: { part: id, ...lineHeight(st().project, p, e.point.clone()) } }); invalidate(); } } : undefined}
       >
         {drafting ? (
           <meshLambertMaterial
@@ -393,6 +402,7 @@ function Scene() {
       {!playing && <Gizmo />}
       {!playing && <SelectedDimensions />}
       {!playing && <WarpHandle />}
+      {!playing && <SectionLines />}
       {import.meta.env.DEV && <DevCamera />}
       {(view.connections || view.structure) && !playing && <JointMarkers explodeMap={explodeMap} />}
 

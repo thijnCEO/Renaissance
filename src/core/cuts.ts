@@ -19,6 +19,7 @@
 // (main.tsx and the test setup do this). Until then cuts are ignored — nothing crashes.
 
 import Module, { type ManifoldToplevel, type Manifold, type Mat4 } from 'manifold-3d';
+import { lineY } from './turned';
 import { warpPoint, warpEdgeLength } from './warp';
 import type { Hole, Part, Project, SceneNode } from './model';
 import { worldTransform } from './model';
@@ -325,12 +326,13 @@ function cutPlanes(c: Part): [Vec3, number][] {
       out.push([[1, 0, 0], s.width / 2], [[1, 0, 0], -s.width / 2], [[0, 1, 0], s.height / 2], [[0, 1, 0], -s.height / 2], [[0, 0, 1], s.depth / 2], [[0, 0, 1], -s.depth / 2]);
       break;
     case 'cylinder':
+    case 'turned':
     case 'cone': {
       const n = sidesOf(s.sides);
       // lathe corners sit at angle 2πi/n measured from +Z toward +X; a plane through corner i has normal (cos a, 0, −sin a)
       if (n && n % 2 === 0) radial(2 * n, 0); else if (n) { for (let i = 0; i < n; i++) { const a = (2 * Math.PI * i) / n; out.push([[Math.cos(a), 0, -Math.sin(a)], 0]); } }
       else radial(WEDGES, Math.PI / WEDGES);
-      across([-s.length / 2, s.length / 2]);
+      across(s.kind === 'turned' ? Array.from({ length: s.sections.length + 1 }, (_, i) => lineY(s, i)) : [-s.length / 2, s.length / 2]);
       break;
     }
     case 'capsule': {

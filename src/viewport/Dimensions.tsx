@@ -24,7 +24,7 @@ function dimsFor(part: Part): Dim[] {
   const gap = off * 0.18;
   const out: Dim[] = [];
   // X dimension, below the part, in front (+Z)
-  const sides = (part.shape.kind === 'cylinder' || part.shape.kind === 'cone') ? part.shape.sides ?? 0 : 0;
+  const sides = (part.shape.kind === 'cylinder' || part.shape.kind === 'cone' || part.shape.kind === 'turned') ? part.shape.sides ?? 0 : 0;
   const xLabel = k === 'box' ? fmt(w) : k === 'profile' ? fmt(w) : sides >= 3 ? `${fmt(w)} across corners` : `Ø ${fmt(w)}`;
   {
     const y = -h / 2 - off, z = d / 2;

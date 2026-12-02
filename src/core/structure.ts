@@ -10,6 +10,7 @@ import { m3, v3 } from './math';
 import { ROOT, descendantParts, worldTransform, jointWorldPoint, isRigidJoint, type Joint, type Part, type Project } from './model';
 import { shapeProps, sectionFactors, sidesOf, insetRadius, profileSection } from './shapes';
 import { isCut, isMatter } from './cuts';
+import { turnedLength } from './turned';
 
 export const jointsOf = (p: Project): Joint[] => p.joints ?? [];
 
@@ -130,12 +131,14 @@ export function beamSection(p: Project, part: Part): Section | null {
   switch (s.kind) {
     case 'cylinder':
     case 'capsule':
+    case 'turned':
     case 'cone': {
       const n = s.kind === 'capsule' ? 0 : sidesOf(s.sides);
-      const Ro = (s.kind === 'cone' ? Math.min(s.radiusBottom, s.radiusTop) || Math.max(s.radiusBottom, s.radiusTop) : s.radius) * MM;
+      // a part that gets thinner is judged by its thinnest place (too careful when the load sits elsewhere)
+      const Ro = (s.kind === 'turned' ? Math.max(0.01, Math.min(...s.sections.flatMap((x) => [x.bottom, x.top]))) : s.kind === 'cone' ? Math.min(s.radiusBottom, s.radiusTop) || Math.max(s.radiusBottom, s.radiusTop) : s.radius) * MM;
       const Ri = t != null ? Math.max(0, insetRadius(Ro, t, n)) : 0;
       const c = circle(Ro, Ri, n);
-      return { A: c.A, Iu: c.I, Iv: c.I, cu: c.c, cv: c.c, axis: col(1), u: col(0), v: col(2), L: s.length * MM, kind: t != null ? 'tube' : 'rod' };
+      return { A: c.A, Iu: c.I, Iv: c.I, cu: c.c, cv: c.c, axis: col(1), u: col(0), v: col(2), L: (s.kind === 'turned' ? turnedLength(s) : s.length) * MM, kind: t != null ? 'tube' : 'rod' };
     }
     case 'box': {
       const d = [s.width * MM, s.height * MM, s.depth * MM];

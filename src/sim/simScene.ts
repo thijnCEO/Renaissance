@@ -13,6 +13,7 @@ import type { Material } from '../core/materials';
 import type { SurfaceCondition } from '../core/friction';
 import { rigidRoots } from '../core/structure';
 import { partMassProps, combine, type MassProps } from '../core/massProperties';
+import { bands, lineY } from '../core/turned';
 import { symmetricEigen, m3, type Vec3 } from '../core/math';
 import { sidesOf, insetRadius, profileSection } from '../core/shapes';
 import { materialLookup } from '../app/store';
@@ -171,6 +172,17 @@ function partHulls(part: Part): number[][][] {
     }
     return hulls;
   }
+  if (s.kind === 'turned') {
+    // each band on its own: a solid one is one convex piece, a hollow one a ring of wall pieces
+    const n = sidesOf(s.sides), seg = n || ROUND_SIDES, out: number[][][] = [];
+    for (const b of bands(s, part.shell, (r, w) => insetRadius(r, w, n))) {
+      if (b.inner) { for (let i = 0; i < seg; i++) out.push([...ring(b.o0, b.o1, b.y0, b.y1, seg, i), ...ring(b.inner[0], b.inner[1], b.y0, b.y1, seg, i)]); continue; }
+      const pts: number[][] = [];
+      for (const [r, y] of [[b.o0, b.y0], [b.o1, b.y1]]) if (r > 0.01) for (let i = 0; i < seg; i++) { const a = (2 * Math.PI * i) / seg; pts.push([Math.sin(a) * r, y, Math.cos(a) * r]); } else pts.push([0, y, 0]);
+      out.push(pts);
+    }
+    return out;
+  }
   if (s.kind === 'cone' || s.kind === 'cylinder') {
     const n = sidesOf(s.sides) || ROUND_SIDES;
     const rB = s.kind === 'cone' ? s.radiusBottom : s.radius, rT = s.kind === 'cone' ? s.radiusTop : s.radius;
@@ -274,18 +286,29 @@ function primitiveCollider(part: Part): ColliderShape | null {
  * holds at 20° where tan 20° = 0.36 < μ 0.575). The discs are slightly smaller than the rod so their
  * rims never touch the bore — only the round side does.
  */
-function roundRodColliders(part: Part): { capsule: ColliderShape; discs: number[][][] } | null {
+function roundRodColliders(part: Part): { capsule: ColliderShape | null; discs: number[][][]; y: number }[] | null {
   const s = part.shape;
-  if (part.shell.hollow || s.kind !== 'cylinder' || sidesOf(s.sides) || s.length < 2 * s.radius) return null;
-  const r = s.radius - SHRINK_MM, h = s.length / 2 - SHRINK_MM;
-  const capsule: ColliderShape = { kind: 'capsule', halfHeight: Math.max(0, h - r) / 1000, radius: r / 1000 };
-  const rd = r * 0.85, t = Math.min(0.4, r * 0.2);
-  const disc = (y0: number, y1: number) => {
-    const pts: number[][] = [];
-    for (let i = 0; i < 24; i++) { const a = (2 * Math.PI * i) / 24; for (const y of [y0, y1]) pts.push([Math.sin(a) * rd, y, Math.cos(a) * rd]); }
-    return pts;
+  if (part.shell.hollow) return null;
+  const rod = (radius: number, length: number, y: number) => {
+    const r = radius - SHRINK_MM, h = length / 2 - SHRINK_MM;
+    const capsule: ColliderShape = { kind: 'capsule', halfHeight: Math.max(0, h - r) / 1000, radius: r / 1000 };
+    const rd = r * 0.85, t = Math.min(0.4, r * 0.2);
+    const disc = (y0: number, y1: number) => {
+      const pts: number[][] = [];
+      for (let i = 0; i < 24; i++) { const a = (2 * Math.PI * i) / 24; for (const yy of [y0, y1]) pts.push([Math.sin(a) * rd, y + yy, Math.cos(a) * rd]); }
+      return pts;
+    };
+    return { capsule, discs: [disc(-h, -h + t), disc(h - t, h)], y };
   };
-  return { capsule, discs: [disc(-h, -h + t), disc(h - t, h)] };
+  if (s.kind === 'cylinder' && !sidesOf(s.sides) && s.length >= 2 * s.radius) return [rod(s.radius, s.length, 0)];
+  // a turned part: every long straight section is such a rod (a shaft's journal), the others are plain pieces
+  if (s.kind === 'turned' && !sidesOf(s.sides)) {
+    const long = (i: number) => { const x = s.sections[i]; return Math.abs(x.bottom - x.top) < 1e-6 && x.length >= 2 * x.bottom; };
+    if (!s.sections.some((_, i) => long(i))) return null;
+    const hulls = partHulls(part);       // one per section: the part is solid
+    return s.sections.map((x, i) => (long(i) ? rod(x.bottom, x.length, (lineY(s, i) + lineY(s, i + 1)) / 2) : { capsule: null, discs: [hulls[i]], y: 0 }));
+  }
+  return null;
 }
 
 function shrink(points: number[][]): number[][] {
@@ -338,6 +361,7 @@ export function buildSimScene(project: Project): SimScene {
       const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scl = new THREE.Vector3();
       local.decompose(pos, rot, scl);
       const pose = { position: [pos.x / 1000, pos.y / 1000, pos.z / 1000] as Vec3, rotation: [rot.x, rot.y, rot.z, rot.w] as [number, number, number, number] };
+      const poseAt = (y: number) => { const p = new THREE.Vector3(0, y, 0).applyMatrix4(local); return { ...pose, position: [p.x / 1000, p.y / 1000, p.z / 1000] as Vec3 }; };
       const ext = partGeometry(project, part).boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5 / 1000);
       const fallbackHalf: Vec3 = [ext.x, ext.y, ext.z];
       // holes / grooves: convex pieces split around each cut, so a hole stays a hole (core/cuts.ts)
@@ -351,8 +375,8 @@ export function buildSimScene(project: Project): SimScene {
         }
       } else if (rod) {
         // a solid round rod/pin: exactly round sides (capsule) + flat end discs
-        colliders.push({ partId: id, shape: rod.capsule, ...pose, fallbackHalf, friction, restitution, material: mat, surface: part.surface });
-        for (const disc of rod.discs) {
+        for (const k of rod) if (k.capsule) colliders.push({ partId: id, shape: k.capsule, ...poseAt(k.y), fallbackHalf, friction, restitution, material: mat, surface: part.surface });
+        for (const disc of rod.flatMap((k) => k.discs)) {
           const pts = disc.map((p) => new THREE.Vector3(...p).applyMatrix4(local));
           colliders.push({ partId: id, shape: { kind: 'hull', points: new Float32Array(pts.flatMap((p) => [p.x / 1000, p.y / 1000, p.z / 1000])) }, position: [0, 0, 0], rotation: [0, 0, 0, 1], fallbackHalf, friction, restitution, material: mat, surface: part.surface });
         }

@@ -8,6 +8,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { MeshBVH } from 'three-mesh-bvh';
 import type { Shape, Shell } from '../core/shapes';
 import { profileSection, sidesOf, insetRadius } from '../core/shapes';
+import { bands, outline } from '../core/turned';
 import type { Project, Part } from '../core/model';
 import { cutResult, cutMesh } from '../core/cuts';
 
@@ -83,6 +84,11 @@ export function buildGeometry(shape: Shape, shell: Shell): THREE.BufferGeometry 
           g = lathe([[0, y0], [r0, y0], [r1, y1], [0, y1], [0, iy1], [rin(iy1), iy1], [rin(iy0), iy0], [0, iy0]], segs);
         }
       }
+      break;
+    }
+    case 'turned': {
+      const n = sidesOf(shape.sides);
+      g = lathe(outline(bands(shape, shell, (r, w) => insetRadius(r, w, n))), n || SEG);
       break;
     }
     case 'torus': {

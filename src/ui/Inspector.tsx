@@ -4,6 +4,8 @@ import { useMass, useMaterials, useKernel, useSettledProject } from '../app/deri
 import { KStat } from './Why';
 import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
 import { ConnectMany, FitInside, KindChips, MaterialMany, SelectAlike, SizesMany } from './Many';
+import { SectionsSection } from './Sections';
+import { turnedLength, turnedRadius } from '../core/turned';
 import { PatternSection } from './Pattern';
 import { WarpSection } from './WarpSection';
 import { nodeMassProps } from '../core/massProperties';
@@ -204,16 +206,17 @@ function ShapeFields({ part }: { part: Part }) {
     case 'torus': return <>{n('Ring radius', 'radius', s.radius, 'Centre of the ring to the centre of the tube')}{n('Tube radius', 'tube', s.tube)}</>;
     case 'capsule': return <>{n('Radius', 'radius', s.radius)}{n('Length', 'length', s.length, 'Tip to tip')}</>;
     case 'profile': return <ProfileFields part={part} shape={s} />;
+    case 'turned': return <><Stat label="Length" value={`${+turnedLength(s).toFixed(2)} mm`} /><Stat label="Widest" value={`Ø ${+(2 * turnedRadius(s)).toFixed(2)} mm`} /><SidesField part={part} /></>;
   }
 }
 
-const SHAPE_LABEL: Record<string, string> = { box: 'Box', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', torus: 'Torus', capsule: 'Capsule', profile: 'Profile' };
+const SHAPE_LABEL: Record<string, string> = { box: 'Box', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', torus: 'Torus', capsule: 'Capsule', profile: 'Profile', turned: 'Turned, with sections' };
 
 const SIDE_PRESETS = [0, 3, 4, 5, 6, 8, 12];
 
 /** Round, or a faceted column / pyramid with N flat sides. */
 function SidesField({ part }: { part: Part }) {
-  if (part.shape.kind !== 'cylinder' && part.shape.kind !== 'cone') return null;
+  if (part.shape.kind !== 'cylinder' && part.shape.kind !== 'cone' && part.shape.kind !== 'turned') return null;
   const sides = part.shape.sides ?? 0;
   const set = (v: number) => useStore.getState().updateNode(part.id, { shape: { ...part.shape, sides: v } as Shape });
   return (
@@ -386,7 +389,7 @@ function PartInspector({ part }: { part: Part }) {
   const mp = parts[part.id];
   const mat = materials.get(part.materialId);
   const [dialog, setDialog] = useState(false);
-  const canOpen = part.shape.kind === 'cylinder' || part.shape.kind === 'cone';
+  const canOpen = part.shape.kind === 'cylinder' || part.shape.kind === 'cone' || part.shape.kind === 'turned';
   const effDensity = mp && mp.volume > 0 ? mp.mass / mp.volume : 0;
 
   return (
@@ -411,6 +414,7 @@ function PartInspector({ part }: { part: Part }) {
         )}
       </Section>
 
+      <SectionsSection part={part} />
       <HolesSection part={part} />
       <CutSection part={part} />
       {!part.cutFrom && <WarpSection part={part} />}

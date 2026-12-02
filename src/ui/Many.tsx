@@ -12,7 +12,7 @@ import { touchingPairs } from '../viewport/contacts';
 import { NumberField, Section, Toggle } from './fields';
 import { Icon } from './icons';
 
-const ONE: Record<ShapeKind, [string, string]> = { box: ['box', 'boxes'], cylinder: ['cylinder', 'cylinders'], cone: ['cone', 'cones'], sphere: ['ball', 'balls'], torus: ['ring', 'rings'], capsule: ['capsule', 'capsules'], profile: ['profile', 'profiles'] };
+const ONE: Record<ShapeKind, [string, string]> = { box: ['box', 'boxes'], cylinder: ['cylinder', 'cylinders'], cone: ['cone', 'cones'], sphere: ['ball', 'balls'], torus: ['ring', 'rings'], capsule: ['capsule', 'capsules'], profile: ['profile', 'profiles'], turned: ['turned part', 'turned parts'] };
 const count = (n: number, k: ShapeKind) => `${n} ${ONE[k][n === 1 ? 0 : 1]}`;
 
 function byKind(parts: Part[]) {
@@ -123,7 +123,7 @@ export function SizesMany({ ids }: { ids: string[] }) {
   if (!kinds.length) return null;
   return (
     <>
-      {kinds.filter(([, parts]) => parts.length > 1 || kinds.length === 1).map(([k, parts]) => {
+      {kinds.filter(([k, parts]) => DIMS[k].length > 0 && (parts.length > 1 || kinds.length === 1)).map(([k, parts]) => {
         const pids = parts.map((p) => p.id);
         const same = <T,>(f: (p: Part) => T) => parts.every((p) => f(p) === f(parts[0]));
         return (

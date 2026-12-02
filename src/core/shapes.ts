@@ -4,8 +4,11 @@
 
 import type { Vec3, Mat3 } from './math';
 import { m3 } from './math';
+import { bands, turnedLength, turnedRadius, type TurnedShape } from './turned';
 
-export type ShapeKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'capsule' | 'profile';
+export type { TurnedShape } from './turned';
+
+export type ShapeKind = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'capsule' | 'profile' | 'turned';
 
 /** Number of flat sides for columns / pyramids. 0 (or undefined) = perfectly round. */
 export const MAX_SIDES = 64;
@@ -32,7 +35,7 @@ export type ProfileOutline =
   | { from: 'points'; points: [number, number][] }
   | { from: 'naca'; code: string; chord: number };
 
-export type Shape = BoxShape | CylinderShape | ConeShape | SphereShape | TorusShape | CapsuleShape | ProfileShape;
+export type Shape = BoxShape | CylinderShape | ConeShape | SphereShape | TorusShape | CapsuleShape | ProfileShape | TurnedShape;
 
 export interface Shell {
   hollow: boolean;
@@ -62,6 +65,7 @@ export const defaultShape = (kind: ShapeKind): Shape => {
     case 'sphere': return { kind, radius: 40 };
     case 'torus': return { kind, radius: 60, tube: 12 };
     case 'capsule': return { kind, radius: 20, length: 140 };
+    case 'turned': return { kind, sections: [{ length: 30, bottom: 45, top: 25 }, { length: 120, bottom: 25, top: 25 }] };
     case 'profile': return { kind, length: 800, outline: { from: 'naca', code: '2412', chord: 200 } };
   }
 };
@@ -280,6 +284,12 @@ export function subtract(outer: GeomProps, inner: GeomProps): GeomProps {
   return { volume: V, centroid: c, second: m3.sub(outer.second, inner.second) };
 }
 
+export function add(a: GeomProps, b: GeomProps): GeomProps {
+  const V = a.volume + b.volume;
+  if (V <= 0) return a;
+  return { volume: V, centroid: [0, 1, 2].map((i) => (a.centroid[i] * a.volume + b.centroid[i] * b.volume) / V) as Vec3, second: m3.add(a.second, b.second) };
+}
+
 /** Geometric properties of a shape (with optional hollow shell), in SI units. */
 export function shapeProps(shape: Shape, shell?: Shell): GeomProps {
   const t = shell?.hollow ? Math.max(0, shell.wall) * MM : 0;
@@ -311,6 +321,15 @@ export function shapeProps(shape: Shape, shell?: Shell): GeomProps {
       const rAt = (y: number) => insetRadius(r0 + slope * (y + h / 2), t, n);
       return subtract(outer, frustumProps(Math.max(0, rAt(-ih)), Math.max(0, rAt(ih)), -ih, ih, n));
     }
+    case 'turned': {
+      const n = sidesOf(shape.sides);
+      let all: GeomProps = { volume: 0, centroid: [0, 0, 0], second: m3.zero() };
+      for (const b of bands(shape, shell, (r, w) => insetRadius(r, w, n))) {
+        const outer = frustumProps(b.o0 * MM, b.o1 * MM, b.y0 * MM, b.y1 * MM, n);
+        all = add(all, b.inner ? subtract(outer, frustumProps(b.inner[0] * MM, b.inner[1] * MM, b.y0 * MM, b.y1 * MM, n)) : outer);
+      }
+      return all;
+    }
     case 'torus': {
       const R = shape.radius * MM, r = Math.min(shape.tube, shape.radius) * MM;
       const outer = torusProps(R, r);
@@ -341,6 +360,7 @@ export function shapeExtents(shape: Shape): Vec3 {
     case 'box': return [shape.width, shape.height, shape.depth];
     case 'cylinder': return [shape.radius * 2, shape.length, shape.radius * 2];
     case 'cone': { const r = Math.max(shape.radiusBottom, shape.radiusTop); return [r * 2, shape.length, r * 2]; }
+    case 'turned': { const r = turnedRadius(shape); return [r * 2, turnedLength(shape), r * 2]; }
     case 'sphere': return [shape.radius * 2, shape.radius * 2, shape.radius * 2];
     case 'torus': { const o = 2 * (shape.radius + shape.tube); return [o, shape.tube * 2, o]; }
     case 'capsule': return [shape.radius * 2, Math.max(shape.length, 2 * shape.radius), shape.radius * 2];
@@ -356,6 +376,12 @@ export function surfaceArea(shape: Shape): number {
     case 'cone': {
       const { radiusBottom: a, radiusTop: b, length: L } = shape;
       return Math.PI * (a + b) * Math.hypot(a - b, L) + Math.PI * (a * a + b * b);
+    }
+    case 'turned': {
+      const x = shape.sections;
+      let A = Math.PI * (x[0].bottom ** 2 + x[x.length - 1].top ** 2);
+      x.forEach((k, i) => { A += Math.PI * (k.bottom + k.top) * Math.hypot(k.bottom - k.top, k.length); if (i) A += Math.PI * Math.abs(k.bottom ** 2 - x[i - 1].top ** 2); });
+      return A;
     }
     case 'sphere': return 4 * Math.PI * shape.radius ** 2;
     case 'torus': return 4 * Math.PI ** 2 * shape.radius * shape.tube;

@@ -626,3 +626,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .alike { display: block; margin: 2px 0 8px; font-size: 12px; }
 .chip { white-space: nowrap; }
 .chip svg { vertical-align: -2px; }
+.side-view { display: block; width: 100%; margin: 2px 0 8px; }
+.side-view path { fill: var(--surface-3); stroke: var(--text-2); stroke-width: 1; stroke-linejoin: round; transition: fill var(--dur-fast); }
+.side-view path:hover { fill: var(--surface-4); }
+.side-view path.on { fill: var(--sanguine-wash); stroke: var(--sanguine-text); stroke-width: 1.5; }
+.side-view .axis { stroke: var(--text-3); stroke-width: .6; stroke-dasharray: 8 3 2 3; pointer-events: none; }

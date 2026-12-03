@@ -357,7 +357,9 @@ function shrink(points: number[][]): number[][] {
 export function buildSimScene(project: Project): SimScene {
   const lookup = materialLookup(project);
   // cuts are empty space: they're not bodies; their effect is in the shapes of the parts they cut
-  const parts = matterParts(project);
+  // a part with no size or a negative one can't exist (and crashed the engine: a box of negative height, session 11): left out
+  const bad = matterParts(project).filter((p) => !sizeOk(p.shape));
+  const parts = matterParts(project).filter((p) => sizeOk(p.shape));
 
   // rigid clusters: the same definition edit mode uses (core/structure.ts)
   const broken = new Set(brokenJoints(project).map((j) => j.id));   // glue holds nothing across a gap
@@ -444,6 +446,7 @@ export function buildSimScene(project: Project): SimScene {
   }
 
   const warnings: string[] = [];
+  if (bad.length) warnings.push(`${bad.length === 1 ? `${bad[0].name} has` : `${bad.length} parts have`} a size of zero or less, which can't exist: left out of Play (${bad.slice(0, 3).map((p) => p.name).join(', ')}${bad.length > 3 ? '…' : ''}).`);
   const devices: SimDevice[] = [], componentOf = new Map<string, string>();
   for (const p of parts) for (let g = p.parentId; g; g = project.nodes[g]?.parentId ?? null) { const n = project.nodes[g]; if (n?.type === 'group' && n.component) { componentOf.set(p.id, g); break; } }
   for (const d of project.devices ?? []) {
@@ -494,4 +497,17 @@ export function buildSimScene(project: Project): SimScene {
     warnings.push(`This file has ${legacy.length} old "${legacy[0].kind}" connection${legacy.length > 1 ? 's' : ''} (${names}). Play ignores ${legacy.length > 1 ? 'them' : 'it'} — build the mechanism from parts instead: a pin through hollow knuckles, with clearance and stoppers.`);
   }
   return { torsions, springs, lines, devices, componentOf, bodies, joints: [], bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0, warnings };
+}
+
+/** Every size of a shape is a positive, finite number (lengths, radii, widths; nested section lists too). */
+export function sizeOk(shape: unknown): boolean {
+  // must be more than zero; may be zero (a cone's tip, a section that narrows to a point) but never less
+  const POS = /^(width|height|depth|radius|length|tube|chord)$/, NONNEG = /^(radiusTop|radiusBottom|bottom|top|fillet)$/;
+  const walk = (v: unknown, key = ''): boolean => {
+    if (typeof v === 'number') return POS.test(key) ? Number.isFinite(v) && v > 0 : NONNEG.test(key) ? Number.isFinite(v) && v >= 0 : true;
+    if (Array.isArray(v)) return v.every((x) => walk(x, key === 'points' ? '' : key));
+    if (v && typeof v === 'object') return Object.entries(v).every(([k, x]) => walk(x, k));
+    return true;
+  };
+  return walk(shape);
 }

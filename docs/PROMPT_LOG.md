@@ -956,4 +956,4 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 ### 133 (session 10)
 > Can't you guys multitask and work together lol
 
-**Interpretation:** work in parallel instead of waiting: split by files. **Outcome:** sent the split (mine: lines/springs code and their tests and UI; theirs: air threads, tail-sitter example and tests, locks, payload; both pull --rebase before pushing). Built torsion springs first (its spring latch can use them).
+**Interpretation:** work in parallel instead of waiting: split by files. **Outcome:** sent the split (mine: lines/springs code and their tests and UI; theirs: air threads, tail-sitter example and tests, locks, payload; both pull --rebase before pushing). Built torsion springs first (its spring latch can use them), then winch drums, measured pull-pull lines, the negative-size guard; rotor inertia tried twice and reverted (notes in HANDOFF §0).

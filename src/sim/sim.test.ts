@@ -50,3 +50,18 @@ describe('legacy preset mechanisms', () => {
     expect(scene.bodyOfPart.get('a')).not.toBe(scene.bodyOfPart.get('b'));
   });
 });
+
+describe('impossible sizes', () => {
+  it('a part with a negative or zero size is left out of Play with a warning, instead of crashing the engine', async () => {
+    const { emptyProject, ROOT } = await import('../core/model');
+    const { buildSimScene: build, sizeOk } = await import('./simScene');
+    expect(sizeOk({ kind: 'box', width: 10, height: -5, depth: 10, fillet: 0 })).toBe(false);
+    expect(sizeOk({ kind: 'cone', radiusBottom: 10, radiusTop: 0, length: 20 })).toBe(true);
+    const p = emptyProject();
+    for (const [id, h] of [['ok', 10], ['bad', -5]] as const) { p.nodes[id] = { id, type: 'part', name: id, parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shape: { kind: 'box', width: 10, height: h, depth: 10, fillet: 0 }, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: null } as never; p.children[ROOT].push(id); }
+    const sc = build(p);
+    expect(sc.bodyOfPart.has('bad')).toBe(false);
+    expect(sc.warnings.some((w) => w.includes('size of zero or less'))).toBe(true);
+    const sim = new Simulation(sc, { gravity: 9.81, ground: true }); sim.advance(0.05); sim.dispose();
+  });
+});

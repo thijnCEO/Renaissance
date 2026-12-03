@@ -2,6 +2,21 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (mechanisms session)
+- **New: the simple mechanisms, one example each, to learn from** (Examples list, "Mechanisms: …"). Opening one switches to Learn and shows its card: what it is, where you meet it, what to watch in Play, and one number with its Why?. Each is built only from parts, pins (608 bearings), springs, lines and a motor or servos, and moves in Play by physics alone. Each was measured against its known answer:
+  - **Lever:** 1 kg at 100 mm balances 0.5 kg at 200 mm (stays at 0.000°); 0.6 kg tips it onto its rest.
+  - **Pulleys:** a moving pulley: 1 kg holds 2 kg still (moved 0.09 mm); 1.2 kg lifts it, the load rising half as far as the weight falls (98 vs 196 mm).
+  - **Gears:** a 16-tooth gear drives a 32-tooth gear: ratio −0.5000. The teeth are real involute outlines that touch; nothing ties the two turns together.
+  - **Two-bar arm:** two MG996R servos at 30° and 45°: the hand lands within 1.4 mm of where the angles say.
+  - **Four-bar linkage:** the crank goes round, the rocker swings 49.9°…108.0° (geometry: 50.0°…108.0°).
+  - **Slider-crank:** the piston travels 49.99 mm for a 25 mm crank (twice the crank).
+  - **Cam and follower:** an off-centre disc; the arm tilts −9.3°…+9.9° (geometry: −9.2°…+10.1°).
+  - **Ratchet and pawl:** turns 780° the free way; backwards it stops at once (0.0°); with the pawl taken out it turns backwards freely.
+  - **Over-centre lock:** a crank 4° past straight on a stop holds a flap with 0.5 kg (moved 0.04°, nothing powered); released (12° the other side) the same load swings it over and the flap drops 22°.
+  - **Over-centre spring (snap):** pushed 5° either side of upright the arm snaps to that side's stop (±30.2°); with no spring it stays at 5°. We guessed this is the "energy reversal" you meant; say if not.
+  - Found while building: Play's floor sits under the lowest part. A hanging weight met it at once and the pulley seemed stuck; the pulley example has its own floor well below.
+  - Browser check: `docs/bench/ui-mechanisms.cjs` (each one picked from the list, card shown, Play runs, no page errors).
+
 ## [Unreleased] — 2026-12-03 (session 12)
 - **The tail-sitter's wings can now start stowed** (new example "Roll-out tail-sitter — wings stowed"): each joint turned 60° down, both segments lying round the ring 0.5 mm off it.
   - **New: a fold spring in every wing joint** (a small torsion spring on the pin, 0.5 mm music wire, 4 coils). Why? Stowed and level, nothing kept the outer segment against the body: its weight hangs a little inboard of its pin, so it swung 14° out like a pendulum. The spring keeps it in with twice that pull. It also means: let the roll-out line go and the springs wrap the wing round the body by themselves; the line pulls against them to roll it out (next step).

@@ -4,12 +4,14 @@
 import { useStore } from '../app/store';
 import { useKernel } from '../app/derived';
 import { CONCEPTS } from '../kernel/concepts';
+import { MECHANISM_CARDS, type MechanismCard } from '../app/mechanisms';
 import { Section } from './fields';
 import { Icon } from './icons';
 
 export function LearnPanel() {
   const open = useStore((s) => s.concept);
   const openConcept = useStore((s) => s.openConcept);
+  const mechanism = useStore((s) => MECHANISM_CARDS[s.project.name]);
   const kernel = useKernel();
   const card = open ? CONCEPTS[open] : null;
   const activeConcepts = new Set(
@@ -31,6 +33,7 @@ export function LearnPanel() {
         </article>
       ) : (
         <>
+          {mechanism && <MechanismCardView card={mechanism} />}
           <Section title="Learn by building">
             <p className="hint small">Every number in Renaissance comes from a law of physics. Click any value to see which one, or start with a concept below. Highlighted ones are at work in your model right now.</p>
           </Section>
@@ -45,6 +48,20 @@ export function LearnPanel() {
         </>
       )}
     </div>
+  );
+}
+
+/** The open example's card: one simple mechanism (owner #134), what it is, where you meet it, what to watch, one number. */
+function MechanismCardView({ card }: { card: MechanismCard }) {
+  return (
+    <article className="concept-card">
+      <span className="eyebrow">Mechanism</span>
+      <h2>{card.title}</h2>
+      <p className="lede">{card.what}</p>
+      <div className="concept-block"><span className="eyebrow">Where you meet it</span><p>{card.where}</p></div>
+      <div className="concept-block try"><span className="eyebrow">Watch in Play</span><p>{card.watch}</p></div>
+      <div className="concept-block"><span className="eyebrow">The number</span><p><strong>{card.number}</strong></p><p>{card.why}</p></div>
+    </article>
   );
 }
 

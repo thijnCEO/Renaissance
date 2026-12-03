@@ -9,6 +9,7 @@ import { handleKey } from './app/keymap';
 import { usePlay, togglePlay, stepOnce, reset } from './sim/controller';
 import { reset as resetSim } from './sim/controller';
 import { EXAMPLES } from './app/examples';
+import { MECHANISM_CARDS } from './app/mechanisms';
 import { shelfList, openFromShelf, type ShelfEntry } from './app/shelf';
 import { Guard } from './ui/Guard';
 import { ComponentList, DriveControls, useComponentList } from './ui/Components';
@@ -151,7 +152,7 @@ function Toolbar() {
         <select className="examples" value="" title="Open an example scene or one of your projects saved in this browser" onFocus={() => setShelf(shelfList())} onChange={(e) => {
           const v = e.target.value;
           const ex = EXAMPLES.find((x) => x.id === v);
-          if (ex) { resetSim(); useStore.getState().loadProject(ex.build()); useStore.getState().requestCamera({ kind: 'frame' }); }
+          if (ex) { resetSim(); useStore.getState().loadProject(ex.build()); useStore.getState().requestCamera({ kind: 'frame' }); if (MECHANISM_CARDS[useStore.getState().project.name]) { useStore.setState({ rightTab: 'learn', concept: null }); useStore.getState().requestCamera({ kind: 'view', dir: [0.2, 0.15, 1] }); } }
           else if (v === '__new') { resetSim(); useStore.getState().newProject(); }
           else if (v.startsWith('shelf:')) { resetSim(); if (openFromShelf(v.slice(6))) useStore.getState().requestCamera({ kind: 'frame' }); }
           e.target.blur();

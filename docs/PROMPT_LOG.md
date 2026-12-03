@@ -987,3 +987,8 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > well theres 2 sessions going right now both with context to spare. pop it in there. but see which one is best
 
 **Interpretation:** give #136 (lines placed on their own) to the best-fitting running session. **Outcome:** the mechanisms showcase session (#134; fresh context, examples only, not on the tail-sitter's critical path; a draping loose line also fits a showcase) got it with spec `docs/specs/loose-lines.md` and session 10's line files. The roll-out session (12) was told who now owns the line engine.
+
+### Mechanisms session start (cloud, scheduled task; owner #134, #137)
+> Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-mechanisms-showcase.md first, then docs/specs/mechanisms-showcase.md. […] Task: one Examples-list entry per simple mechanism. […]
+
+**Interpretation:** the owner's #134 ("build me a showcase of all the simple mechanisms … over centre hinge lock, 4 bar, 2 bar, gears, energy reversal, whatever. i need to learn"): ten examples from parts only, each measured against its known answer, each with a plain card in Learn. "Energy reversal" read as an over-centre spring (snap, two stable sides); the card asks the owner to say if he meant something else. Also took over the line engine and #136 loose lines from session 10 (#137). **Outcome:** showcase shipped (below in CHANGELOG); loose lines next.

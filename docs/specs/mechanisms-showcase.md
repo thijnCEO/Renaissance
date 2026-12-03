@@ -31,6 +31,7 @@ the example's card in Learn when that example is open. If nothing fits, add `Pro
 Learn. Owner's design rules: `docs/design-system.md`.
 
 ## Plan (mark done here)
+**Done (mechanisms session):** 1 (all listed except Geneva/Scotch yoke), 2 (spur pair, ratio −0.5000; no train yet), 3 (cards in Learn, browser check), 4.
 1. File `src/app/mechanisms.ts`, one function per mechanism, one entry each in `EXAMPLES` (a "Mechanisms:" prefix), a test
    file `src/app/mechanisms.test.ts` with one known answer each (clean, no warnings, then the motion):
    - Lever (seesaw on a pin): 1 kg at 100 mm balances 0.5 kg at 200 mm.

@@ -8,6 +8,7 @@ import { SPRINGS, TORSION_SPRINGS } from '../components/specs';
 import { findContact } from '../viewport/contacts';
 import { pathLength as pathLengthOf } from '../sim/linePath';
 import { rolloutExample } from './rollout';
+import { MECHANISM_EXAMPLES } from './mechanisms';
 import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Project } from '../core/model';
 
 const part = (p: Project, x: Partial<Part> & Pick<Part, 'id' | 'name' | 'shape'>) => {
@@ -689,6 +690,7 @@ export function springHingeExample(): Project {
 }
 
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
+  ...MECHANISM_EXAMPLES,
   { id: 'spring-hinge', label: 'Pin hinge with a torsion spring', build: () => springHingeExample() },
   { id: 'springs', label: 'Springs: bouncing block, thrown puck', build: () => springsExample() },
   { id: 'lines', label: 'Lines: pendulum, post, pulley block', build: () => linesExample() },

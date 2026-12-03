@@ -95,12 +95,16 @@ export const AIR_EVERY = 8;
  *  measured, a 4 g crank swung by a servo otherwise ran 19 solves (0.4 s each) for pushes of 0.00005 N. (Tried in session 9:
  *  the force through a part's pins as the yardstick instead of its weight — no measured gain on the Humboldt, dropped.) */
 export const NEGLIGIBLE_AIR = 0.01;
+/** A spring's push is worked out directly while ω·h (its bounce speed × the step) is below this; above, by the engine's soft limit. */
+export const SPRING_EXPLICIT = 0.5;
 
 type BodyID = InstanceType<JoltModule['BodyID']>;
 
 interface Drive { d: SimDevice; hinge: InstanceType<JoltModule['HingeConstraint']>; /** the pin's point in each body's own frame (m), for loops: how far the pin has opened */ pa: THREE.Vector3; pb: THREE.Vector3; inLoop: boolean; set: number; on: boolean; volts?: number; /** rad turned since the start */ turned: number; last: number; torque: number; speed: number; /** s standing still at full power */ stalled: number }
 /** rpm and degrees of the shaft relative to its housing; torque it gives (N·m), current (A); a bearing's load (N);
  *  a gyro chip's output about its X, Y, Z (°/s) and whether it is at the end of its range */
+/** a coil spring now: length (mm), push (N), all coils touching, pushed past what gives it a set */
+export interface SpringReading { id: string; name: string; length: number; force: number; solid: boolean; overloaded: boolean }
 export interface DriveReading { id: string; rpm: number; angle: number; torque: number; load: number; amps: number; stalled: boolean; rates?: Vec3; saturated?: boolean }
 interface Gyro { d: SimDevice; s: GyroSpec; fs: number; lsb: number; tau: number; bw: number; y: number[]; m: number[]; out: Vec3; rnd: () => number }
 /** Repeatable random numbers (mulberry32), so a run plays the same every time. */
@@ -186,6 +190,7 @@ export class Simulation {
     for (const x of this.drives.values()) x.inLoop = inLoop(scene.devices, x.d);
     this.loops = [...this.drives.values()].some((x) => x.inLoop);
     this.gravity = opts.gravity;
+    for (const sp of scene.springs ?? []) this.addSpring(sp);
     for (const l of scene.lines ?? []) {
       const r = new LineRun(l);
       if (!r.spec) { this.warnings.push(`${l.name}: unknown line “${l.spec}”, left out.`); continue; }
@@ -193,6 +198,64 @@ export class Simulation {
       this.lines.push(r);
     }
   }
+
+  // ─── Coil springs: push while shorter than free length, never pull, stop dead at solid length ─────────────
+  // Each is two engine constraints between its seats: a distance that may not fall below the free length without the spring's
+  // rate pushing back (a soft limit, k = G d⁴ / 8 D³ n), and one that may not fall below the solid length at all (coils touching).
+  // Why not always the engine's soft limit: it is worked out implicitly, which loses energy each bounce when the step is coarse
+  // for the spring (measured: a 50 g weight thrown by the 71491CS rose 22 % short). So where the spring is soft enough for the
+  // step (ω·h < SPRING_EXPLICIT), its push k·(free − length) is worked out directly each small step (loses < 1 %); only stiffer
+  // springs on light parts use the soft limit, which stays steady at any stiffness.
+  readonly springs: { s: import('./simScene').SimSpring; soft: InstanceType<JoltModule['DistanceConstraint']> | null; hard: InstanceType<JoltModule['DistanceConstraint']>; force: number; c: number }[] = [];
+  private addSpring(sp: import('./simScene').SimSpring) {
+    const Jm = J!, ps = this.jolt.GetPhysicsSystem();
+    const sb = (id: string) => this.scene.bodies.find((x) => x.id === id)!;
+    const w = (e: { body: string; p: Vec3 }) => { const c = sb(e.body).com; return [e.p[0] + c[0], e.p[1] + c[1], e.p[2] + c[2]]; };
+    const A = w(sp.ends[0]), B = w(sp.ends[1]);
+    // its own wobble dies away slowly: steel springs ring (damping ratio 1 % against the two bodies' reduced mass)
+    const m = (b: string) => (sb(b).anchored ? Infinity : sb(b).mass), ma = m(sp.ends[0].body), mb = m(sp.ends[1].body);
+    const mr = 1 / ((isFinite(ma) ? 1 / ma : 0) + (isFinite(mb) ? 1 / mb : 0));
+    const make = (min: number, k: number) => {
+      const d = new Jm.DistanceConstraintSettings();
+      d.mSpace = Jm.EConstraintSpace_WorldSpace;
+      d.mPoint1 = new Jm.RVec3(A[0] * K, A[1] * K, A[2] * K); d.mPoint2 = new Jm.RVec3(B[0] * K, B[1] * K, B[2] * K);
+      d.mMinDistance = min * K; d.mMaxDistance = 1000 * K;
+      if (k) { const ls = d.mLimitsSpringSettings; ls.mMode = Jm.ESpringMode_StiffnessAndDamping; ls.mStiffness = k; ls.mDamping = isFinite(mr) ? 2 * 0.01 * Math.sqrt(k * mr) : 0; }
+      const c = Jm.castObject(d.Create(this.body(sp.ends[0].body), this.body(sp.ends[1].body)), Jm.DistanceConstraint);
+      ps.AddConstraint(c); Jm.destroy(d);
+      return c;
+    };
+    const direct = isFinite(mr) && Math.sqrt(sp.k / mr) * this.step < SPRING_EXPLICIT;
+    this.springs.push({ s: sp, soft: direct ? null : make(sp.free, sp.k), hard: make(sp.solid, 0), force: 0, c: isFinite(mr) ? 2 * 0.01 * Math.sqrt(sp.k * mr) : 0 });
+  }
+  /** The push of every spring worked out directly (see above), at both seats, for this small step. */
+  private pushSprings() {
+    for (const x of this.springs) {
+      if (x.soft) continue;
+      const e = x.s.ends.map((en) => { const id = this.bodies.get(en.body)!, o = this.pose(en.body), r = new THREE.Vector3(...en.p).applyQuaternion(o.q), lv = this.bi.GetLinearVelocity(id), av = this.bi.GetAngularVelocity(id);
+        return { id, anch: !!this.scene.bodies.find((b) => b.id === en.body)?.anchored, p: r.clone().add(o.t), v: new THREE.Vector3(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K).add(new THREE.Vector3(av.GetX(), av.GetY(), av.GetZ()).cross(r)) }; });
+      const d = e[1].p.clone().sub(e[0].p), len = d.length();
+      if (len >= x.s.free || len < 1e-9) { x.force = 0; continue; }
+      d.divideScalar(len);
+      const F = Math.max(0, x.s.k * (x.s.free - len) - x.c * e[1].v.clone().sub(e[0].v).dot(d));
+      x.force = F;
+      e.forEach((en, i) => {
+        if (en.anch) return;
+        const f = d.clone().multiplyScalar(i ? F : -F);
+        this.tv.Set(f.x * K, f.y * K, f.z * K); this.tr.Set(en.p.x * K, en.p.y * K, en.p.z * K);
+        this.bi.AddForce(en.id, this.tv, this.tr, J!.EActivation_Activate);
+      });
+    }
+  }
+  /** What every spring is doing: its length (mm), push (N), whether it is solid and whether that push would give it a set. */
+  springReadings(): SpringReading[] {
+    return this.springs.map((x) => {
+      const p = (e: { body: string; p: Vec3 }) => { const o = this.pose(e.body); return new THREE.Vector3(...e.p).applyQuaternion(o.q).add(o.t); };
+      const len = p(x.s.ends[0]).distanceTo(p(x.s.ends[1]));
+      return { id: x.s.id, name: x.s.name, length: len * 1000, force: x.force, solid: len <= x.s.solid + 2e-5, overloaded: x.force > x.s.setForce };
+    });
+  }
+  private readSprings(h: number) { for (const x of this.springs) x.force = (x.soft ? Math.abs(x.soft.GetTotalLambdaPosition()) / h / K : x.force) + Math.abs(x.hard.GetTotalLambdaPosition()) / h / K; }
 
   // ─── Lines (sim/lines.ts): pull, never push; stretch; grip or slide over round parts; snap ─────────────
   readonly lines: LineRun[] = [];
@@ -559,16 +622,18 @@ export class Simulation {
       this.stepCount++;
       if (this.drives.size) this.applyDrives();
       this.applyHand();
+      if (this.springs.length) this.pushSprings();
       if (this.stepCount % 16 === 1) this.finer = this.finerSteps();
-      if (this.finer === 1) { if (this.lines.length) this.stepLines(this.step); this.jolt.Step(this.step, 1); if (this.lines.length) this.afterLines(this.step); if (this.gyros.size) this.senseGyros(this.step); }
+      if (this.finer === 1) { if (this.lines.length) this.stepLines(this.step); this.jolt.Step(this.step, 1); if (this.lines.length) this.afterLines(this.step); if (this.springs.length) this.readSprings(this.step); if (this.gyros.size) this.senseGyros(this.step); }
       else {
         // the same push in every small step: the engine clears forces after each one
         const dt = this.step / this.finer;
         for (let k = 0; k < this.finer; k++) {
-          if (k) { if (this.air) this.applyAir(); if (this.drives.size) this.applyDrives(dt); this.applyHand(); }
+          if (k) { if (this.air) this.applyAir(); if (this.drives.size) this.applyDrives(dt); this.applyHand(); if (this.springs.length) this.pushSprings(); }
           if (this.lines.length) this.stepLines(dt);
           this.jolt.Step(dt, 1);
           if (this.lines.length) this.afterLines(dt);
+          if (this.springs.length) this.readSprings(dt);
           if (this.gyros.size) this.senseGyros(dt);
           this.lastDt = dt;
         }

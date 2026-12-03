@@ -59,7 +59,7 @@ async function handle(m: ToWorker) {
       const t0 = performance.now(), before = sim.time;
       for (let left = m.dt; left > 1e-9 && performance.now() - t0 < BUDGET_MS; left -= SLICE) sim.advance(Math.min(left, SLICE));
       const p = poses(sim), h = sim.handPoint();
-      post({ t: 'poses', run, poses: p, time: sim.time, did: sim.time - before, ms: performance.now() - t0, hand: h && sim.hand ? { from: [h.x, h.y, h.z], force: sim.hand.force } : null, drives: sim.driveReadings(), lines: sim.lines.length ? sim.lineReadings() : [] }, [p.buffer]);
+      post({ t: 'poses', run, poses: p, time: sim.time, did: sim.time - before, ms: performance.now() - t0, hand: h && sim.hand ? { from: [h.x, h.y, h.z], force: sim.hand.force } : null, drives: sim.driveReadings(), lines: sim.lines.length ? sim.lineReadings() : [], springs: sim.springs.length ? sim.springReadings() : [] }, [p.buffer]);
       break;
     }
     case 'grab': sim?.grab(m.part, m.point); break;

@@ -79,7 +79,7 @@ ship with `scripts/ship.sh "message"` (main → `deploy`). Log prompts, HANDOFF 
    slow. Target: Humboldt ≥ 0.5× real time in the built site, the bench ≥ 1×. Ask the owner to run `docs/bench`.
 2. ~~**Lines**~~ **done** (session 10; HANDOFF §0). (components step 4, as written there): Dyneema first (barely stretches), pulls never pushes, over pulleys by
    contact, snaps at breaking load; known answers in that step.
-3. **Springs**: a real compression/torsion spring part (wire Ø, coil Ø, turns, material → rate k = G d⁴ / 8 D³ n),
+3. ~~**Springs**~~ **done** (session 10: compression springs; torsion/extension not yet): a real compression/torsion spring part (wire Ø, coil Ø, turns, material → rate k = G d⁴ / 8 D³ n),
    preload, solid length; known answer: rate and period of a mass on it vs the formula and a maker's catalogue spring.
 4. **Tail-sitter from parts** (`rolloutExample`): body + dome, wing-root ring, 2 curved segments per side on hinge pins
    with top stop faces, latch; test: lift-direction push holds with no actuator, push from above opens unless latched.

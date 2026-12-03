@@ -7,6 +7,8 @@ import { useStore } from '../app/store';
 import { CATALOG, componentById, specOf, type Category, type Component } from '../components/catalog';
 import { GYROS, LINES, ROTARY, gyroSettings, type RotarySpec } from '../components/specs';
 import { startLine } from './Lines';
+import { startSpring } from './Springs';
+import { SPRINGS, coil } from '../components/specs';
 import { descendantParts, type Device, type Group } from '../core/model';
 import { drive, usePlay } from '../sim/controller';
 import { NumberField, Section, Toggle } from './fields';
@@ -51,6 +53,18 @@ export function ComponentList() {
                 <small>Ø {l.diameter * 1000} mm · breaks at {Math.round(l.breaking)} N · {Math.round(l.kgPerM * 10000) / 10} g/m</small>
               </button>
             ))}
+          </section>
+        )}
+        {Object.values(SPRINGS).some((x) => `${x.name} spring compression coil`.toLowerCase().includes(q.trim().toLowerCase())) && (
+          <section>
+            <h3>Springs</h3>
+            {Object.entries(SPRINGS).filter(([, x]) => `${x.name} spring compression coil`.toLowerCase().includes(q.trim().toLowerCase())).map(([k, x]) => { const c = coil(x); return (
+              <button key={k} className="component" title="Then click where its one end sits, and where the other end sits" onClick={() => { close(); startSpring(k); }}>
+                <strong>{x.name}</strong>
+                <span>Compression spring, music wire: pushes while squashed, stops dead when solid. Size it as you like after placing.</span>
+                <small>{Math.round(x.OD * 10000) / 10} mm outside · {Math.round(x.free * 10000) / 10} mm long · {Math.round(c.k / 100) / 10} N/mm</small>
+              </button>
+            ); })}
           </section>
         )}
         {!CATALOG.some(hit) && <p className="hint small pad">Nothing by that name yet.</p>}

@@ -167,3 +167,30 @@ export const LINES: Record<string, LineSpec> = {
     note: 'Sellers give 57–62 kg; the lowest (0.56 kN) is used. Stretch stiffness is an estimate: about 0.4 mm² of steel in a 1 mm 7×7 rope at a rope modulus of ≈ 100 GPa. Friction is steel on steel, slightly lower than dry metal blocks.',
   },
 };
+
+// ─── Coil springs ────────────────────────────────────────────────────────────────────────────────────────────────────
+const INCH = 0.0254, LBF = 4.4482216;
+/** Spring wire: shear modulus G (Pa), density (kg/m³), and its strength: Sut = A / d^m (d in mm, MPa), as in Shigley. */
+export interface SpringWire { name: string; G: number; rho: number; A: number; m: number; source: string }
+export const SPRING_WIRE: Record<string, SpringWire> = {
+  'music-wire': { name: 'Music wire (ASTM A228)', G: 81.7e9, rho: 7850, A: 2211, m: 0.145, source: 'Shigley’s Mechanical Engineering Design, 10th ed., tables 10-4 and 10-5' },
+  'ss-302': { name: 'Stainless 302 (ASTM A313)', G: 69.0e9, rho: 7920, A: 1867, m: 0.146, source: 'Shigley’s Mechanical Engineering Design, 10th ed., tables 10-4 and 10-5' },
+};
+/** A compression coil spring's build: wire and outside diameter, total coils, free length (all m), ends. */
+export interface CoilSpec { wire: string; d: number; OD: number; total: number; free: number; ends: 'closed-ground' | 'closed' }
+/** Active coils (closed ends: one dead coil each end), mean diameter, rate k = G d⁴ / (8 D³ n) (N/m), solid length (m) and
+ *  the force that would make the wire take a set (τ = K_B 8 F D / π d³ reaching 45 % of its tensile strength). Shigley ch. 10. */
+export function coil(s: CoilSpec) {
+  const w = SPRING_WIRE[s.wire], D = s.OD - s.d, n = Math.max(0.5, s.total - 2), C = D / s.d;
+  const k = (w.G * s.d ** 4) / (8 * D ** 3 * n);
+  const solid = s.ends === 'closed-ground' ? s.d * s.total : s.d * (s.total + 1);
+  const Sut = (w.A / (s.d * 1000) ** w.m) * 1e6, KB = (4 * C + 2) / (4 * C - 3);
+  const setForce = (0.45 * Sut * Math.PI * s.d ** 3) / (KB * 8 * D);
+  const mass = w.rho * (Math.PI * s.d * s.d / 4) * Math.PI * D * s.total;
+  return { D, n, k, solid, setForce, mass, C };
+}
+/** Real springs from a maker's catalogue (the rate listed there is the test: tests compare it with the formula above). */
+export const SPRINGS: Record<string, CoilSpec & { name: string; rate: number; source: { label: string; url: string }[] }> = {
+  'century-71491': { name: 'Century Spring 71491CS', wire: 'music-wire', d: 0.042 * INCH, OD: 0.48 * INCH, total: 4.5, free: 0.63 * INCH, ends: 'closed-ground', rate: (22 * LBF) / INCH, source: [{ label: 'M&W Components: 71491CS, OD 0.48 in, wire 0.042 in, 4.5 coils, free 0.63 in, 22 lb/in, solid 0.19 in', url: 'https://mwcomponents.com/shop/71491cs' }] },
+  'century-1503': { name: 'Century Spring 1503CS', wire: 'music-wire', d: 0.035 * INCH, OD: 0.219 * INCH, total: 8.75, free: 0.81 * INCH, ends: 'closed', rate: (51 * LBF) / INCH, source: [{ label: 'Century Spring 1503CS data sheet (DigiKey): OD 0.219 in, wire 0.035 in, 8.75 coils, free 0.81 in, rate 51', url: 'https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/4832/1503CS.pdf' }] },
+};

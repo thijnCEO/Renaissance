@@ -110,6 +110,19 @@ export interface Line {
   length: number;
 }
 
+/** A compression coil spring seated between two parts: it pushes them apart along the line between its seats while it is
+ *  shorter than its free length, never pulls, and stops dead at its solid length (every coil touching). Its rate comes from
+ *  its wire and coils (components/specs.ts coil()); a catalogue spring copies a real one (SPRINGS). Sizes in mm. */
+export interface Spring {
+  id: string;
+  name?: string;
+  /** a real catalogue spring (key in SPRINGS), or none: built from the numbers below */
+  catalogue?: string;
+  wire: string; d: number; OD: number; total: number; free: number; ends: 'closed-ground' | 'closed';
+  /** where its two ends sit */
+  a: LineEnd; b: LineEnd;
+}
+
 export type SceneNode = Part | Group;
 
 export interface Environment {
@@ -165,6 +178,8 @@ export interface Project {
   devices?: Device[];
   /** threads, cords, ropes and wires between parts */
   lines?: Line[];
+  /** coil springs between parts */
+  springs?: Spring[];
   /** Ordered child ids per parent ('root' for top level). */
   children: Record<string, string[]>;
   customMaterials: Material[];

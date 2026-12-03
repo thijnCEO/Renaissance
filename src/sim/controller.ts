@@ -10,6 +10,7 @@ import type { Project } from '../core/model';
 import { kernelOf } from '../app/derived';
 import type { DriveReading } from './runtime';
 import type { LineReading } from './lines';
+import type { SpringReading } from './runtime';
 import type { FromWorker, ReadyInfo, ToWorker } from './protocol';
 
 export type PlayStatus = 'stopped' | 'loading' | 'playing' | 'paused';
@@ -30,13 +31,14 @@ interface PlayState {
   drives: DriveReading[];
   /** every line's pull, stretch and path (sim/lines.ts) */
   lines: LineReading[];
+  springs: SpringReading[];
   told: Record<string, { set: number; on: boolean }>;
   setSpeed: (s: number) => void;
   setGround: (g: boolean) => void;
 }
 
 export const usePlay = create<PlayState>((set) => ({
-  status: 'stopped', preparing: null, speed: 1, ground: true, time: 0, pace: 1, pull: null, error: null, drives: [], lines: [], told: {},
+  status: 'stopped', preparing: null, speed: 1, ground: true, time: 0, pace: 1, pull: null, error: null, drives: [], lines: [], springs: [], told: {},
   setSpeed: (speed) => set({ speed }),
   setGround: (ground) => set({ ground }),
 }));
@@ -47,6 +49,7 @@ export class SimView {
   hand: { from: THREE.Vector3; force: number } | null = null;
   drives: DriveReading[] = [];
   lines: LineReading[] = [];
+  springs: SpringReading[] = [];
   private part = new Map<string, { body: number; local: THREE.Matrix4 }>();
   private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
   constructor(readonly info: ReadyInfo, public poses: Float32Array) {
@@ -96,7 +99,7 @@ function listen(m: FromWorker) {
       if (!view) return;
       view.poses = m.poses; view.time = m.time;
       view.hand = m.hand ? { from: new THREE.Vector3(...m.hand.from), force: m.hand.force } : null;
-      view.drives = m.drives; view.lines = m.lines;
+      view.drives = m.drives; view.lines = m.lines; view.springs = m.springs;
       pace.done += m.did;
       if (usePlay.getState().status === 'paused') publish();   // one step, or posing by hand
       break;
@@ -110,7 +113,7 @@ export async function play() {
   if (status === 'paused') { owed = 0; usePlay.setState({ status: 'playing' }); return; }
   if (status !== 'stopped') return;
   const project = useStore.getState().project, kernel = kernelOf(project);
-  usePlay.setState({ status: 'loading', preparing: 'Building the world…', error: null, drives: [], lines: [], told: Object.fromEntries((project.devices ?? []).map((d) => [d.id, { set: d.set, on: d.on }])) });
+  usePlay.setState({ status: 'loading', preparing: 'Building the world…', error: null, drives: [], lines: [], springs: [], told: Object.fromEntries((project.devices ?? []).map((d) => [d.id, { set: d.set, on: d.on }])) });
   if (!worker) {
     // kept for the next Play: its engines are loaded and it remembers the air of shapes it has seen
     try { worker = newSimWorker(); } catch (e) { fail((e as Error).message); return; }
@@ -153,7 +156,7 @@ export function stepOnce() {
 /** asked for and done since the last look, simulated s */
 const pace = { asked: 0, done: 0, since: 0 };
 let lastPublish = 0;
-function publish() { if (view) usePlay.setState({ time: view.time, pull: view.hand?.force ?? null, drives: view.drives, lines: view.lines }); }
+function publish() { if (view) usePlay.setState({ time: view.time, pull: view.hand?.force ?? null, drives: view.drives, lines: view.lines, springs: view.springs }); }
 
 /** Tell a motor or servo what to do while playing. */
 export function drive(id: string, set: number, on = true) {

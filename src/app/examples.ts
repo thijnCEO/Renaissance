@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { m3 } from '../core/math';
 import { componentById, insertComponent } from '../components/catalog';
+import { SPRINGS } from '../components/specs';
 import { findContact } from '../viewport/contacts';
 import { pathLength as pathLengthOf } from '../sim/linePath';
 import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Project } from '../core/model';
@@ -658,7 +659,24 @@ export function linesExample(): Project {
   return p;
 }
 
+/** Springs: a 1 kg block let go on a Century 71491CS (it bounces at 2π√(m/k), settles squashed by its weight / k), and a 20 g
+ *  puck on a 1503CS squashed 6 mm (thrown up ½ k x² / m g ≈ 0.8 m when Play starts). */
+export function springsExample(): Project {
+  const p = emptyProject();
+  p.name = 'Springs: bouncing block, thrown puck';
+  const S = (k: 'century-71491' | 'century-1503') => SPRINGS[k], mm = (m: number) => m * 1000;
+  part(p, { id: 'base', name: 'Base', shape: { kind: 'box', width: 300, height: 20, depth: 120, fillet: 0 }, position: [0, 10, 0], anchored: true, materialId: 'birch-ply' });
+  const a = S('century-71491'), b = S('century-1503');
+  part(p, { id: 'block', name: 'Block 1 kg', shape: { kind: 'box', width: 50, height: 50, depth: 50, fillet: 0 }, position: [-70, 20 + mm(a.free) + 25, 0], materialId: 'ss-304', massOverride: 1 });
+  part(p, { id: 'puck', name: 'Puck 20 g', shape: { kind: 'cylinder', radius: 10, length: 8 }, position: [70, 20 + mm(b.free) - 6 + 4, 0], materialId: 'al-6061-t6', massOverride: 0.02 });
+  const spring = (id: string, k: 'century-71491' | 'century-1503', top: string, x: number, h: number) => { const c = S(k); (p.springs ??= []).push({ id, name: c.name, catalogue: k, wire: c.wire, d: mm(c.d), OD: mm(c.OD), total: c.total, free: mm(c.free), ends: c.ends, a: { part: 'base', point: [x, 10, 0] }, b: { part: top, point: [0, -h, 0] } }); };
+  spring('s1', 'century-71491', 'block', -70, 25); spring('s2', 'century-1503', 'puck', 70, 4);
+  p.environment.airspeed = 0;
+  return p;
+}
+
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
+  { id: 'springs', label: 'Springs: bouncing block, thrown puck', build: () => springsExample() },
   { id: 'lines', label: 'Lines: pendulum, post, pulley block', build: () => linesExample() },
   { id: 'components', label: 'Servo arm, motor and gyro chips (real components)', build: () => componentsExample() },
   { id: 'pin-hinge', label: 'Pin hinge, built from parts', build: () => pinHingeExample() },

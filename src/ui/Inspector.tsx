@@ -6,6 +6,7 @@ import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
 import { ConnectMany, FitInside, KindChips, MaterialMany, SelectAlike, SizesMany } from './Many';
 import { ComponentSection } from './Components';
 import { LinesSection } from './Lines';
+import { SpringsSection } from './Springs';
 import { SectionsSection } from './Sections';
 import { turnedLength, turnedRadius } from '../core/turned';
 import { PatternSection } from './Pattern';
@@ -424,6 +425,7 @@ function PartInspector({ part }: { part: Part }) {
     <div className="inspector">
       <CommonHeader node={part} />
       <LinesSection partId={part.id} />
+      <SpringsSection partId={part.id} />
 
       <Section title={`Shape · ${SHAPE_LABEL[part.shape.kind]}`} right={<ResetButton title="Reset shape to defaults" onClick={() => updateNode(part.id, { shape: defaultShape(part.shape.kind), shell: { hollow: false, wall: 2, openEnds: false } })} />}>
         <ShapeFields part={part} />

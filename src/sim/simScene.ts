@@ -8,6 +8,7 @@
 // Mass, centre of mass and inertia come from the exact physics core.
 
 import * as THREE from 'three';
+import { coil } from '../components/specs';
 import { localToWorld, worldTransform, type Device, type Project, type Part } from '../core/model';
 import type { Material } from '../core/materials';
 import type { SurfaceCondition } from '../core/friction';
@@ -100,7 +101,11 @@ export interface SimLine {
   wraps: { body: string; c: Vec3; axis: Vec3; r: number; side: 1 | -1 }[];
 }
 
-export interface SimScene { lines?: SimLine[]; devices: SimDevice[]; /** component a part belongs to: its own pieces don't collide with each other */ componentOf: Map<string, string>; bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number; warnings: string[] }
+/** A compression spring between bodies: its seats in each body's own frame at the start (m), rate (N/m), free and solid
+ *  length (m), the force that would give it a set (N). */
+export interface SimSpring { id: string; name: string; ends: [{ body: string; p: Vec3 }, { body: string; p: Vec3 }]; k: number; free: number; solid: number; setForce: number }
+
+export interface SimScene { springs?: SimSpring[]; lines?: SimLine[]; devices: SimDevice[]; /** component a part belongs to: its own pieces don't collide with each other */ componentOf: Map<string, string>; bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number; warnings: string[] }
 
 // Collider shrink: keeps exactly-touching parts from starting in deep contact. Kept tiny: at a few
 // tenths of a mm it would eat the clearance of a pin in a hole (session 2 contact-accuracy work).
@@ -456,6 +461,13 @@ export function buildSimScene(project: Project): SimScene {
     if (!a || !b || wraps.some((w) => !w)) { warnings.push(`${l.name ?? 'A line'} is tied to a part that isn’t there: left out.`); continue; }
     lines.push({ id: l.id, name: l.name ?? 'Line', spec: l.spec, length: l.length / 1000, ends: [{ body: a.body, p: a.p }, { body: b.body, p: b.p }], wraps: wraps as SimLine['wraps'] });
   }
+  const springs: SimSpring[] = [];
+  for (const sp of project.springs ?? []) {
+    const a = local(sp.a.part, sp.a.point), b = local(sp.b.part, sp.b.point);
+    if (!a || !b || a.body === b.body) { warnings.push(`${sp.name ?? 'A spring'} ${a && b ? 'sits between two parts joined together: it can’t push them apart' : 'sits on a part that isn’t there'}: left out.`); continue; }
+    const c = coil({ wire: sp.wire, d: sp.d / 1000, OD: sp.OD / 1000, total: sp.total, free: sp.free / 1000, ends: sp.ends });
+    springs.push({ id: sp.id, name: sp.name ?? 'Spring', ends: [a, b], k: c.k, free: sp.free / 1000, solid: c.solid, setForce: c.setForce });
+  }
   if (broken.size) {
     const names = (project.joints ?? []).filter((j) => broken.has(j.id)).map((j) => `${project.nodes[j.a]?.name} ↔ ${project.nodes[j.b]?.name}`);
     warnings.push(`${names.length === 1 ? 'A connection doesn’t hold' : `${names.length} connections don’t hold`}, because the parts don’t touch: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}.`);
@@ -465,5 +477,5 @@ export function buildSimScene(project: Project): SimScene {
     const names = legacy.map((j) => `${project.nodes[j.a]?.name ?? j.a} ↔ ${project.nodes[j.b]?.name ?? j.b}`).join(', ');
     warnings.push(`This file has ${legacy.length} old "${legacy[0].kind}" connection${legacy.length > 1 ? 's' : ''} (${names}). Play ignores ${legacy.length > 1 ? 'them' : 'it'} — build the mechanism from parts instead: a pin through hollow knuckles, with clearance and stoppers.`);
   }
-  return { lines, devices, componentOf, bodies, joints: [], bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0, warnings };
+  return { springs, lines, devices, componentOf, bodies, joints: [], bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0, warnings };
 }

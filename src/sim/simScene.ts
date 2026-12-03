@@ -8,7 +8,7 @@
 // Mass, centre of mass and inertia come from the exact physics core.
 
 import * as THREE from 'three';
-import { ROTARY, coil, torsionCoil } from '../components/specs';
+import { ROTARY, LINES, coil, torsionCoil } from '../components/specs';
 import { localToWorld, worldTransform, type Device, type Project, type Part } from '../core/model';
 import type { Material } from '../core/materials';
 import type { SurfaceCondition } from '../core/friction';
@@ -101,6 +101,10 @@ export interface SimLine {
   wraps: { body: string; c: Vec3; axis: Vec3; r: number; side: 1 | -1 }[];
   /** end b wound on a turning round part (a winch drum) */
   drum?: { body: string; c: Vec3; axis: Vec3; r: number; side: 1 | -1 };
+  /** a loose end has body '' and p = where it lies (world m); `lay` = where the line lies between its ends (world m) */
+  lay?: Vec3[];
+  /** run as a chain with its own weight even when tied at both ends (measuring; sim/chain.ts) */
+  chain?: boolean;
 }
 
 /** A compression spring between bodies: its seats in each body's own frame at the start (m), rate (N/m), free and solid
@@ -468,13 +472,16 @@ export function buildSimScene(project: Project): SimScene {
   const lines: SimLine[] = [];
   const local = (part: string, pt: Vec3) => { const b = bodyOfPart.get(part); if (!b) return null; const com = bodies.find((x) => x.id === b)!.com; const w = localToWorld(project.nodes, part, pt); return { body: b, p: [w[0] / 1000 - com[0], w[1] / 1000 - com[1], w[2] / 1000 - com[2]] as Vec3 }; };
   for (const l of project.lines ?? []) {
-    const a = local(l.a.part, l.a.point), b = local(l.b.part, l.b.point);
+    const loose = (e: typeof l.a) => (e.free ? { body: '', p: e.point.map((v) => v / 1000) as Vec3 } : local(e.part, e.point));
+    const a = loose(l.a), b = loose(l.b);
     const wraps = (l.over ?? []).map((o) => { const c = local(o.part, o.point); return c && { body: c.body, c: c.p, axis: m3.mulVec(worldTransform(project.nodes, o.part).R, o.axis), r: o.radius / 1000, side: o.side }; });
     if (!a || !b || wraps.some((w) => !w)) { warnings.push(`${l.name ?? 'A line'} is tied to a part that isn’t there: left out.`); continue; }
     const dc = l.drum && local(l.drum.part, l.drum.point);
     const drum = l.drum && dc ? { body: dc.body, c: dc.p, axis: m3.mulVec(worldTransform(project.nodes, l.drum.part).R, l.drum.axis), r: l.drum.radius / 1000, side: l.drum.side } : undefined;
-    lines.push({ id: l.id, name: l.name ?? 'Line', spec: l.spec, length: l.length / 1000, ends: [{ body: a.body, p: a.p }, { body: b.body, p: b.p }], wraps: wraps as SimLine['wraps'], ...(drum ? { drum } : {}) });
+    lines.push({ id: l.id, name: l.name ?? 'Line', spec: l.spec, length: l.length / 1000, ends: [{ body: a.body, p: a.p }, { body: b.body, p: b.p }], wraps: wraps as SimLine['wraps'], ...(drum ? { drum } : {}), ...(l.lay?.length ? { lay: l.lay.map((v) => v.map((x) => x / 1000) as Vec3) } : {}) });
   }
+  // a loose line lying lower than every part: the floor is under it (a line's own radius below its middle)
+  for (const l of project.lines ?? []) if (l.a.free || l.b.free) for (const v of [...(l.lay ?? []), ...(l.a.free ? [l.a.point] : []), ...(l.b.free ? [l.b.point] : [])]) groundY = Math.min(groundY, v[1] - Math.max((LINES[l.spec]?.diameter ?? 0) / 2, 0.001) * 1000);
   const springs: SimSpring[] = [];
   for (const sp of project.springs ?? []) {
     const a = local(sp.a.part, sp.a.point), b = local(sp.b.part, sp.b.point);

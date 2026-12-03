@@ -12,11 +12,12 @@
 import initJolt from 'jolt-physics/wasm';
 import * as THREE from 'three';
 import type { SimScene, SimBody, SimCollider, SimDevice } from './simScene';
-import { BEARINGS, GYROS, ROTARY, SERVO_EASE, gyroSettings, motorAmps, motorTorque, type GyroSpec } from '../components/specs';
+import { BEARINGS, GYROS, LINES, ROTARY, SERVO_EASE, gyroSettings, motorAmps, motorTorque, type GyroSpec } from '../components/specs';
 import { pairFriction } from '../core/friction';
 import type { Vec3 } from '../core/math';
 import type { AirProps, AirLoad } from '../core/air';
 import { LineRun, type LineBody, type LineReading } from './lines';
+import { ChainRun, layOut, beadRadius, type ChainNode } from './chain';
 
 type JoltModule = Awaited<ReturnType<typeof initJolt>>;
 let J: JoltModule | null = null;
@@ -195,6 +196,7 @@ export class Simulation {
     for (const sp of scene.springs ?? []) this.addSpring(sp);
     for (const t of scene.torsions ?? []) this.addTorsion(t);
     for (const l of scene.lines ?? []) {
+      if (!l.ends[0].body || !l.ends[1].body || l.chain) { this.addChain(l); continue; }
       const r = new LineRun(l);
       if (!r.spec) { this.warnings.push(`${l.name}: unknown line “${l.spec}”, left out.`); continue; }
       if (r.bodies().every((b) => scene.bodies.find((x) => x.id === b)?.anchored)) continue;
@@ -312,7 +314,45 @@ export class Simulation {
   }
 
   // ─── Lines (sim/lines.ts): pull, never push; stretch; grip or slide over round parts; snap ─────────────
-  readonly lines: LineRun[] = [];
+  readonly lines: (LineRun | ChainRun)[] = [];
+  /** beads of loose lines (sim/chain.ts): their mass, kg */
+  private beads = new Map<string, number>();
+  private tq4 = new J!.Quat(0, 0, 0, 1);
+  /** bead shapes (their user data) → the line's friction */
+  private beadMu = new Map<number, { static: number; kinetic: number }>();
+  /** engine body → its place along its line */
+  private beadAt = new Map<number, number>();
+  /** A line with a loose end: a chain of beads with the line's own weight, its tied ends on their parts (sim/chain.ts). */
+  private addChain(l: import('./simScene').SimLine) {
+    const Jm = J!, spec = LINES[l.spec];
+    if (!spec) { this.warnings.push(`${l.name}: unknown line “${l.spec}”, left out.`); return; }
+    const com = (b: string) => new THREE.Vector3(...this.scene.bodies.find((x) => x.id === b)!.com);
+    const { n, pts } = layOut(l, (e) => new THREE.Vector3(...l.ends[e].p).add(com(l.ends[e].body)));
+    const nodes: ChainNode[] = pts.map((_, i) => {
+      const end = i === 0 ? l.ends[0] : i === n ? l.ends[1] : null;
+      if (end?.body) return { body: end.body, p: new THREE.Vector3(...end.p), bead: false };
+      return { body: `~${l.id}#${i}`, p: new THREE.Vector3(), bead: true };
+    });
+    const run = new ChainRun(l, nodes), m = run.beadMass(), r = beadRadius(spec);
+    const shape = new Jm.CapsuleShapeSettings((l.length / n / 2) * K, r * K).Create().Get();
+    this.colliderOf.push(null as never); shape.SetUserData(this.colliderOf.length - 1); this.beadMu.set(this.colliderOf.length - 1, spec.mu);
+    nodes.forEach((x, i) => {
+      if (!x.bead) return;
+      const t = pts[Math.min(n, i + 1)].clone().sub(pts[Math.max(0, i - 1)]), q = t.lengthSq() > 1e-12 ? new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), t.normalize()) : new THREE.Quaternion();
+      const cs = new Jm.BodyCreationSettings(shape, new Jm.RVec3(pts[i].x * K, pts[i].y * K, pts[i].z * K), new Jm.Quat(q.x, q.y, q.z, q.w), Jm.EMotionType_Dynamic, 1);
+      // a bead only moves along, never rolls: the line's links, not round beads, decide how it lies
+      cs.mAllowedDOFs = Jm.EAllowedDOFs_TranslationX | Jm.EAllowedDOFs_TranslationY | Jm.EAllowedDOFs_TranslationZ;
+      cs.mOverrideMassProperties = Jm.EOverrideMassProperties_CalculateInertia; cs.mMassPropertiesOverride.mMass = m;
+      cs.mFriction = spec.mu.static; cs.mRestitution = 0;
+      cs.mMotionQuality = Jm.EMotionQuality_LinearCast; cs.mAllowSleeping = false;
+      cs.mLinearDamping = 0; cs.mAngularDamping = 0; cs.mMaxLinearVelocity = 500 * K;
+      const body = this.bi.CreateBody(cs);
+      this.bi.AddBody(body.GetID(), Jm.EActivation_Activate);
+      this.bodies.set(x.body, body.GetID()); this.beads.set(x.body, m); this.beadAt.set(body.GetID().GetIndexAndSequenceNumber(), i);
+      Jm.destroy(cs);
+    });
+    this.lines.push(run);
+  }
   private gravity = 9.80665;
   private linesStarted = false;
   /** Work out every line's pull for a step of h seconds and give it to the bodies as impulses (before the engine's step). */
@@ -321,7 +361,8 @@ export class Simulation {
     const B = (id: string): LineBody => {
       let b = cache.get(id);
       if (b) return b;
-      const sb = this.scene.bodies.find((x) => x.id === id)!, bid = this.bodies.get(id)!;
+      const bid = this.bodies.get(id)!, bead = this.beads.get(id);
+      const sb = bead !== undefined ? { anchored: false, mass: bead, frame: [0, 0, 0, 1] as const, principal: [Infinity, Infinity, Infinity] as const } : this.scene.bodies.find((x) => x.id === id)!;
       const p = this.bi.GetCenterOfMassTransform(bid).GetTranslation(), r = this.bi.GetRotation(bid), lv = this.bi.GetLinearVelocity(bid), av = this.bi.GetAngularVelocity(bid);
       const q = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW());
       const dyn = !sb.anchored;
@@ -339,6 +380,12 @@ export class Simulation {
     const out = new Map<string, { P: THREE.Vector3; L: THREE.Vector3 }>();
     const Jm = J!, ps = this.jolt.GetPhysicsSystem();
     for (const r of this.lines) {
+      if (r instanceof ChainRun) {
+        r.solve(B, h, out);
+        // each bead's rod turned along the line as it lies now (it can't turn by itself: sim/chain.ts)
+        for (const a of r.aims()) { this.tq4.Set(a.q.x, a.q.y, a.q.z, a.q.w); this.bi.SetRotation(this.bodies.get(a.body)!, this.tq4, Jm.EActivation_DontActivate); }
+        continue;
+      }
       if (r.broken) continue;
       if (!this.linesStarted) r.start(B); else { r.geometry(B); r.shareOut(B); r.geometry(B); }
       const spans = r.solve(B, h, out);
@@ -378,7 +425,16 @@ export class Simulation {
       ps.RemoveConstraint(s.c);
     }
     this.lineSprings = [];
+    let B: ((id: string) => LineBody) | null = null;
     for (const r of this.lines) {
+      if (r instanceof ChainRun) {
+        const was = r.broken;
+        r.settle();
+        B ??= (id: string) => { const { t, q } = this.pose(id); return { x: t, q, v: new THREE.Vector3(), w: new THREE.Vector3(), invM: 0, invI: new THREE.Matrix3() }; };
+        r.place(B);
+        if (r.broken && !was) this.warnings.push(`${r.l.name} snapped at ${Math.round(r.brokeAt)} N (its breaking load is ${Math.round(r.spec.breaking)} N).`);
+        continue;
+      }
       if (r.broken) continue;
       const was = r.broken;
       r.settle(by.get(r) ?? new Map());
@@ -732,6 +788,15 @@ export class Simulation {
     const b1 = Jm.wrapPointer(b1p, Jm.Body), b2 = Jm.wrapPointer(b2p, Jm.Body);
     const m = Jm.wrapPointer(mp, Jm.ContactManifold), s = Jm.wrapPointer(sp, Jm.ContactSettings);
     const i1 = b1.GetShape().GetSubShapeUserData(m.mSubShapeID1), i2 = b2.GetShape().GetSubShapeUserData(m.mSubShapeID2);
+    // a loose line's beads (sim/chain.ts): the line's own friction; one line's beads don't touch each other (its links do that)
+    const bm = this.beadMu.get(i1) ?? this.beadMu.get(i2);
+    if (bm) {
+      // beads of one line: near neighbours overlap by design (their links hold them); farther ones touch, so a rope can't pass
+      // through itself
+      const k1 = this.beadAt.get(b1.GetID().GetIndexAndSequenceNumber()), k2 = this.beadAt.get(b2.GetID().GetIndexAndSequenceNumber());
+      if (i1 === i2 && k1 !== undefined && k2 !== undefined && Math.abs(k1 - k2) <= 2) s.mIsSensor = true; else s.mCombinedFriction = bm.static;
+      return;
+    }
     const key = i1 < i2 ? i1 * 65536 + i2 : i2 * 65536 + i1;
     // the pieces of one bought component are held by its inside (addDevice), not by rubbing on each other
     if (this.scene.componentOf.size) {

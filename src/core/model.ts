@@ -91,7 +91,7 @@ export interface Device {
 }
 
 /** Where a line is tied: a point on a part, in that part's own frame (mm). */
-export interface LineEnd { part: string; point: Vec3 }
+export interface LineEnd { part: string; point: Vec3; /** a line's loose end (not tied): `part` is '' and `point` is where it lies, world mm */ free?: true }
 /** A round part the line goes round (a pulley, a drum, a post): the circle's centre and axis in that part's own frame (mm,
  *  unit vector), the radius the line's middle lies at (mm), and which way it goes round (+1: anticlockwise looking down the
  *  axis, from end a toward end b). Whether the line grips it or slides over it follows from friction (capstan law). */
@@ -111,6 +111,9 @@ export interface Line {
   drum?: LineWrap;
   /** its length when not pulled (mm). Shorter than the path = it starts pulled tight; longer = it hangs slack. */
   length: number;
+  /** a line with a loose end: where it lies at the start between its ends (world mm, in order from a to b; coiled, hanging).
+   *  Such a line is a chain with its own weight in Play (sim/chain.ts); a line tied at both ends ignores this. */
+  lay?: Vec3[];
 }
 
 /** A compression coil spring seated between two parts: it pushes them apart along the line between its seats while it is

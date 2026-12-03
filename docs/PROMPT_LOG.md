@@ -982,6 +982,7 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > same with lines btw. independently placed should be possible
 
 **Interpretation:** like gears as components: a line should be a thing of its own, placed on its own (loose ends, lying or hanging), and tied to parts afterwards, not only drawn from part to part.
+**Outcome (line-engine session, 2026-12-03):** engine first: a line with a loose end runs as a chain of 2 cm links (`src/sim/chain.ts`), beads with the line's real g/m as small capsules that touch parts, all links solved together (band-of-three, exact), so 20 kg on 1 m of Dyneema is calm (196.16 N vs 196.15 N weight, ringing gone). Known answers in `src/sim/chain.test.ts` (hangs straight, catenary, drapes over a peg, rope pendulum period, lies still on the floor). Model: `LineEnd.free`, `Line.lay`. UI next.
 
 ### 137 (session 10)
 > well theres 2 sessions going right now both with context to spare. pop it in there. but see which one is best

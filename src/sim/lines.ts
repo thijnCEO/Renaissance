@@ -29,7 +29,7 @@ const SLIP_SPEED = 0.01;
 interface Section { s: number; /** tension impulse this step, N·s */ lam: number; tension: number; len: number }
 interface Wrap { body: string; c: THREE.Vector3; axis: THREE.Vector3; r: number; side: 1 | -1; tin: THREE.Vector3; tout: THREE.Vector3; theta: number; /** the line's material at the wrap's middle, in the body's own frame (for grip) */ mid: THREE.Vector3 | null; /** sliding toward section i+1 (+1) or i (−1), or gripping (0) */ slide: number; /** world centre and axis this step (for drawing) */ C?: THREE.Vector3; n?: THREE.Vector3 }
 
-export interface LineReading { id: string; name: string; tension: number; /** each section's tension, N, from end a to end b */ sections: number[]; broken: boolean; brokeAt: number; /** path for drawing: world mm, straight pieces and arcs as points */ path: Vec3[]; slack: boolean; length: number; stretch: number; /** line wound onto a drum since the start, mm */ wound: number }
+export interface LineReading { id: string; name: string; tension: number; /** each section's tension, N, from end a to end b */ sections: number[]; broken: boolean; brokeAt: number; /** path for drawing: world mm, straight pieces and arcs as points */ path: Vec3[]; slack: boolean; length: number; stretch: number; /** line wound onto a drum since the start, mm */ wound: number; /** a line with a loose end, run as a chain (sim/chain.ts) */ loose?: boolean; /** a parted chain: path indices where a new piece starts */ gaps?: number[] }
 
 export class LineRun {
   readonly spec: LineSpec;

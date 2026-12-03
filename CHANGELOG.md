@@ -5,6 +5,16 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 ## [Unreleased] — 2026-12-03 (placing session)
 - **New parts go where you click** (#143), not at the middle of the world. Pick Box, Cylinder, Cone, Sphere or Profile (toolbar, N menu) or a component from the list: a see-through copy follows the pointer. Over a part it sits flat on the face you point at, standing straight out of it (a cylinder on a side wall sticks out sideways); over empty space it stands on the floor. Click to put it there (one undo takes it away). ⇧-click puts one and lets you place another. Esc stops. Grid snap applies. Dragging to turn the view while placing places nothing.
 
+## [Unreleased] — 2026-12-03 (line engine: loose lines, #136)
+- **A line can now have a loose end** (engine; the buttons to place one follow). A line tied at both ends works as before. A line with a loose end is a rope with its own weight: it hangs from one point, lies on the floor, drapes over a peg, and its end can swing. It is made of short links (2 cm) with small beads that carry the line's real weight and touch parts like any part. Checked against known answers:
+  - **20 kg on 1 m of 2 mm Dyneema, run as such a rope:** it carries 196.16 N (the weight is 196.15 N) and stretches 1.40 mm (worked out: 1.43 mm). It rings a little at first and that dies away to 0.0007 mm. Why this mattered: the rope is 10 000 times lighter than the load; solved link by link it would shake or stretch like rubber. All links are solved together in one go instead.
+  - **Hung from one point** it opens out to its full 500 mm, straight under its tie; the pull at the top is the rope's own weight (0.054 N).
+  - **Tied at both ends with slack** it hangs in the catenary (the curve of a hanging chain): 907.6 mm low point, worked out 907.7 mm.
+  - **Swinging** with its end loose: period 1.29 s; a uniform rope's is 1.27 s (2 % off: the rope is 30 links, not smooth).
+  - **Dropped across a 10 mm peg** its ends swing down, meet underneath (a rope can't pass through itself) and hang side by side, middle resting on the peg.
+  - **Dropped on the floor** in a coil it lies still.
+  - A rope's wiggles die in about a second (its fibres rub as it bends); a whole rope swinging is not slowed. That figure is an estimate.
+
 ## [Unreleased] — 2026-12-03 (mechanisms session, later)
 - **Exploded view on selected groups only** (#140): select one or more groups, then B or the explode slider: only their contents spread apart; the rest stays put. With nothing selected it explodes the whole model as before.
 - **Fixed: the view could get stuck** after pressing G (or R, V, Esc) in the middle of dragging a handle: the mouse no longer turned the view. Now any release of the mouse, Esc, or switching away from the window gives the view back.

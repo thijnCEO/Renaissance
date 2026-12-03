@@ -83,7 +83,7 @@ ship with `scripts/ship.sh "message"` (main → `deploy`). Log prompts, HANDOFF 
    contact, snaps at breaking load; known answers in that step.
 3. ~~**Springs**~~ **done** (session 10: compression springs; torsion/extension not yet): a real compression/torsion spring part (wire Ø, coil Ø, turns, material → rate k = G d⁴ / 8 D³ n),
    preload, solid length; known answer: rate and period of a mass on it vs the formula and a maker's catalogue spring.
-4. **Tail-sitter from parts** (`rolloutExample`): body + dome, wing-root ring, 2 curved segments per side on hinge pins
+4. ~~**Tail-sitter from parts**~~ **done** (session 11, `src/app/rollout.ts`, both locks; HANDOFF §0) (`rolloutExample`): body + dome, wing-root ring, 2 curved segments per side on hinge pins
    with top stop faces, latch; test: lift-direction push holds with no actuator, push from above opens unless latched.
 5. Roll-out by line from a servo/winch in the body; lines over hinge-axis pulleys to each control surface (pull-pull);
    test: surface angle unchanged (± 0.5°) while the wing rolls out; surface throw from the body servo.

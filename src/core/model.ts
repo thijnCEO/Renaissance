@@ -123,6 +123,25 @@ export interface Spring {
   a: LineEnd; b: LineEnd;
 }
 
+/** A torsion spring: its coil sits round an axis (a pin), one leg presses on part a, the other on part b; turning b against a
+ *  about the axis winds it up and it twists back. Rate from wire and coils (components/specs.ts torsionCoil()). Sizes in mm. */
+export interface TorsionSpring {
+  id: string;
+  name?: string;
+  /** a real catalogue spring (key in TORSION_SPRINGS), or none */
+  catalogue?: string;
+  wire: string; d: number; OD: number; coils: number;
+  /** the parts its two legs press on */
+  a: string; b: string;
+  /** a point on its axis and the axis, in part a's frame (mm, unit vector) */
+  point: Vec3; axis: Vec3;
+  /** how far it is wound up when Play starts, degrees (its pull then: rate × this). It turns b the positive way about the axis
+   *  (right-hand rule) as it unwinds. */
+  wind: number;
+  /** legs hooked to their parts (it also pulls back if turned past free), or just resting on them (it lets go at free) */
+  hooked: boolean;
+}
+
 export type SceneNode = Part | Group;
 
 export interface Environment {
@@ -180,6 +199,8 @@ export interface Project {
   lines?: Line[];
   /** coil springs between parts */
   springs?: Spring[];
+  /** torsion springs about an axis between two parts */
+  torsions?: TorsionSpring[];
   /** Ordered child ids per parent ('root' for top level). */
   children: Record<string, string[]>;
   customMaterials: Material[];

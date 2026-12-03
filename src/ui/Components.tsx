@@ -7,8 +7,8 @@ import { useStore } from '../app/store';
 import { CATALOG, componentById, specOf, type Category, type Component } from '../components/catalog';
 import { GYROS, LINES, ROTARY, gyroSettings, type RotarySpec } from '../components/specs';
 import { startLine } from './Lines';
-import { startSpring } from './Springs';
-import { SPRINGS, coil } from '../components/specs';
+import { startSpring, startTorsion } from './Springs';
+import { SPRINGS, TORSION_SPRINGS, coil, torsionCoil } from '../components/specs';
 import { descendantParts, type Device, type Group } from '../core/model';
 import { drive, usePlay } from '../sim/controller';
 import { NumberField, Section, Toggle } from './fields';
@@ -63,6 +63,13 @@ export function ComponentList() {
                 <strong>{x.name}</strong>
                 <span>Compression spring, music wire: pushes while squashed, stops dead when solid. Size it as you like after placing.</span>
                 <small>{Math.round(x.OD * 10000) / 10} mm outside · {Math.round(x.free * 10000) / 10} mm long · {Math.round(c.k / 100) / 10} N/mm</small>
+              </button>
+            ); })}
+            {Object.entries(TORSION_SPRINGS).filter(([, x]) => `${x.name} spring torsion coil`.toLowerCase().includes(q.trim().toLowerCase())).map(([k, x]) => { const c = torsionCoil(x); return (
+              <button key={k} className="component" title="Then click the pin its coil sits on, the part one leg presses on, and the part the other leg turns" onClick={() => { close(); startTorsion(k); }}>
+                <strong>{x.name}</strong>
+                <span>Torsion spring, music wire: twists back about its pin, like the spring in a clothes peg.</span>
+                <small>{Math.round(x.OD * 10000) / 10} mm outside · {x.coils} coils · {Math.round((c.k * Math.PI) / 180 * 1e5) / 100} N·mm per °</small>
               </button>
             ); })}
           </section>

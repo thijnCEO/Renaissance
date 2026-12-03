@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { m3 } from '../core/math';
 import { componentById, insertComponent } from '../components/catalog';
-import { SPRINGS } from '../components/specs';
+import { SPRINGS, TORSION_SPRINGS } from '../components/specs';
 import { findContact } from '../viewport/contacts';
 import { pathLength as pathLengthOf } from '../sim/linePath';
 import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Project } from '../core/model';
@@ -675,7 +675,19 @@ export function springsExample(): Project {
   return p;
 }
 
+/** The pin hinge (built from parts) with a real torsion spring on its pin: one leg on the bottom leaf, the other on the top
+ *  leaf, wound 12° the other way, so it stands the leaning top leaf up instead of letting it fall onto the post. */
+export function springHingeExample(): Project {
+  const p = pinHingeExample();
+  p.name = 'Pin hinge with a torsion spring';
+  const t = TORSION_SPRINGS['century-to5080r'];
+  // the pin's axis: world Z through (0, 101, 0); the bottom leaf's centre is (0, 47.5, 0), unturned
+  (p.torsions ??= []).push({ id: 'hinge-spring', name: t.name, catalogue: 'century-to5080r', wire: t.wire, d: t.d * 1000, OD: t.OD * 1000, coils: t.coils, a: 'bottom', b: 'top', point: [0, 53.5, 0], axis: [0, 0, 1], wind: -12, hooked: true });
+  return p;
+}
+
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
+  { id: 'spring-hinge', label: 'Pin hinge with a torsion spring', build: () => springHingeExample() },
   { id: 'springs', label: 'Springs: bouncing block, thrown puck', build: () => springsExample() },
   { id: 'lines', label: 'Lines: pendulum, post, pulley block', build: () => linesExample() },
   { id: 'components', label: 'Servo arm, motor and gyro chips (real components)', build: () => componentsExample() },

@@ -947,3 +947,13 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-tailsitter-parts.md first, then docs/specs/rollout-tailsitter.md §Open questions and §Plan, and HANDOFF.md §0 (sessions 9 and 10). […] Task order: 1) air solves in threads (measure, ship); 2) plan step 4, the tail-sitter from parts with both locks; then step 5 (roll-out by line). […]
 
 **Interpretation:** do #131 in order: (1) the air's slow work in other threads, measured on the folded Humboldt in the built site before and after; (2) the tail-sitter from parts with both joint locks; (3) roll-out by line. **Outcome so far:** (1) done: flow solves and panel-making run in 2–4 helper threads; the physics never waits. Built site (same container, before → after): folded Humboldt 0.71 → 3.13 simulated s in 41 s, no more 10 s stalls; it still swings out and locks.
+
+### 132 (session 10)
+> Check with other running sessions to see who can do the things that aren't done yet
+
+**Interpretation:** find the other running Renaissance sessions and agree who takes the open items from lines and springs. **Outcome:** one other running: "tail-sitter from parts + air solves in threads" (from #131). Sent it the open list.
+
+### 133 (session 10)
+> Can't you guys multitask and work together lol
+
+**Interpretation:** work in parallel instead of waiting: split by files. **Outcome:** sent the split (mine: lines/springs code and their tests and UI; theirs: air threads, tail-sitter example and tests, locks, payload; both pull --rebase before pushing). Built torsion springs first (its spring latch can use them).

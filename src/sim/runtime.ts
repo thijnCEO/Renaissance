@@ -105,6 +105,8 @@ interface Drive { d: SimDevice; hinge: InstanceType<JoltModule['HingeConstraint'
  *  a gyro chip's output about its X, Y, Z (°/s) and whether it is at the end of its range */
 /** a coil spring now: length (mm), push (N), all coils touching, pushed past what gives it a set */
 export interface SpringReading { id: string; name: string; length: number; force: number; solid: boolean; overloaded: boolean }
+/** a torsion spring now: how far wound (°), moment (N·m), past what gives it a set */
+export interface TorsionReading { id: string; name: string; wound: number; moment: number; overloaded: boolean }
 export interface DriveReading { id: string; rpm: number; angle: number; torque: number; load: number; amps: number; stalled: boolean; rates?: Vec3; saturated?: boolean }
 interface Gyro { d: SimDevice; s: GyroSpec; fs: number; lsb: number; tau: number; bw: number; y: number[]; m: number[]; out: Vec3; rnd: () => number }
 /** Repeatable random numbers (mulberry32), so a run plays the same every time. */
@@ -191,6 +193,7 @@ export class Simulation {
     this.loops = [...this.drives.values()].some((x) => x.inLoop);
     this.gravity = opts.gravity;
     for (const sp of scene.springs ?? []) this.addSpring(sp);
+    for (const t of scene.torsions ?? []) this.addTorsion(t);
     for (const l of scene.lines ?? []) {
       const r = new LineRun(l);
       if (!r.spec) { this.warnings.push(`${l.name}: unknown line “${l.spec}”, left out.`); continue; }
@@ -256,6 +259,57 @@ export class Simulation {
     });
   }
   private readSprings(h: number) { for (const x of this.springs) x.force = (x.soft ? Math.abs(x.soft.GetTotalLambdaPosition()) / h / K : x.force) + Math.abs(x.hard.GetTotalLambdaPosition()) / h / K; }
+
+  // ─── Torsion springs: twist one body against another about an axis, k = d⁴ E / 64 D N ────────────────────
+  // How far it is wound = its start wind minus how far b has turned against a about the axis since the start (bodies start
+  // unturned, so the relative turn is read straight from their orientations). Its moment k·wind (if its legs only rest on
+  // the parts, only while wound) is given to both bodies every small step, directly while that is steady (ω·h < SPRING_EXPLICIT,
+  // loses almost no energy), else worked out implicitly with the two bodies' turning inertia (steady at any stiffness).
+  readonly torsions: { s: import('./simScene').SimTorsion; last: number; turned: number; moment: number; c: number; direct: boolean }[] = [];
+  private addTorsion(t: import('./simScene').SimTorsion) {
+    const W = this.axisInvInertia(t);
+    // its own wobble dies away slowly: 1 % damping against the turning inertia it sees
+    const I = W > 0 ? 1 / W : Infinity;
+    this.torsions.push({ s: t, last: 0, turned: 0, moment: 0, c: isFinite(I) ? 2 * 0.01 * Math.sqrt(t.k * I) : 0, direct: isFinite(I) && Math.sqrt(t.k * W) * this.step < SPRING_EXPLICIT });
+  }
+  /** 1 / (turning inertia about the spring's axis) of the two bodies together, world, now. */
+  private axisInvInertia(t: import('./simScene').SimTorsion) {
+    let W = 0;
+    for (const id of [t.bodyA, t.bodyB]) {
+      const sb = this.scene.bodies.find((b) => b.id === id)!;
+      if (sb.anchored) continue;
+      const q = this.pose(id).q.multiply(new THREE.Quaternion(...sb.frame)), n = this.av.set(...t.axis).applyQuaternion(this.pose(t.bodyA).q).applyQuaternion(q.clone().invert());
+      W += (n.x * n.x) / sb.principal[0] + (n.y * n.y) / sb.principal[1] + (n.z * n.z) / sb.principal[2];
+    }
+    return W;
+  }
+  private twistSprings(h: number) {
+    for (const x of this.torsions) {
+      const t = x.s, qa = this.pose(t.bodyA).q, qb = this.pose(t.bodyB).q;
+      // b's turn against a about the axis (in a's frame), counted past half a turn
+      const r = qa.clone().invert().multiply(qb), a = 2 * Math.atan2(r.x * t.axis[0] + r.y * t.axis[1] + r.z * t.axis[2], r.w);
+      x.turned += Math.atan2(Math.sin(a - x.last), Math.cos(a - x.last)); x.last = a;
+      const n = this.av.set(...t.axis).applyQuaternion(qa).clone();
+      const wa = this.bi.GetAngularVelocity(this.bodies.get(t.bodyA)!), wb = this.bi.GetAngularVelocity(this.bodies.get(t.bodyB)!);
+      const rel = (wb.GetX() - wa.GetX()) * n.x + (wb.GetY() - wa.GetY()) * n.y + (wb.GetZ() - wa.GetZ()) * n.z;
+      const wound = t.wind - x.turned;
+      if (!t.hooked && wound <= 0) { x.moment = 0; continue; }
+      let M: number;
+      if (x.direct) M = t.k * wound - x.c * rel;
+      else { const W = this.axisInvInertia(t), kh = t.k * h + x.c; M = (t.k * wound - kh * rel) / (1 + kh * h * W); }
+      if (!t.hooked) M = Math.max(0, M);
+      x.moment = M;
+      for (const [id, sgn] of [[t.bodyA, -1], [t.bodyB, 1]] as const) {
+        if (this.scene.bodies.find((b) => b.id === id)?.anchored) continue;
+        this.tq.Set(n.x * M * sgn * K * K, n.y * M * sgn * K * K, n.z * M * sgn * K * K);
+        this.bi.AddTorque(this.bodies.get(id)!, this.tq, J!.EActivation_Activate);
+      }
+    }
+  }
+  /** What every torsion spring is doing: how far it is wound (°), its moment (N·m), and whether that would give it a set. */
+  torsionReadings(): TorsionReading[] {
+    return this.torsions.map((x) => ({ id: x.s.id, name: x.s.name, wound: ((x.s.wind - x.turned) * 180) / Math.PI, moment: x.moment, overloaded: Math.abs(x.moment) > x.s.setMoment }));
+  }
 
   // ─── Lines (sim/lines.ts): pull, never push; stretch; grip or slide over round parts; snap ─────────────
   readonly lines: LineRun[] = [];
@@ -624,13 +678,14 @@ export class Simulation {
       if (this.drives.size) this.applyDrives();
       this.applyHand();
       if (this.springs.length) this.pushSprings();
+      if (this.torsions.length) this.twistSprings(this.step / this.finer);
       if (this.stepCount % 16 === 1) this.finer = this.finerSteps();
       if (this.finer === 1) { if (this.lines.length) this.stepLines(this.step); this.jolt.Step(this.step, 1); if (this.lines.length) this.afterLines(this.step); if (this.springs.length) this.readSprings(this.step); if (this.gyros.size) this.senseGyros(this.step); }
       else {
         // the same push in every small step: the engine clears forces after each one
         const dt = this.step / this.finer;
         for (let k = 0; k < this.finer; k++) {
-          if (k) { if (this.air) this.applyAir(); if (this.drives.size) this.applyDrives(dt); this.applyHand(); if (this.springs.length) this.pushSprings(); }
+          if (k) { if (this.air) this.applyAir(); if (this.drives.size) this.applyDrives(dt); this.applyHand(); if (this.springs.length) this.pushSprings(); if (this.torsions.length) this.twistSprings(dt); }
           if (this.lines.length) this.stepLines(dt);
           this.jolt.Step(dt, 1);
           if (this.lines.length) this.afterLines(dt);

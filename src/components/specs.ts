@@ -171,10 +171,10 @@ export const LINES: Record<string, LineSpec> = {
 // ─── Coil springs ────────────────────────────────────────────────────────────────────────────────────────────────────
 const INCH = 0.0254, LBF = 4.4482216;
 /** Spring wire: shear modulus G (Pa), density (kg/m³), and its strength: Sut = A / d^m (d in mm, MPa), as in Shigley. */
-export interface SpringWire { name: string; G: number; rho: number; A: number; m: number; source: string }
+export interface SpringWire { name: string; /** Young's modulus, Pa (bending: torsion springs) */ E: number; G: number; rho: number; A: number; m: number; source: string }
 export const SPRING_WIRE: Record<string, SpringWire> = {
-  'music-wire': { name: 'Music wire (ASTM A228)', G: 81.7e9, rho: 7850, A: 2211, m: 0.145, source: 'Shigley’s Mechanical Engineering Design, 10th ed., tables 10-4 and 10-5' },
-  'ss-302': { name: 'Stainless 302 (ASTM A313)', G: 69.0e9, rho: 7920, A: 1867, m: 0.146, source: 'Shigley’s Mechanical Engineering Design, 10th ed., tables 10-4 and 10-5' },
+  'music-wire': { name: 'Music wire (ASTM A228)', E: 196.5e9, G: 81.7e9, rho: 7850, A: 2211, m: 0.145, source: 'Shigley’s Mechanical Engineering Design, 10th ed., tables 10-4 and 10-5' },
+  'ss-302': { name: 'Stainless 302 (ASTM A313)', E: 193e9, G: 69.0e9, rho: 7920, A: 1867, m: 0.146, source: 'Shigley’s Mechanical Engineering Design, 10th ed., tables 10-4 and 10-5' },
 };
 /** A compression coil spring's build: wire and outside diameter, total coils, free length (all m), ends. */
 export interface CoilSpec { wire: string; d: number; OD: number; total: number; free: number; ends: 'closed-ground' | 'closed' }
@@ -193,4 +193,24 @@ export function coil(s: CoilSpec) {
 export const SPRINGS: Record<string, CoilSpec & { name: string; rate: number; source: { label: string; url: string }[] }> = {
   'century-71491': { name: 'Century Spring 71491CS', wire: 'music-wire', d: 0.042 * INCH, OD: 0.48 * INCH, total: 4.5, free: 0.63 * INCH, ends: 'closed-ground', rate: (22 * LBF) / INCH, source: [{ label: 'M&W Components: 71491CS, OD 0.48 in, wire 0.042 in, 4.5 coils, free 0.63 in, 22 lb/in, solid 0.19 in', url: 'https://mwcomponents.com/shop/71491cs' }] },
   'century-1503': { name: 'Century Spring 1503CS', wire: 'music-wire', d: 0.035 * INCH, OD: 0.219 * INCH, total: 8.75, free: 0.81 * INCH, ends: 'closed', rate: (51 * LBF) / INCH, source: [{ label: 'Century Spring 1503CS data sheet (DigiKey): OD 0.219 in, wire 0.035 in, 8.75 coils, free 0.81 in, rate 51', url: 'https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/4832/1503CS.pdf' }] },
+};
+
+/** A torsion spring's build: wire, outside diameter, body coils (m). */
+export interface TorsionCoilSpec { wire: string; d: number; OD: number; coils: number }
+/** Rate k = d⁴ E / (64 D N) (N·m per radian: the wire bends, it doesn't twist), and the twisting moment that would bend the
+ *  wire past what it springs back from (σ = K_i 32 M / π d³ reaching 78 % of its tensile strength). Shigley ch. 10.7. The legs'
+ *  own bending is left out (straight legs add a little give). */
+export function torsionCoil(s: TorsionCoilSpec) {
+  const w = SPRING_WIRE[s.wire], D = s.OD - s.d, C = D / s.d;
+  const k = (s.d ** 4 * w.E) / (64 * D * s.coils);
+  const Sut = (w.A / (s.d * 1000) ** w.m) * 1e6, Ki = (4 * C * C - C - 1) / (4 * C * (C - 1));
+  const setMoment = (0.78 * Sut * Math.PI * s.d ** 3) / (Ki * 32);
+  const mass = w.rho * (Math.PI * s.d * s.d / 4) * Math.PI * D * s.coils;
+  return { D, k, setMoment, mass, C };
+}
+const INLB = 0.112984829;
+/** Real torsion springs (legs at 90° when free) from a maker's catalogue; the listed rate (N·m/rad) is the test. */
+export const TORSION_SPRINGS: Record<string, TorsionCoilSpec & { name: string; rate: number; legs: number; source: { label: string; url: string }[] }> = {
+  'century-to5080r': { name: 'Century Spring TO-5080R', wire: 'music-wire', d: 0.045 * INCH, OD: 0.357 * INCH, coils: 4.25, legs: 1.3 * INCH, rate: (0.0239 * INLB * 180) / Math.PI, source: [{ label: 'M&W Components TO-5080R: wire 0.045 in, OD 0.357 in, 4.25 coils, legs 1.3 in, 0.0239 in·lb/°', url: 'https://www.mwcomponents.com/shop/to-5080rcs' }] },
+  'century-to5031r': { name: 'Century Spring TO-5031R', wire: 'music-wire', d: 0.021 * INCH, OD: 0.2 * INCH, coils: 3.25, legs: 0.75 * INCH, rate: (0.0028 * INLB * 180) / Math.PI, source: [{ label: 'M&W Components TO-5031R: wire 0.021 in, OD 0.2 in, 3.25 coils, legs 0.75 in, 0.0028 in·lb/°, 79° max', url: 'https://www.mwcomponents.com/shop/to-5031rcs' }] },
 };

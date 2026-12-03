@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { create } from 'zustand';
 import { useStore } from '../app/store';
-import { SPRINGS, SPRING_WIRE, coil } from '../components/specs';
-import { newId, worldToLocal, type LineEnd, type Spring } from '../core/model';
+import { SPRINGS, SPRING_WIRE, TORSION_SPRINGS, coil, torsionCoil } from '../components/specs';
+import { newId, worldToLocal, type LineEnd, type Spring, type TorsionSpring } from '../core/model';
 import type { Vec3 } from '../core/math';
 import { worldMatrix } from '../viewport/interference';
 import { usePlay } from '../sim/controller';
@@ -79,6 +79,78 @@ export function SpringsSection({ partId }: { partId: string }) {
             {playing && r && <div className="stat"><span>Push now</span><strong>{g3(r.force)} N · {g3(r.length)} mm{r.solid ? ' · solid' : ''}{r.overloaded ? ' · past its set limit' : ''}</strong></div>}
             <p className="hint small">Its own weight ({g3(c.mass * 1000)} g) isn’t added to the parts yet. Sits between its seats: it can lean if they move sideways, but nothing holds it in a pocket yet.{cat && <> Numbers from: {cat.source.map((x) => <a key={x.url} href={x.url} target="_blank" rel="noreferrer">{x.label}</a>)}</>}</p>
             {!playing && <button className="text-button" onClick={() => st.commit((q) => { q.springs = (q.springs ?? []).filter((x) => x.id !== sp.id); })}>Remove spring</button>}
+          </div>
+        );
+      })}
+    </Section>
+  );
+}
+
+// ─── Torsion springs: click the pin its coil sits on, then the part each leg presses on ───────────────────────────────
+export const useTorsionDraft = create<{ catalogue: string | null; pin: { part: string; at: THREE.Vector3; axis: THREE.Vector3 } | null; legA: string | null }>(() => ({ catalogue: null, pin: null, legA: null }));
+export function startTorsion(catalogue: string) {
+  useTorsionDraft.setState({ catalogue, pin: null, legA: null });
+  useStore.getState().setNotice(`${TORSION_SPRINGS[catalogue].name}: click the round part (pin) its coil sits on. Esc stops.`);
+}
+export const stopTorsion = () => useTorsionDraft.setState({ catalogue: null, pin: null, legA: null });
+export function torsionClick(partId: string, world: THREE.Vector3): boolean {
+  const { catalogue, pin, legA } = useTorsionDraft.getState();
+  if (!catalogue) return false;
+  const st = useStore.getState(), p = st.project, n = p.nodes[partId], name = n?.name ?? 'part';
+  if (!pin) {
+    if (n?.type !== 'part' || !['cylinder', 'cone', 'turned'].includes(n.shape.kind)) { st.setNotice(`${name} isn’t round: click the pin the coil sits on.`); return true; }
+    const m = worldMatrix(p, partId), local = world.clone().applyMatrix4(m.clone().invert());
+    useTorsionDraft.setState({ pin: { part: partId, at: new THREE.Vector3(0, local.y, 0).applyMatrix4(m), axis: new THREE.Vector3(0, 1, 0).transformDirection(m) } });
+    st.setNotice(`Coil on ${name}. Click the part its first leg presses on (it holds).`);
+    return true;
+  }
+  if (!legA) { useTorsionDraft.setState({ legA: partId }); st.setNotice(`First leg on ${name}. Click the part its other leg presses on (the one it turns).`); return true; }
+  if (partId === legA) { st.setNotice('Its other leg must press on another part.'); return true; }
+  const c = TORSION_SPRINGS[catalogue], inv = worldMatrix(p, legA).invert();
+  const at = pin.at.clone().applyMatrix4(inv), ax = pin.axis.clone().transformDirection(inv);
+  const t: TorsionSpring = { id: newId(), name: c.name, catalogue, wire: c.wire, d: mm(c.d), OD: mm(c.OD), coils: c.coils, a: legA, b: partId, point: [at.x, at.y, at.z], axis: [ax.x, ax.y, ax.z], wind: 0, hooked: true };
+  st.commit((q) => { (q.torsions ??= []).push(t); });
+  stopTorsion();
+  st.setNotice(`${c.name} placed, not wound. Set how far it is wound in the inspector: it then turns ${p.nodes[partId]?.name} the positive way about the pin.`);
+  return true;
+}
+
+/** Inspector: torsion springs with a leg on this part. */
+export function TorsionSection({ partId }: { partId: string }) {
+  const project = useStore((s) => s.project);
+  const playing = usePlay((s) => s.status !== 'stopped');
+  const readings = usePlay((s) => s.torsions);
+  const mine = (project.torsions ?? []).filter((x) => x.a === partId || x.b === partId);
+  if (!mine.length) return null;
+  const st = useStore.getState();
+  const set = (id: string, patch: Partial<TorsionSpring>, own = true) => st.commit((q) => { q.torsions = (q.torsions ?? []).map((x) => (x.id === id ? { ...x, ...patch, ...(own ? { catalogue: undefined } : {}) } : x)); });
+  return (
+    <Section id="torsions" title={`Torsion springs (${mine.length})`}>
+      {mine.map((t) => {
+        const c = torsionCoil({ wire: t.wire, d: t.d / 1000, OD: t.OD / 1000, coils: t.coils }), r = readings.find((x) => x.id === t.id), cat = t.catalogue ? TORSION_SPRINGS[t.catalogue] : null;
+        const perDeg = (c.k * Math.PI) / 180;
+        return (
+          <div key={t.id} className="line-entry">
+            <p className="hint small"><strong>{t.name}</strong>: legs on {project.nodes[t.a]?.name} (holds) and {project.nodes[t.b]?.name} (turned).</p>
+            <label className="field"><span className="field-label">Spring</span>
+              <select value={t.catalogue ?? ''} onChange={(e) => { const s = TORSION_SPRINGS[e.target.value]; if (s) set(t.id, { catalogue: e.target.value, name: s.name, wire: s.wire, d: mm(s.d), OD: mm(s.OD), coils: s.coils }, false); }}>
+                {!t.catalogue && <option value="">Your own</option>}
+                {Object.entries(TORSION_SPRINGS).map(([k, s]) => <option key={k} value={k}>{s.name}</option>)}
+              </select>
+            </label>
+            <NumberField label="Wire Ø" unit="mm" min={0.1} step={0.05} value={g3(t.d)} onChange={(v) => set(t.id, { d: Math.max(0.1, v) })} title="Thicker wire: much stiffer (rate grows with the wire Ø to the 4th power)" />
+            <NumberField label="Outside Ø" unit="mm" min={1} step={0.5} value={g3(t.OD)} onChange={(v) => set(t.id, { OD: Math.max(t.d * 2.5, v) })} title="Wider coil: softer, in proportion" />
+            <NumberField label="Coils" unit="" min={1} step={0.25} value={t.coils} onChange={(v) => set(t.id, { coils: Math.max(1, v) })} title="More coils: softer, in proportion" />
+            <NumberField label="Wound at start" unit="°" step={5} value={t.wind} onChange={(v) => set(t.id, { wind: v }, false)} title="How far it is wound up when Play starts. It twists the turned part the positive way about the pin (right-hand rule) as it unwinds; negative winds it the other way." />
+            <label className="field" title="Hooked: its legs are fixed to their parts, so it also pulls back if turned past its free position. Resting: they only press, so it lets go at free."><span className="field-label">Legs</span>
+              <select value={t.hooked ? 'hooked' : 'resting'} onChange={(e) => set(t.id, { hooked: e.target.value === 'hooked' }, false)}><option value="hooked">Hooked</option><option value="resting">Only resting</option></select>
+            </label>
+            <div className="stat" title={`k = d⁴ E / (64 D N): E ${SPRING_WIRE[t.wire].E / 1e9} GPa, D ${g3(mm(c.D))} mm mean coil Ø, N ${t.coils} coils`}><span>Rate</span><strong>{g3(perDeg * 1000)} N·mm per °{cat ? ` (catalogue ${g3((cat.rate * Math.PI) / 180 * 1000)})` : ''}</strong></div>
+            <div className="stat"><span>Twist at start</span><strong>{g3(perDeg * Math.abs(t.wind) * 1000)} N·mm</strong></div>
+            <div className="stat" title="Twisted harder than this, the wire bends past what it springs back from (78 % of its strength): it comes back wound less for good"><span>Takes a set above</span><strong>{g3(c.setMoment * 1000)} N·mm ({g3(c.setMoment / perDeg)}°)</strong></div>
+            {playing && r && <div className="stat"><span>Now</span><strong>wound {g3(r.wound)}° · {g3(r.moment * 1000)} N·mm{r.overloaded ? ' · past its set limit' : ''}</strong></div>}
+            {cat && <p className="hint small">Numbers from: {cat.source.map((x) => <a key={x.url} href={x.url} target="_blank" rel="noreferrer">{x.label}</a>)}. The legs’ own bending and the spring’s weight ({g3(c.mass * 1000)} g) aren’t counted.</p>}
+            {!playing && <button className="text-button" onClick={() => st.commit((q) => { q.torsions = (q.torsions ?? []).filter((x) => x.id !== t.id); })}>Remove spring</button>}
           </div>
         );
       })}

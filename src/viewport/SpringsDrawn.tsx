@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useStore } from '../app/store';
 import { activeSim } from '../sim/controller';
-import { seatPoints, useSpringDraft, stopSpring } from '../ui/Springs';
+import { seatPoints, useSpringDraft, stopSpring, useTorsionDraft, stopTorsion } from '../ui/Springs';
+import { worldMatrix } from './interference';
 import { theme3d } from './theme3d';
-import type { Spring } from '../core/model';
+import type { Spring, TorsionSpring } from '../core/model';
 
 /** Points of a helix of `turns` coils, radius r, from a to b (mm). */
 function helix(a: THREE.Vector3, b: THREE.Vector3, r: number, turns: number, out: number[]) {
@@ -41,14 +42,34 @@ function Coil({ sp, playing }: { sp: Spring; playing: boolean }) {
   return <primitive object={obj} />;
 }
 
+/** A torsion spring's coil round its axis, on its holding part (it moves with that part while playing). */
+function TorsionCoil({ t, playing }: { t: TorsionSpring; playing: boolean }) {
+  const project = useStore((s) => s.project);
+  const geo = useMemo(() => new THREE.BufferGeometry(), []);
+  const mat = useMemo(() => new THREE.LineBasicMaterial({ color: theme3d.text1 }), []);
+  const obj = useMemo(() => new THREE.Line(geo, mat), [geo, mat]);
+  const buf = useMemo<number[]>(() => [], []);
+  const m = useMemo(() => new THREE.Matrix4(), []);
+  const draw = (M: THREE.Matrix4) => {
+    const c = new THREE.Vector3(...t.point), ax = new THREE.Vector3(...t.axis).normalize(), half = (t.coils * t.d) / 2;
+    helix(c.clone().addScaledVector(ax, -half).applyMatrix4(M), c.clone().addScaledVector(ax, half).applyMatrix4(M), (t.OD - t.d) / 2, t.coils, buf);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(buf, 3)); geo.computeBoundingSphere();
+  };
+  useEffect(() => { if (!playing) draw(worldMatrix(project, t.a)); });
+  useFrame(() => { if (!playing) return; const s = activeSim(); if (s?.partMatrix(t.a, m)) draw(m); });
+  useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
+  return <primitive object={obj} />;
+}
+
 export function SpringsDrawn({ playing }: { playing: boolean }) {
   const springs = useStore((s) => s.project.springs);
-  const placing = useSpringDraft((s) => !!s.catalogue);
+  const torsions = useStore((s) => s.project.torsions);
+  const placingC = useSpringDraft((s) => !!s.catalogue), placingT = useTorsionDraft((s) => !!s.catalogue), placing = placingC || placingT;
   useEffect(() => {
     if (!placing) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { stopSpring(); useStore.getState().setNotice('Spring not placed.'); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { stopSpring(); stopTorsion(); useStore.getState().setNotice('Spring not placed.'); } };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [placing]);
-  return <>{(springs ?? []).map((sp) => <Coil key={sp.id} sp={sp} playing={playing} />)}</>;
+  return <>{(springs ?? []).map((sp) => <Coil key={sp.id} sp={sp} playing={playing} />)}{(torsions ?? []).map((t) => <TorsionCoil key={t.id} t={t} playing={playing} />)}</>;
 }

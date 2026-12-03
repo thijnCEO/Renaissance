@@ -1170,3 +1170,12 @@ radius (outside) and one wall, so widening it moves the inside too.
 inside-and-outside one next, before other tools-track work. **Outcome:** step 0 (editing speed) shipped first, as it was
 nearly done; the inside / outside radius is the next step in this session.
 
+
+### 160
+> keep it optimized though
+
+(To the engine-track session, while it built the wind tunnel's second half: the smoke lines traced through the solved air.)
+
+**Interpretation:** the visible wind must not slow Play down. So the lines are traced in the helper threads (never the
+physics thread), with each point's air in one closed-form pass instead of six, longer steps away from the model, and
+retraced only when the model has actually turned; the cost is measured before saying so.

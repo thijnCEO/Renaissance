@@ -1,13 +1,19 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: session 8, in progress (2026-12-02). Repo: https://github.com/thijnCEO/Renaissance. State: green (221 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
+> Last updated: session 9, in progress (2026-12-03). Repo: https://github.com/thijnCEO/Renaissance. State: green (221 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
 
 ## 0. Work in progress right now — READ FIRST
 
 **Who did what:** `docs/SESSIONS.md` (session ledger — add your row when you start). `main` = latest; session 2 worked on `claude/inspiring-sagan-e9zyf6` and merged into `main` after each step.
 
-**⚠ START HERE — session 8 (in progress, on `main`, the owner's Mac).** Components plan `docs/specs/components.md`, handoff `docs/handoffs/2026-12-02-components.md`.
+**⚠ START HERE — session 9 (cloud, in progress, on `main`).** Handoff `docs/handoffs/2026-12-03-rollout-tailsitter.md`, spec `docs/specs/rollout-tailsitter.md` (Play speed, lines, springs, then the roll-out tail-sitter).
+- **Measured (step 1, `src/bench/play.bench.test.ts`, Node):** before, Humboldt folded 33.8 s computing per simulated s (air 89 %: panel solves of small slow parts, 19 per crank), 129-part bench 8.0 (air 98 %), jet engine 0.19 (engine 85 %). Humboldt without air 3.3 (engine 96 %; `LOOP_FINER` 8 × 1920 = 15 360 engine steps/s).
+- **Done:** `BodyFlow.load(..., { negligible })` skips the coupled solve when 4 q × area < 1 % of the body's weight (`NEGLIGIBLE_AIR`, `COUPLED_MAX_CP`); nearest-trailing-edge maps kept per wake layout (`nearestEdges`, exact). Humboldt 5.6, bench 4.8 (left: 1–2 real one-off solves of 0.4–2 s while a body first moves).
+- **Found:** the Humboldt's loop (servo case glued to the main wing) contains every body, so "substep only the loop" saves nothing there. Per engine step the cost is wing 2 (43 thin hulls) close under the main wing (396 hulls); Jolt's contact cache tuning saves only 30 % and loosens contacts (rejected).
+- **Next:** loop substeps only while a loop pin actually opens (measured gap), then lines.
+
+**Session 8 (on `main`, the owner's Mac).** Components plan `docs/specs/components.md`, handoff `docs/handoffs/2026-12-02-components.md`.
 - **Done: step 2, gyro chips** (owner #112: "a gyro as in the one used in a drone"): MPU-6050 on Adafruit 3886 and TDK ICM-42688-P read the real turning of the part they sit on, about their own axes, with the data sheets' range, counts, filter delay and noise (`Device.kind 'gyro'`, `runtime.ts` `senseGyros`). Known answers in `src/components/gyro.test.ts`; example "Servo arm, motor and gyro chips". Details and what is not modelled: the spec's "Done: step 2".
 - **Found:** a fast flywheel in gimbals sinks slowly with no friction at all (engine, shrinks with smaller steps). Numbers in the spec. Matters for any future flywheel gyroscope.
 - **Next:** section lines in any direction (owner #113, spec step 2b), then gears (step 3: measure tooth contact first).

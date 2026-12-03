@@ -81,6 +81,10 @@ export const LOOP_FINER = 8;
  *  top speed), contacts over a fraction of a millisecond; 1/240 s is 8× finer than the fastest air
  *  effect we model and keeps the air layer to a few % of the step time. */
 export const AIR_EVERY = 8;
+/** Where the coupled flow could change the push by less than this fraction of a body's weight, only the simple per-face push is
+ *  worked out (BodyFlow.load). Why 1 %: the two air models then differ by at most 0.1 m/s² of acceleration, invisible in Play;
+ *  measured, a 4 g crank swung by a servo otherwise ran 19 solves (0.4 s each) for pushes of 0.00005 N. */
+export const NEGLIGIBLE_AIR = 0.01;
 
 type BodyID = InstanceType<JoltModule['BodyID']>;
 
@@ -404,7 +408,8 @@ export class Simulation {
       const turn = b.airFrame ? new THREE.Quaternion(...b.airFrame) : new THREE.Quaternion();
       const qi = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()).multiply(turn).invert();
       const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
-      const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0]);
+      // differences below 1 % of the body's weight cannot visibly change how it moves (NEGLIGIBLE_AIR)
+      const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0], { negligible: NEGLIGIBLE_AIR * b.mass * 9.80665 });
       // kept in the body's own frame: between updates the body may turn (a rotor at 400 rpm turns 10° in
       // 1/240 s), and the push turns with it
       const back = (v: Vec3) => new THREE.Vector3(...v).applyQuaternion(turn).toArray() as Vec3;

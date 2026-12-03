@@ -922,3 +922,7 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 > Well no I want you to build the app. /handoff with what was planned but also this. I want to build it. Play is also incredibly slow still on complex builds
 
 **Outcome:** handoff `docs/handoffs/2026-12-03-rollout-tailsitter.md`, spec `docs/specs/rollout-tailsitter.md` (Play speed first, then lines, springs, the tail-sitter from parts).
+
+### Session 9 start (cloud, no new prompt)
+Works on #130 ("Play is also incredibly slow still on complex builds") through the handoff's plan step 1. **Outcome so far:** measured first; the air's flow solves for small slow parts were 84–96 % of Play's time; skipped where they can't matter (< 1 % of a part's weight). Humboldt 33.8 → 5.6 s computing per simulated second.
+

@@ -2,6 +2,11 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (session 9)
+- **Play is much faster on models with air.** Measured where Play's time went: almost all of it (84–96 %) was the air working out the flow round small, slow parts — a 4 g crank creeping at a few cm/s asked for a new 0.4 s calculation every few steps, for pushes of 0.00005 N. Now, when the air can't push a part by even 1 % of its weight, only the simple per-face push is worked out (the two ways then differ by less than 0.1 m/s² — nothing you could see). The Humboldt (wings folded): 33.8 → 5.6 s of computing per simulated second; the 129-part bench 8.0 → 4.8. Nothing measured changed: all 228 tests give the same answers.
+  - Also: the air no longer searches, 240 times a second, for the trailing edge nearest to every face; that answer depends only on the wind's direction, so it is kept per direction (same numbers, less work).
+  - New speed check without a browser: `REPORT=1 npx vitest run src/bench/play.bench.test.ts --reporter=verbose` (time per simulated second, split into engine, air, drives).
+
 ## [Unreleased] — 2026-12-02 (session 8)
 - **Gyro chips, the kind a drone or a stabilised plane uses to feel turning.** Two real ones in the component list (⇧N, "Gyros"): the **MPU-6050** on Adafruit's little board, and the newer, quieter **TDK ICM-42688-P** chip. Fix one to anything and, while playing, the Controls show how fast that thing is turning about the chip's own X, Y and Z, in degrees per second. They behave like the real chips because they read the part's real turning and then pass it through what their data sheets say: a range you choose (±250 to ±2000 °/s; turn faster and it just reads its maximum), steps of one count, a filter that smooths but lags behind (2.8 ms at 98 Hz), and a little jitter (0.05 °/s standing still for the MPU-6050, 0.028 for the ICM-42688-P). Falling or being pushed reads nothing: they feel only turning.
   - Checked against the data sheets: jitter, lag at each filter setting, the end of the range, and a tilted, tumbling board reading its own turning exactly. On the example's wheel at 110 rpm the chip reads 660 °/s (110 × 6).

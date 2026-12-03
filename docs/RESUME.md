@@ -39,6 +39,9 @@ verbatim, keep HANDOFF.md §0 and your handoff's "Next step" current after every
 ## State at the last update
 - The owner's usage ran out on 2026-12-03 around 18:00 UTC; both cloud track sessions stopped there (nothing after
   `86d08f1`). Fresh ones run on the owner's Mac in `~/Projects/Renaissance`, each in its own worktree.
+- Started 2026-12-03 by the orchestrator (O2), local on the owner's Mac: tools track `local_f6854e34-8b0e-4f11-9d70-6a42f9234e17`
+  (worktree branch `tools-editing-speed`, step 0) and engine track `local_93aa4c6c-3105-43f9-a886-2beee641865b` (branch
+  `engine-wind-tunnel`, step 2 first half). Each adds its own row in `docs/SESSIONS.md`, ships to `main`, then stops.
 - **Priority (owner #152, #156): editing speed outside Play** = tools-track plan step 0 (a ~50-ball bearing built from
   parts is "impossible" to move). Then the tools track stops and hands off.
 - Engine track: steps 0 and 1 (round 1) done; step 2 wind tunnel, **first half only** (held model, switches, wind,

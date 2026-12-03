@@ -1106,3 +1106,38 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > make sure to keep a hndoff prompt ready in case i run out of usage. and commits etc
 
 **Interpretation:** at any moment a new session must be able to take over: keep paste-ready prompts current, and make sure every session commits and pushes its work as it goes, so nothing lives only in a session. **Outcome:** `docs/RESUME.md` with three paste-ready prompts (orchestrator, engine track, tools track) + the state at the last update, linked from `CLAUDE.md`; the orchestrator updates it after each round. Both tracks told to commit + push after every finished step (they ship with `scripts/ship.sh`), to keep their handoff's "Next step" and `HANDOFF.md` §0 current, and to push work in progress before long runs.
+
+### 152 (new orchestrator session, on the owner's Mac)
+> [the orchestrator prompt from `docs/RESUME.md` §1, pasted]
+>
+> let me know if you can find it. another thing is optimization. im trying to move a simple ball b earing and its impossible. 50 spheres.
+>
+> dont be confident if you dont have the facts. dont assume. ask me. stay grounded and use real world physics.
+
+(screenshot: the owner's build with Nose Dome, Body A, Inlet Cone, Inlet Frame and a group "Ball Bearing …" 1.755 kg of Sphere parts at 3.879 g each, a ring ≈ 310 mm across; the outliner shows a red dot on every sphere.)
+
+### 153
+> and other tasks that were cut off/unfinished
+
+**Interpretation (#152, #153):** find the repo and the two track sessions, list what is unfinished, and look into the slow ball bearing without guessing. **Outcome:** the repo is on GitHub (main `86d08f1`); the folder `~/Projects/renaissance-local` on the Mac is an old copy (up to #113, not git). The two track sessions are cloud sessions that this desktop session cannot see or message. Unfinished work listed from main (engine: wind tunnel not started, Play speed left-overs, loose-end grab, line faults…; tools: step 3 gaps, clearance readout, pull-out, showcase gaps). Asked the owner where the bearing is slow and for his file.
+
+### 154
+> did they deploy anything? cause my usage ran out.
+>
+> or like changelogs
+
+**Interpretation:** did anything new get saved, deployed or written in the changelog after the usage ran out? **Outcome:** no. Last commit on main 18:00 UTC (`86d08f1`, docs only), last deploy 17:59 UTC (main `158a15b`, loose lines on their own); the changelog's newest entry is the same step. Every old `claude/…` branch's work is on main (checked by content).
+
+### 155
+> [3 links: the engine track, the previous orchestrator, the tools track sessions]
+>
+> here
+
+### 156
+> you can look around. see how far they came, what their prompt was, and whats still left to do. i do want the optimization for moving and editing (outside play, i believe that optimization was already running) as a priority. the other ones you can end when half a goal is achieved.
+>
+> dont propose. take intiative on this
+>
+> justi mported cookies so you can log in to claude to see
+
+**Interpretation:** (1) the bearing is slow while moving and editing, not in Play; that is now first. (2) "the other ones you can end when half a goal is achieved": the other goals don't have to be finished before stopping; his usage is short. (3) Act, don't ask. **Outcome:** the session pages could not be read (the app's browser stayed signed out of claude.ai even after the cookie import; the orchestrator does not sign in with the owner's account), so the state is taken from GitHub: no commits since 18:00 UTC, both sessions treated as stopped. Tools track: new plan step 0 = editing speed (measure on the owner's Mac in real Chrome with a ~50-ball bearing, fix the biggest cost, repeat), then stop and hand off. Engine track: only the first half of the wind tunnel (held model, switches, wind, readouts), then stop and hand off. Both started fresh on the owner's Mac in `~/Projects/Renaissance` (each in its own worktree), so the editing speed is measured on his own machine.

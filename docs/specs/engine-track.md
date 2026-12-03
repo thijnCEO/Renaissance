@@ -77,6 +77,11 @@ and a note in `docs/SESSIONS.md` before changing a shared type.
    only things that make force: servos, motors, rotors, winches. Each gets a control with "reset" and "hold at angle";
    surfaces move only through them. The camera locks to front, side, top and chase views. Readouts: lift, drag,
    moments, attitude, each with a Why?.
+   **Scope for now (owner #156: the other goals can end when half is achieved; his usage is short):** the first half
+   only: the model held at one point with roll / pitch / yaw each switchable, altitude, wind at a set speed, and the
+   readouts (lift, drag, moments, attitude, each with a Why?), measured against a known answer. Leave the drawn
+   streamlines/smoke, the drive controls and the camera locks for later. Ship it, mark what is left here, then **stop
+   and hand off**. Keep out of `kernel/` while the tools track's step 0 (editing speed) runs.
 3. **Line engine faults** (Facts) and the light-drum bug, then roll-out steps 5c–5e, 6, 7 (`docs/specs/rollout-tailsitter.md`).
 4. **Structures in Play (#69/#70):** parts bend and snap. Frame solve per rigid group; bolts (size × count: shear,
    pull-out), glue (lap-shear strength × real bonded area), braces carry load by stiffness. Acceptance: the

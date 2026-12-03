@@ -64,6 +64,22 @@ finished step with `scripts/ship.sh "message"`.
 - ~~Material per section?~~ **Answered (#149): no** — one part = one material. Another material = a separate part.
 
 ## Plan (mark done here)
+0. **FIRST, the owner's priority (#152, #156): moving and editing must be fast, outside Play.** The owner builds a ball
+   bearing from separate parts (a group "Ball Bearing" of about 50 Sphere parts, 3.879 g each, ≈ 310 mm ring, inside a
+   build with Nose Dome, Body A, Inlet Cone, Inlet Frame) and finds moving it "impossible". Play speed is the engine
+   track's and already had a round; this step is editing only: drag, turn, resize, select, rename, hide, copy, the
+   collision check, with many parts that touch each other.
+   - Get the facts first. Ask the owner for his file (⌘S) or build the same case: two rings with ~50 balls between them,
+     touching both rings, grouped. Measure on the owner's Mac in real Chrome (`docs/bench/bench.mjs` pattern, built
+     site `#bench`): ms per drag step, per drawn frame while dragging, select, rename, resize, collision check. Compare
+     with session 7's 129-part rotor (≈ 13–28 ms): the bearing differs in that its parts touch each other.
+   - Find the biggest cost with a profile, not a guess; fix it without changing what the tools do (contact stop, guides,
+     joined parts moving together, mass, collisions all stay exact); measure again; repeat until dragging the bearing
+     feels smooth (target: a drag step and a drawn frame under ≈ 30 ms, like the 129-part case).
+   - Files: this step may also touch the editing paths of `app/derived.ts`, `kernel/**` and `viewport/contactStop.ts`
+     / `contacts.ts`; note it in `docs/SESSIONS.md` row T before editing a `kernel/` file (the engine track keeps out of
+     `kernel/` while this runs).
+   - **When this step is shipped: stop and hand off** (owner #156: other goals can end halfway; his usage is short).
 - **Step 1, done so far (tools track, 2026-12-03):** section lines in any direction (#113/#142): placing from the view, [ ] turn, typed angle, drag handles, on every shape, each section's length / sizes across / delete / saw off, real solid (`core/sectionsAny.ts`, `core/cuts.ts`). Then (same day): sections as their own things (#147/#148): pick by clicking (tinted), its own handles (each end's radius / sizes alone → cone or taper, its length), its own hollow / wall / open or closed ends shown in the side view; guides while resizing (#149) from the other parts' real surfaces and ends, snap + guide line + "meets X" / gap, ⌘ free; gizmo and size labels of reshaped parts. Dragging one end of a section makes a step to its neighbour (they stay one fused part); the whole-part handle at a line still moves both. **Step 1 done** except handles on a picked section of an any-direction set (panel fields only). Next: step 2.
 1. **Sections as their own things (#88, #147, #148) + section lines in any direction (#113, #142), for every shape.**
    Once a part is split, each section behaves like a thing of its own while the part stays one object (one body, one

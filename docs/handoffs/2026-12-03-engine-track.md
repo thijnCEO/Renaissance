@@ -24,3 +24,6 @@ other sessions. Don't touch the tools track's files.
 Plan step 2, the wind tunnel (#139; spec step 2 and `docs/PROMPT_LOG.md` #139). Altitude default (said to the owner,
 no answer yet): air from the standard atmosphere at that height; gravity from the World tab. If HANDOFF §0 "Engine
 track" lists a half-done wind-tunnel piece, continue that first (it is committed, switched off until usable).
+**Owner #156: only the first half of the wind tunnel for now** (held model, roll/pitch/yaw switches, altitude, wind
+speed, readouts with Why?, checked against a known answer); ship it, mark the rest in the spec, then stop and hand off.
+Keep out of `kernel/` while the tools track's editing-speed step runs.

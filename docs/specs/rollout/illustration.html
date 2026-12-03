@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roll-out tail-sitter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering concept sheet for a co-founder, clear and exact
+   IDEA a drawing-office sheet: views of one craft, the moving parts inked in the owner's own sketch green
+   PICTURE the front view, live: two curved segments per side roll out from round the body and lock
+   COLOUR white paper, black ink, steel body, mint green for everything that moves
+   TYPE Inter Tight 600 display + Inter text
+   LAYOUT laptop: title across, front view 60% left, plan view right; phone: title, front view, slider, plan view */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1214);--ink:light-dark(#0f1417,#e9eef1);--mute:light-dark(#56616a,#9aa6ae);--rule:light-dark(#d9dfe3,#2a3338);--panel:light-dark(#f3f6f7,#151b1e);--steel:light-dark(#c9d2d8,#4a565e);--steel2:light-dark(#9eabb4,#323c42);--hi:light-dark(#eef2f4,#6c7a83);--mint:#2ef0a0;--mintd:light-dark(#08945c,#2ef0a0);--red:#e8251a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);text-wrap:balance}
+h2{font-size:clamp(22px,2.4vw,28px);margin-bottom:12px}
+h3{font-size:17px;margin:14px 0 4px}
+p{margin:0 0 10px;max-width:68ch}
+.band{padding:clamp(24px,3.5vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{color:var(--mute);margin-top:12px;max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;margin-top:24px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px}
+.fig{position:relative}
+.fig svg{display:block;width:100%;height:auto}
+.cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;font-size:14px;color:var(--mute);margin-top:8px}
+.cap b{color:var(--ink);font-weight:600;white-space:nowrap}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px}
+.ctl label{font-weight:600;font-size:15px}
+input[type=range]{flex:1 1 200px;height:44px;accent-color:var(--mintd);background:transparent}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mintd);outline-offset:2px}
+.phase{font-size:15px;min-height:1.6em;margin-top:6px}
+.phase strong{color:var(--mintd)}
+.modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:8px}
+.mode{border-top:2px solid var(--ink);padding-top:10px}
+.mode svg{display:block;width:100%;height:auto;max-height:220px}
+.mode p{font-size:14px;color:var(--mute);margin:6px 0 0}
+.mode h3{margin:0 0 6px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+ul{margin:0;padding-left:20px}li{margin:4px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+svg text{font-family:Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.alt{background:var(--panel);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.modes{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>Roll-out tail-sitter: curved wings that wrap the body, then lock out</h1>
+<p class="lede">Concept from the owner's sketch. It stands on its tail and hovers on one ducted fan. For level flight, two curved segments per side roll out from round the body, and each joint locks. Every segment carries its own control surface.</p>
+<div class="top">
+  <div class="card">
+    <div class="fig"><svg id="front" viewBox="-240 -112 480 214" role="img" aria-label="Front view: wing segments rolling out from around the body"></svg></div>
+    <div class="ctl">
+      <label for="dep">Roll out</label>
+      <input id="dep" type="range" min="0" max="100" value="100">
+      <button id="play" type="button">Play</button>
+    </div>
+    <div class="phase" id="phase"></div>
+    <div class="cap"><span>Front view, looking at the nose</span><span id="span"></span></div>
+  </div>
+  <div class="card">
+    <div class="fig"><svg id="plan" viewBox="-240 -205 480 420" role="img" aria-label="Plan view in level flight"></svg></div>
+    <div class="cap"><span>From above, level flight, nose up the page</span><span><b>Green</b> moves</span></div>
+  </div>
+</div>
+<p class="note">All sizes are illustrative: a 120 mm body, chosen so two segments per side wrap exactly once round it.</p>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>One flight, four shapes</h2>
+<div class="modes" id="modes"></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>How each joint locks</h2>
+<div class="fig card"><svg id="joint" viewBox="0 0 520 250" role="img" aria-label="Cut through a joint between two segments"></svg></div>
+</div>
+<div>
+<h3>Lift locks it by itself</h3>
+<p>The hinge pin sits on the bottom skin and the two segments meet with flat faces on the top skin. Lift bends the tip up, which presses those top faces together. The harder it pulls up, the tighter the joint, with no servo working.</p>
+<h3>It can only fold one way</h3>
+<p>With the pin at the bottom, a segment can swing only down, which is exactly the way it wraps round the body.</p>
+<h3>A latch for pushes from above</h3>
+<p>A hard push over, a gust from above or flying upside down tries to open the joint. A spring latch, or an over-centre link, holds it then. For a craft meant to pull hard both ways, this latch carries real load and must be strong.</p>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>From below: one fan that also steers</h2>
+<div class="two">
+<div class="fig card"><svg id="below" viewBox="-240 -150 480 270" role="img" aria-label="Bottom view into the duct"></svg></div>
+<div>
+<p>Looking up into the tail: the fan in its duct, fixed guide vanes behind it so the body doesn't spin against the fan, and four movable vanes in the exhaust.</p>
+<p>The vanes steer the fan's push itself. That works at zero airspeed, in the hover and past the stall, where wings and their control surfaces do nothing. This is what makes it agile; the surfaces on the wing segments take over once it flies fast.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>What makes it agile, what fights it</h2>
+<h3>Helps</h3>
+<ul>
+<li>Exhaust vanes: control at any speed.</li>
+<li>Thrust at 1.5 to 2 times its weight: it can climb straight up and hover.</li>
+<li>Short span, weight near the middle: quick to roll.</li>
+<li>A control surface on every segment: lots of authority at speed.</li>
+</ul>
+<h3>Fights it</h3>
+<ul>
+<li>Every joint adds play: 0.5° each gives about 1° at the tip with two joints per side.</li>
+<li>Servos out on the segments add weight far from the middle, so it rolls slower.</li>
+<li>A curved wing loses some lift where it slopes, and can add a small roll of its own.</li>
+<li>Hard manoeuvres load every joint both ways.</li>
+</ul>
+</div>
+<div>
+<h2>Parts, first guess</h2>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th>Choice</th><th>Count</th></tr></thead>
+<tbody>
+<tr><td>Body</td><td>Dome nose, round, Ø 120 mm, 360 mm long</td><td class="n">1</td></tr>
+<tr><td>Fan</td><td>Ducted, in the tail, with fixed guide vanes</td><td class="n">1</td></tr>
+<tr><td>Exhaust vanes</td><td>Movable, one micro servo each</td><td class="n">4</td></tr>
+<tr><td>Wing segments</td><td>Curved, 150 mm chord, about 80 mm each</td><td class="n">4</td></tr>
+<tr><td>Control surfaces</td><td>One per segment, servo inside the segment</td><td class="n">4</td></tr>
+<tr><td>Joints</td><td>Pin on the bottom skin, stop faces on top, latch</td><td class="n">4</td></tr>
+<tr><td>Roll-out drive</td><td>One servo and a cable per side, or springs out and a servo back</td><td class="n">2</td></tr>
+<tr><td>Span, out</td><td>About 0.39 m</td><td class="n">–</td></tr>
+</tbody></table></div>
+<p class="note">Next step in Renaissance: the body, one side's two segments and their joints from parts, then push on the tip and measure how far it gives. The fan's thrust, springs and cable aren't in the app yet.</p>
+</div>
+</div></section>
+
+<script>
+{
+const D=Math.PI/180, R=58, RI=63, RO=69, RM=66;
+const rot=(p,c,a)=>{const s=Math.sin(a*D),k=Math.cos(a*D),x=p[0]-c[0],y=p[1]-c[1];return[c[0]+x*k-y*s,c[1]+x*s+y*k]};
+const at=(r,a)=>[r*Math.cos(a*D),r*Math.sin(a*D)];
+const band=(a0,a1)=>{const n=18,o=[],i=[];for(let k=0;k<=n;k++){const a=a0+(a1-a0)*k/n;o.push(at(RO,a));i.push(at(RI,a))}return o.concat(i.reverse())};
+const norm=a=>{a=((a+180)%360+360)%360-180;return a};
+const dir=(p,q)=>Math.atan2(q[1]-p[1],q[0]-p[0])/D;
+// right side, y up; segments wrap clockwise from the upper side of the body
+const H1=at(RM,55), H2=at(RM,-17.5), E2=at(RM,-90);
+const S1=band(55,-17.5), S2=band(-17.5,-90);
+const A1=norm(-3-dir(H1,H2)), A2=norm(-9-(dir(H2,E2)+A1));
+const pts=a=>a.map(p=>`${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' ');
+const mir=a=>a.map(p=>[-p[0],p[1]]);
+const clamp=x=>Math.max(0,Math.min(1,x));
+const ease=x=>x<.5?2*x*x:1-((-2*x+2)**2)/2;
+function pose(t){
+  const u1=ease(clamp(t/0.62)), u2=ease(clamp((t-0.38)/0.62));
+  const a1=A1*u1, a2=A2*u2;
+  const s1=S1.map(p=>rot(p,H1,a1));
+  const h2=rot(H2,H1,a1);
+  const s2=S2.map(p=>rot(rot(p,H2,a2),H1,a1));
+  return {s1,s2,h1:H1,h2,u1,u2};
+}
+const front=document.getElementById('front');
+const fs=()=>Math.max(9,14*480/Math.max(front.clientWidth,1));
+function drawFront(t){
+  const P=pose(t), f=fs();
+  const seg=(s,lock)=>`<polygon points="${pts(s)}" fill="var(--mint)" fill-opacity=".85" stroke="var(--mintd)" stroke-width="1.4" stroke-linejoin="round"/>`;
+  const pin=(h,locked)=>`<circle cx="${h[0].toFixed(1)}" cy="${(-h[1]).toFixed(1)}" r="4.2" fill="var(--ink)" stroke="${locked?'var(--mintd)':'var(--bg)'}" stroke-width="${locked?3:1.5}"/>`;
+  let s=`<defs><radialGradient id="bg1" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="var(--hi)"/><stop offset=".55" stop-color="var(--steel)"/><stop offset="1" stop-color="var(--steel2)"/></radialGradient></defs>`;
+  s+=`<ellipse cx="0" cy="${R+26}" rx="${R+40}" ry="6" fill="var(--rule)"/>`;
+  s+=`<circle r="${R}" fill="url(#bg1)" stroke="var(--ink)" stroke-width="1.4"/>`;
+  s+=`<circle r="${R*0.28}" cx="${-R*0.2}" cy="${-R*0.22}" fill="var(--hi)" opacity=".6"/>`;
+  for(const m of [false,true]){
+    const g=m?mir:(a=>a);
+    s+=seg(g(P.s2))+seg(g(P.s1));
+    const h1=g([P.h1])[0],h2=g([P.h2])[0];
+    s+=pin(h1,P.u1>=1)+pin(h2,P.u2>=1);
+  }
+  const all=[...P.s1,...P.s2,...mir(P.s1),...mir(P.s2)].map(p=>p[0]);
+  const w=Math.max(...all)-Math.min(...all);
+  const h2=P.h2;
+  if(t>=0.98){
+    s+=`<text x="${(h2[0]).toFixed(0)}" y="${(-h2[1]-26).toFixed(0)}" text-anchor="middle" font-size="${f}">joint 2 locked</text>`;
+    s+=`<text x="${(-P.h1[0]-6).toFixed(0)}" y="${(-P.h1[1]-30).toFixed(0)}" text-anchor="middle" font-size="${f}">joint 1 locked</text>`;
+  }else if(t<=0.02){
+    s+=`<text x="${R+20}" y="${-R+4}" font-size="${f}">segments wrapped</text><text x="${R+20}" y="${-R+4+f*1.3}" font-size="${f}">round the body</text>`;
+  }
+  s+=`<text x="0" y="5" text-anchor="middle" font-size="${f}">body Ø 120</text>`;
+  front.innerHTML=s;
+  document.getElementById('span').innerHTML=`Width now <b>${Math.round(w)} mm</b>`;
+  const ph=document.getElementById('phase');
+  ph.innerHTML=t<=0.02?'<strong>Stowed.</strong> Both segments lie round the body: hover and launch shape.':t>=0.98?'<strong>Out and locked.</strong> Lift now presses every joint shut.':P.u2<=0?'Joint 1 swings out; segment 2 still folded under it.':'Joint 2 unfolds; both segments keep their curve.';
+}
+const dep=document.getElementById('dep');
+dep.addEventListener('input',()=>{stop();drawFront(dep.value/100)});
+let raf=0;
+function stop(){if(raf){cancelAnimationFrame(raf);raf=0;btn.textContent='Play'}}
+const btn=document.getElementById('play');
+btn.addEventListener('click',()=>{
+  if(raf){stop();return}
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){dep.value=dep.value>50?0:100;drawFront(dep.value/100);return}
+  const from=dep.value>=100?0:+dep.value, t0=performance.now(), dur=2600*(1-from/100)+200;
+  btn.textContent='Stop';
+  const step=now=>{const k=clamp((now-t0)/dur), v=from+(100-from)*k;dep.value=v;drawFront(v/100);raf=k<1?requestAnimationFrame(step):0;if(!raf)btn.textContent='Play'};
+  raf=requestAnimationFrame(step);
+});
+const roF=new ResizeObserver(()=>drawFront(dep.value/100));roF.observe(front);
+
+// plan view, nose up (svg y down)
+const plan=document.getElementById('plan');
+function drawPlan(){
+  const f=Math.max(9,14*480/Math.max(plan.clientWidth,1));
+  const wing=(m)=>{
+    const x=v=>v*m;
+    const s1=`${x(60)},-40 ${x(140)},-36 ${x(140)},108 ${x(60)},112`;
+    const s2=`${x(140)},-36 ${x(214)},-22 ${x(214)},96 ${x(140)},108`;
+    const c1=`${x(62)},62 ${x(138)},60 ${x(138)},106 ${x(62)},110`;
+    const c2=`${x(142)},60 ${x(212)},58 ${x(212)},94 ${x(142)},106`;
+    return `<polygon points="${s1}" fill="var(--steel)" stroke="var(--ink)" stroke-width="1.4" stroke-linejoin="round"/>
+<polygon points="${s2}" fill="var(--steel)" stroke="var(--ink)" stroke-width="1.4" stroke-linejoin="round"/>
+<polygon points="${c1}" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.2"/>
+<polygon points="${c2}" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.2"/>
+<line x1="${x(140)}" y1="-36" x2="${x(140)}" y2="108" stroke="var(--mintd)" stroke-width="2.5" stroke-dasharray="6 4"/>
+<line x1="${x(60)}" y1="-40" x2="${x(60)}" y2="112" stroke="var(--mintd)" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+  };
+  let s=wing(1)+wing(-1);
+  s+=`<path d="M-60,-100 C-60,-160 -30,-190 0,-190 C30,-190 60,-160 60,-100 L60,170 L-60,170 Z" fill="var(--steel)" stroke="var(--ink)" stroke-width="1.5"/>`;
+  s+=`<path d="M-26,-150 C-18,-172 -4,-178 6,-178" fill="none" stroke="var(--hi)" stroke-width="6" stroke-linecap="round" opacity=".8"/>`;
+  s+=`<rect x="-63" y="150" width="126" height="22" rx="3" fill="var(--steel2)" stroke="var(--ink)" stroke-width="1.4"/>`;
+  for(const v of [-34,34])s+=`<rect x="${v-3}" y="172" width="6" height="26" rx="2" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.2"/>`;
+  s+=`<rect x="-3" y="172" width="6" height="26" rx="2" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.2"/>`;
+  s+=`<text x="-177" y="-50" text-anchor="middle" font-size="${f}">segment 2</text><text x="-100" y="${132+f}" text-anchor="middle" font-size="${f}">segment 1</text>`;
+  s+=`<text x="${178}" y="${130}" text-anchor="middle" font-size="${f}">control surface</text>`;
+  s+=`<text x="${100}" y="${-62}" text-anchor="middle" font-size="${f}">joints</text>`;
+  s+=`<text x="${44}" y="${206}" font-size="${f}">exhaust vanes</text>`;
+  s+=`<text x="0" y="-120" text-anchor="middle" font-size="${f}">nose</text>`;
+  plan.innerHTML=s;
+}
+const roP=new ResizeObserver(drawPlan);roP.observe(plan);
+
+// four flight shapes, side views
+const craft=(out)=>`<g>
+<path d="M-18,-50 C-18,-74 -9,-86 0,-86 C9,-86 18,-74 18,-50 L18,64 L-18,64 Z" fill="var(--steel)" stroke="var(--ink)" stroke-width="1.4"/>
+<rect x="-20" y="60" width="40" height="12" rx="2" fill="var(--steel2)" stroke="var(--ink)" stroke-width="1.2"/>
+${out?`<path d="M18,-24 Q62,-14 74,8 L74,30 Q60,22 18,26 Z" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.2" opacity=".9"/><path d="M-18,-24 Q-62,-14 -74,8 L-74,30 Q-60,22 -18,26 Z" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.2" opacity=".55"/>`
+:`<rect x="17" y="-22" width="6" height="48" rx="3" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.2"/><rect x="-23" y="-22" width="6" height="48" rx="3" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.2"/>`}
+</g>`;
+const jet=`<path d="M-8,78 L0,104 L8,78" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="0" y1="76" x2="0" y2="104" stroke="var(--red)" stroke-width="2.5" stroke-linecap="round"/>`;
+const modes=[
+ ['Stowed','Segments wrapped round the body. Fits a tube or a bag; launch straight up.',0,false,false],
+ ['Hover','Stands on its fan. The exhaust vanes tilt the push to steer and hold it.',0,false,true],
+ ['Transition','Tips over toward level flight while the segments roll out and lock.',50,true,true],
+ ['Level flight','Wings out and locked, nose forward. Control surfaces on every segment.',90,true,true]];
+document.getElementById('modes').innerHTML=modes.map(([h,p,ang,out,thr])=>`<div class="mode"><h3>${h}</h3><svg viewBox="-110 -110 220 230" aria-label="${h}"><line x1="-100" y1="112" x2="100" y2="112" stroke="var(--rule)" stroke-width="2"/><g transform="rotate(${ang})">${craft(out)}${thr?jet:''}</g></svg><p>${p}</p></div>`).join('');
+
+// joint detail
+document.getElementById('joint').innerHTML=`
+<rect x="30" y="80" width="200" height="44" rx="6" fill="var(--steel)" stroke="var(--ink)" stroke-width="1.5"/>
+<rect x="233" y="80" width="200" height="44" rx="6" fill="var(--mint)" stroke="var(--mintd)" stroke-width="1.5"/>
+<rect x="226" y="80" width="14" height="10" fill="var(--red)"/>
+<circle cx="232" cy="124" r="8" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/>
+<path d="M232,140 q10,8 0,16 q-10,8 0,16" fill="none" stroke="var(--ink)" stroke-width="2"/>
+<line x1="400" y1="200" x2="400" y2="134" stroke="var(--red)" stroke-width="3"/><path d="M392,146 L400,132 L408,146" fill="none" stroke="var(--red)" stroke-width="3" stroke-linejoin="round"/>
+<path d="M232,40 L232,72" stroke="var(--ink)" stroke-width="1.2"/>
+<text x="232" y="34" text-anchor="middle" font-size="15">stop faces pressed together</text>
+<text x="252" y="150" font-size="15">hinge pin, bottom skin</text>
+<text x="252" y="176" font-size="15">spring latch</text>
+<text x="390" y="222" text-anchor="end" font-size="15">lift on the outer segment</text>
+<text x="130" y="108" text-anchor="middle" font-size="15">segment 1</text>
+<text x="333" y="108" text-anchor="middle" font-size="15">segment 2</text>`;
+
+// bottom view: deployed wings round the duct, fan blades, vanes
+const below=document.getElementById('below');
+function drawBelow(){
+  const P=pose(1), f=Math.max(9,14*480/Math.max(below.clientWidth,1));
+  const flip=a=>a.map(p=>[p[0],-p[1]]);
+  let s='';
+  for(const m of [false,true]){const g=m?(a=>flip(mir(a))):(a=>flip(a));s+=`<polygon points="${pts(g(P.s1))}" fill="var(--mint)" fill-opacity=".85" stroke="var(--mintd)" stroke-width="1.4"/><polygon points="${pts(g(P.s2))}" fill="var(--mint)" fill-opacity=".85" stroke="var(--mintd)" stroke-width="1.4"/>`}
+  s+=`<circle r="${R}" fill="var(--steel2)" stroke="var(--ink)" stroke-width="1.5"/><circle r="${R-6}" fill="var(--panel)" stroke="var(--ink)" stroke-width="1"/>`;
+  for(let k=0;k<12;k++){const a=k*30;s+=`<line x1="${(at(14,a)[0]).toFixed(1)}" y1="${(at(14,a)[1]).toFixed(1)}" x2="${(at(R-7,a)[0]).toFixed(1)}" y2="${(at(R-7,a)[1]).toFixed(1)}" stroke="var(--steel2)" stroke-width="2"/>`}
+  for(let k=0;k<7;k++){const a=k*360/7;const p=at(40,a),q=at(40,a+28);s+=`<path d="M0,0 Q${p[0].toFixed(1)},${p[1].toFixed(1)} ${q[0].toFixed(1)},${q[1].toFixed(1)}" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>`}
+  s+=`<circle r="12" fill="var(--ink)"/>`;
+  for(const a of [0,90,180,270]){const p=at(18,a),q=at(R-8,a);s+=`<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="var(--mintd)" stroke-width="5" stroke-linecap="round"/>`}
+  s+=`<text x="0" y="${R+24}" text-anchor="middle" font-size="${f}">duct, fan, movable vanes</text>`;
+  below.innerHTML=s;
+}
+const roB=new ResizeObserver(drawBelow);roB.observe(below);
+}
+</script>
+</body>
+</html>

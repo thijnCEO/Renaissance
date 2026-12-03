@@ -9,4 +9,4 @@
   `CHANGELOG.md`; `npm test`; commit; push to `main`. Measure before claiming; check in the browser before saying it works.
 - **Where things are:** vision/rules `docs/HANDOFF_PROMPT.md`; exact state `HANDOFF.md` §0; plan `docs/plan.md`;
   sessions `docs/SESSIONS.md`; long sessions hand off with the `handoff` skill (`.claude/skills/handoff/`).
-- **Current handoff:** `docs/handoffs/2026-12-02-components.md` (real components; spec `docs/specs/components.md`), then `docs/handoffs/2026-12-02-full-plan.md`. Ship a finished step with `scripts/ship.sh "message"`. Speed and tool checks in a real browser: `docs/bench/`.
+- **Current handoff:** `docs/handoffs/2026-12-03-rollout-tailsitter.md` (Play speed, lines, springs, then the owner's roll-out tail-sitter; spec `docs/specs/rollout-tailsitter.md`). Components plan `docs/specs/components.md`; full plan `docs/handoffs/2026-12-02-full-plan.md`. Ship a finished step with `scripts/ship.sh "message"`. Speed and tool checks in a real browser: `docs/bench/`.

@@ -871,3 +871,54 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 > Continue the Humboldt drone. Read docs/handoffs/2026-12-02-building-tools-and-speed.md (the Humboldt lines) and the last "(Humboldt session)" entries in docs/PROMPT_LOG.md. Restore the moving wing 2 from git 630081a, fix its swing in Play, then build the over-centre linkage lock from parts and test it.
 
 **Interpretation:** undo the bonded lock (#118), make the servo swing land where the "out" build has wing 2, then the linkage lock of #119/#120 from real parts, tested with the servo off. **Found:** the swing itself worked; the #115 test ran one `advance(3)`, which Play caps at 512 steps (0.27 s), so it measured mid-swing. The real fault: with nothing to stop it the MG996R overshot to 82° (its range is 60°) and rocked ~2 s. **Outcome:** wing 2 on a 608 ball bearing at its base; a real MG996R (catalogue part, shaft down, case glued under the main wing) turns a 50 mm PLA crank; a 39 mm PLA rod to a PLA arm 25 mm behind wing 2's hinge; out = crank and rod 4° past straight, crank tail on a PLA stop under the servo case. Geometry solved in code (rod length so 4° past straight = 60°; crank sweep 48°, inside the servo's 60°). Measured in Play: swing lands at 59.7° (peak 60.6°); servo off, 20 N pushing each wing 2 aft: 1.0° worst; the same build 10° short of straight folds 60°; servo pulls it home. **Engine:** at the normal step the four pins in a loop gave way (servo shaft slid 2.7 mm, folded under 3 N); `runtime.ts` now runs 8 substeps when devices close a loop (`hasLoop`, `LOOP_FINER`): holds 20 N. Costs speed on the Humboldt (≈ 0.8 → 4.9 s of computing per simulated second in Node). Mass 1.50 kg empty (+2 servos); balance point moved to x ≈ −131 mm, cargo rail moved there.
+
+### 122 (Humboldt session)
+> I have another question. Let's say I want kind of like a curved wing instead of flat fixed. And I want it in segments so it can roll out. Like normally it wraps around the body and then it rolls out in segments. Is that possible? With like a over center hinge lock or something.
+
+**Answer (no code):** possible; precedents wrap-around rocket fins, tube-launched drones, tape-spring booms. Advised against an over-centre lock per joint: hinge on the bottom skin + stop faces on the top skin lets lift lock each joint; a latch for loads from above; one line from one servo to roll out. Flagged: span won't wrap round the Humboldt's 110 mm body.
+
+### 123 (Humboldt session)
+> Not this drone
+
+**Interpretation:** a new, separate aircraft; body sized to the wing.
+
+### 124 (Humboldt session)
+(sketch: dome-nosed body, wing tiers on both sides, a ducted fan seen from below; saved as `docs/specs/rollout/owner-sketch.png`)
+> Just a concept. A dome rocket shape. I can draw it a little bit
+>
+> Each segment will have control surfaces
+>
+> I want an incredibly maneuverable drone
+
+**Answer (no code):** agility from exhaust vanes in the fan (thrust vectoring), thrust > weight, short span, mass in the middle; against it: stacked tiers block each other, servos out on segments add roll inertia, joints loaded both ways.
+
+### 125 (Humboldt session)
+> Bottom is basically bottom view
+
+**Interpretation:** lower drawing = view from below into the duct.
+
+### 126 (Humboldt session)
+> Give me an illustration first in artifacts
+
+**Outcome:** illustration page (`docs/specs/rollout/illustration.html`; artifact, owner-only).
+
+### 127 (Humboldt session)
+> No so when it's flying horizontal there's 2 wings segment
+
+**Interpretation:** tail-sitter; in level flight 2 segments per side. Illustration built on that.
+
+### 128 (Humboldt session)
+> What if we don't use servos but just lines. Tethers. Also for control services. What if they're in the main body
+> > Now here's the nice part. Outside the body we can cut shapes into it having an interchangeable body for perhaps a payload carried by the wings, when folded out
+
+**Answer (no code):** lines still need a puller (servo/winch) but it moves into the body: less roll inertia. Lines crossing a joint over a pulley centred on the hinge pin keep the surface still while folding; pull-pull loops; Dyneema. Wing-root ring as structure, swappable modules; payload near the balance point; open recesses add drag. Asked: payload inside the module or hung from the wing roots (unanswered).
+
+### 129 (Humboldt session)
+> Spring loads. When wings are covered they remain pressed against it, when wings are out springs bring covers up to the surface
+
+**Answer (no code):** works and kicks the roll-out; needs a stop lip (suction pulls covers out), spring > air pressure × area (~7 N for 150 × 80 mm at 30 m/s), chamfered cover edge so a folding segment can't jam on a stuck cover.
+
+### 130 (Humboldt session)
+> Well no I want you to build the app. /handoff with what was planned but also this. I want to build it. Play is also incredibly slow still on complex builds
+
+**Outcome:** handoff `docs/handoffs/2026-12-03-rollout-tailsitter.md`, spec `docs/specs/rollout-tailsitter.md` (Play speed first, then lines, springs, the tail-sitter from parts).

@@ -2,6 +2,13 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (session 12)
+- **The tail-sitter's wings can now start stowed** (new example "Roll-out tail-sitter — wings stowed"): each joint turned 60° down, both segments lying round the ring 0.5 mm off it.
+  - **New: a fold spring in every wing joint** (a small torsion spring on the pin, 0.5 mm music wire, 4 coils). Why? Stowed and level, nothing kept the outer segment against the body: its weight hangs a little inboard of its pin, so it swung 14° out like a pendulum. The spring keeps it in with twice that pull. It also means: let the roll-out line go and the springs wrap the wing round the body by themselves; the line pulls against them to roll it out (next step).
+  - With no lock, the wing's own weight plus these springs now folds it exactly to the stowed position (60° at each joint). The locks still hold 2 N from above (latch ≤ 1.6°, over-centre ≤ 0.7°).
+  - The spring latch got a rest under its arm, so with no catch there (stowed, or on the way out) its spring can't turn the hook lower than "locked".
+  - The ring is 1 mm wider than the wing each side. Why? With flush ends the stowed segment's end faces lie in the ring's end planes, and the overlap check counted touching faces in one plane as an overlap (a false alarm in the checker, noted to fix).
+
 ## [Unreleased] — 2026-12-03 (session 11)
 - **Play no longer stops while the air works things out.** The slow parts of the air — turning a part's surface into panels (up to 5 s) and working out the flow round it for a new direction (about half a second) — now run in 2 to 4 helper threads beside Play. Play keeps going; until the answer is back, that part gets the simpler per-face push (the air hitting each face). Measured on the built site with the Humboldt dropping and swinging its wings out: 4.4 × more simulated time in the same 41 s, and the 10-second freezes are gone. All tests give the same answers (they still work everything out on the spot).
   - Why? The helpers use the computer's other cores, which sat idle before. On a 4-core machine that is 2 helpers, on 6 or more cores 4.

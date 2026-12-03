@@ -27,6 +27,8 @@ import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Proje
 
 export type WingLock = 'none' | 'latch' | 'overcentre';
 export interface RolloutOptions {
+  /** 'out' (level flight, joints shut) or 'stowed' (each joint turned 60° down, the segments wrapped round the ring) */
+  wings?: 'out' | 'stowed';
   /** what holds each wing joint against a push from above */
   lock?: WingLock;
   /** the locks turned to "open" (as a release line would): the latch's hook lifted 12° clear of its catch (something must
@@ -44,11 +46,12 @@ const part = (p: Project, x: Partial<Part> & Pick<Part, 'id' | 'name' | 'shape'>
 export const ROLLOUT = { RB: 60, RING: 3, GAP: 0.5, T: 6, BEND: 60, CHORD: 150, H0: 300, XW: 40, ROOT_DEG: 60 };
 
 export function rolloutExample(o: RolloutOptions = {}): Project {
-  const { lock = 'none', release = false } = o;
+  const { lock = 'none', wings = 'out' } = o;
+  const stowed = wings === 'stowed', release = !stowed && !!o.release;
   const { RB, RING, GAP, T, BEND, CHORD, H0, XW, ROOT_DEG } = ROLLOUT;
   const D = Math.PI / 180;
   const p = emptyProject();
-  p.name = `Roll-out tail-sitter — wings out, ${lock === 'none' ? 'no lock' : lock === 'latch' ? 'spring latches' : 'over-centre locks'}`;
+  p.name = `Roll-out tail-sitter — wings ${wings}, ${lock === 'none' ? 'no lock' : lock === 'latch' ? 'spring latches' : 'over-centre locks'}`;
   let n = 0;
   const fuse = (a: string, b: string, w: [number, number, number], kind: 'fused' | 'bonded' = 'fused') => (p.joints ??= []).push({ id: `j${n++}`, a, b, kind, point: worldToLocal(p.nodes, a, w) });
   const dirToLocal = (a: string, d: [number, number, number]) => m3.mulVec(m3.transpose(worldTransform(p.nodes, a).R), d);
@@ -63,9 +66,10 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
   // the test stand: a fixed post under the body (Play holds the body still, so only the wings move)
   part(p, { id: 'stand', name: 'Test stand (fixed)', materialId: 'birch-ply', anchored: true, shape: { kind: 'box', width: 40, height: H0 - RB, depth: 40, fillet: 0 }, position: [-60, (H0 - RB) / 2, 0] });
   fuse('stand', 'body', [-60, H0 - RB, 0], 'bonded');
-  // the wing-root ring: solid PLA, round the body where the wings sit
+  // the wing-root ring: solid PLA, round the body where the wings sit; 1 mm wider than the wing each side (with ends
+  // flush, the stowed segment's end faces lie in the ring's end planes and the overlap check counts them as overlapping)
   const RR = RB + RING;
-  part(p, { id: 'ring', name: 'Wing-root ring (PLA)', shape: { kind: 'cylinder', radius: RR, length: CHORD }, shell: { hollow: true, wall: RING, openEnds: true }, position: [XW, H0, 0], rotation: [0, 0, 90] });
+  part(p, { id: 'ring', name: 'Wing-root ring (PLA)', shape: { kind: 'cylinder', radius: RR, length: CHORD + 2 }, shell: { hollow: true, wall: RING, openEnds: true }, position: [XW, H0, 0], rotation: [0, 0, 90] });
   fuse('body', 'ring', [XW, H0 + RB, 0], 'bonded');
 
   // ── cross-section geometry (z out along the right wing, y up; mm from the body's centre line)
@@ -103,12 +107,21 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
     part(p, { id: `fit${S}`, name: `Wing root fitting ${nm} (PLA)`, shape: { kind: 'profile', length: CHORD, outline: outline(ft) }, position: [XW, H0, 0], rotation: [0, -90, 0] });
     fuse('ring', `fit${S}`, at(RR * Math.cos((aTop + aPin) / 2), RR * Math.sin((aTop + aPin) / 2)));
     const pieces = [`fit${S}`];
+    /** which piece each part rides with (0 = root fitting, 1, 2 = segments): stowing turns them together */
+    const rides = new Map<string, number>([[`fit${S}`, 0]]);
     for (let k = 0; k < 2; k++) {
       const id = `seg${S}${k + 1}`, za = P0[0] + k * c;
       part(p, { id, name: `Wing segment ${k + 1} ${nm} (LW-PLA, curved)`, materialId: 'lw-pla', shape: { kind: 'profile', length: CHORD, outline: outline(segment(za)) }, position: [XW, H0, 0], rotation: [0, -90, 0] });
       // the joint's pin at the bottom skin, through the inner corner both pieces share
       pin(`pin${S}${k}`, pieces[k], id, at(za, y0));
+      // the fold spring on that pin: it turns the outboard piece down (folds the joint). Why: stowed, nothing else keeps the
+      // outer segment against the ring (level, its weight swings it 14° out like a pendulum), and with the line let out
+      // the springs wrap the wing round the body by themselves; the roll-out line works against them. Music wire Ø 0.5 mm,
+      // 10 mm across (fits over the 8 mm pin), 4 coils: 5.3 mN·m per radian. Wound 50° stowed (4.7 mN·m, twice the
+      // outer segment's swing-out pull), 110° out (10 mN·m, half of what bends it for good).
+      (p.torsions ??= []).push({ id: `fold${S}${k}`, name: `Fold spring ${nm} ${k + 1}`, wire: 'music-wire', d: 0.5, OD: 10, coils: 4, a: pieces[k], b: id, point: worldToLocal(p.nodes, pieces[k], at(za, y0)), axis: dirToLocal(pieces[k], [side, 0, 0]), wind: stowed ? 50 : 110, hooked: true });
       pieces.push(id);
+      rides.set(id, k + 1);
     }
     // the top of the piece inboard / outboard of joint k at z
     const topL = (k: number, z: number) => (k === 0 ? fitTop() : segTop(P0[0] + (k - 1) * c, z));
@@ -119,9 +132,10 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
       const base = Math.min(top(zc - w / 2), top(zc + w / 2), top(zc)) - 0.3;
       part(p, { id, name, shape: { kind: 'box', width: x1 - x0, height: y - base, depth: w, fillet: 0 }, position: at(zc, (base + y) / 2, XW + (x0 + x1) / 2) });
       fuse(on, id, at(zc, top(zc), XW + (x0 + x1) / 2));
+      rides.set(id, pieces.indexOf(on));
     };
-    const box = (id: string, name: string, z0: number, z1: number, y0b: number, y1b: number, x0: number, x1: number) =>
-      part(p, { id, name, shape: { kind: 'box', width: x1 - x0, height: y1b - y0b, depth: z1 - z0, fillet: 0 }, position: at((z0 + z1) / 2, (y0b + y1b) / 2, XW + (x0 + x1) / 2) });
+    const box = (id: string, name: string, ride: number, z0: number, z1: number, y0b: number, y1b: number, x0: number, x1: number) =>
+      rides.set(id, ride) && part(p, { id, name, shape: { kind: 'box', width: x1 - x0, height: y1b - y0b, depth: z1 - z0, fillet: 0 }, position: at((z0 + z1) / 2, (y0b + y1b) / 2, XW + (x0 + x1) / 2) });
 
     /** turn a part about the chord-wise axis through q (z, y), anticlockwise seen with the wing going right */
     const turn = (id: string, q: [number, number], th: number) => {
@@ -134,9 +148,9 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
       const zj = P0[0] + k * c, yd = y0 + DECK, L = `${S}${k}`;
       const Q: [number, number] = [zj - 8, yd - 3.5];   // the pawl's pin: level with the middle of where hook meets catch
       // pawl (one PLA piece): arm over the joint, a lug down to its pin, a hook down behind the catch; x 0…4 of the chord
-      box(`pawl${L}`, `Latch pawl ${nm} ${k + 1} (PLA)`, zj - 19, zj + 16, yd, yd + 3, -2, 2);
-      box(`pawlLug${L}`, `Latch pawl ${nm} ${k + 1}: pin lug`, zj - 10, zj - 6, yd - 5.5, yd, -2, 2);
-      box(`pawlHook${L}`, `Latch pawl ${nm} ${k + 1}: hook`, zj + 12 + SHUT, zj + 15, yd - 5, yd, -2, 2);
+      box(`pawl${L}`, `Latch pawl ${nm} ${k + 1} (PLA)`, k, zj - 19, zj + 16, yd, yd + 3, -2, 2);
+      box(`pawlLug${L}`, `Latch pawl ${nm} ${k + 1}: pin lug`, k, zj - 10, zj - 6, yd - 5.5, yd, -2, 2);
+      box(`pawlHook${L}`, `Latch pawl ${nm} ${k + 1}: hook`, k, zj + 12 + SHUT, zj + 15, yd - 5, yd, -2, 2);
       fuse(`pawl${L}`, `pawlLug${L}`, at(zj - 8, yd, XW));
       fuse(`pawl${L}`, `pawlHook${L}`, at(zj + 13.5, yd, XW));
       // the pawl's pin post on the inboard piece, beside the lug (x 2.2…6.2)
@@ -145,6 +159,9 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
       // the catch on the outboard piece: its outboard face meets the hook's inboard face
       post(`catch${L}`, `Latch catch ${nm} ${k + 1} (PLA)`, pieces[k + 1], (z) => topR(k, z), zj + 10, 4, yd - 2, -2, 2);
       // the spring seat on the inboard piece under the pawl's tail; the spring pushes the tail up = the hook down
+      // the pawl's rest: a post under the arm just inboard of the joint, so the spring can't turn the hook lower than
+      // "locked" when no catch is there (stowed, or the wing still on its way out)
+      post(`pawlStop${L}`, `Latch pawl rest ${nm} ${k + 1} (PLA)`, pieces[k], (z) => topL(k, z), zj - 3, 4, yd - SHUT, -2, 2);
       post(`seat${L}`, `Latch spring seat ${nm} ${k + 1} (PLA)`, pieces[k], (z) => topL(k, z), zj - 16, 5, yd - 10, -2, 2);
       // a small music-wire spring: Ø 0.4 mm wire, 4 mm across, 8 coils, 12 mm long; fitted at 10 mm (≈ 1.8 N)
       (p.springs ??= []).push({ id: `spring${L}`, name: `Latch spring ${nm} ${k + 1}`, wire: 'music-wire', d: 0.4, OD: 4, total: 8, free: 12, ends: 'closed-ground', a: { part: `seat${L}`, point: worldToLocal(p.nodes, `seat${L}`, at(zj - 16, yd - 10)) }, b: { part: `pawl${L}`, point: worldToLocal(p.nodes, `pawl${L}`, at(zj - 16, yd)) } });
@@ -160,7 +177,14 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
       const zj = P0[0] + k * c, yt = y0 + DECK, L = `${S}${k}`, LC = 13, PAST = 4 * D;
       const Q: [number, number] = [zj - 4, yt], W: [number, number] = [zj + 10, yt];
       const tipAt = (past: number): [number, number] => [Q[0] - LC * Math.cos(past), Q[1] - LC * Math.sin(past)];
-      const C = tipAt(release ? -PAST : PAST);
+      // stowed: the joint stands 60° open, so the outboard post (W) has swung down about the joint's pin; the crank sits
+      // where crank and rod reach it, on the side the released crank swings to (above the line from its pin to W)
+      const Lr = Math.hypot(W[0] - tipAt(PAST)[0], W[1] - tipAt(PAST)[1]);
+      const Wo: [number, number] = stowed ? (() => { const dz = W[0] - zj, dy = W[1] - y0, t = -BEND * D; return [zj + dz * Math.cos(t) - dy * Math.sin(t), y0 + dz * Math.sin(t) + dy * Math.cos(t)]; })() : W;
+      const C: [number, number] = !stowed ? tipAt(release ? -PAST : PAST) : (() => {
+        const dz = Wo[0] - Q[0], dy = Wo[1] - Q[1], d = Math.hypot(dz, dy), a = (LC * LC - Lr * Lr + d * d) / (2 * d), h = Math.sqrt(LC * LC - a * a);
+        return [Q[0] + (a * dz - h * dy) / d, Q[1] + (a * dy + h * dz) / d];
+      })();
       // posts: inboard at x −6.2…−2.2, outboard at x 6.4…10.4; crank at x −2…2, rod at x 2.2…6.2
       post(`postA${L}`, `Lock post ${nm} ${k + 1} inboard (PLA)`, pieces[k], (z) => topL(k, z), Q[0], 5, yt + 2.5, -6.2, -2.2);
       post(`postB${L}`, `Lock post ${nm} ${k + 1} outboard (PLA)`, pieces[k + 1], (z) => topR(k, z), W[0], 5, yt + 2.5, 6.4, 10.4);
@@ -171,7 +195,9 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
         part(p, { id, name, shape: { kind: 'box', width: x1 - x0, height: 3, depth: len, fillet: 0 }, position: at(mid[0], mid[1], XW + (x0 + x1) / 2), rotation: [(-ang / D) * side, 0, 0] });
       };
       link(`crank${L}`, `Lock crank ${nm} ${k + 1} (PLA)`, Q, C, -2, 2);
-      link(`rod${L}`, `Lock rod ${nm} ${k + 1} (PLA)`, C, W, 2.2, 6.2);
+      link(`rod${L}`, `Lock rod ${nm} ${k + 1} (PLA)`, C, Wo, 2.2, 6.2);
+      // both links are placed in the inboard piece's frame (the rod's far end at the swung-down post), so they ride with it
+      rides.set(`crank${L}`, k); rides.set(`rod${L}`, k);
       // the stop under the locked crank's end (1 mm beyond its tip pin), on the inboard piece
       const Cl = tipAt(PAST), u = [(Cl[0] - Q[0]) / LC, (Cl[1] - Q[1]) / LC], dn = [-u[1], u[0]];   // along the crank, toward its underside
       const sp: [number, number] = [Cl[0] + u[0] * 1 + dn[0] * 1.5, Cl[1] + u[1] * 1 + dn[1] * 1.5];
@@ -180,12 +206,20 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
       // without it a sudden pull slams the 0.3 g crank onto its stop, it bounces back (PLA on PLA) over in-line, and the
       // lock lets go (found in session 11 with a 2 N push from above). Same small spring as the latch: 12 → 10 mm, ≈ 1.8 N.
       const ke: [number, number] = [Q[0] - u[0] * 3, Q[1] - u[1] * 3 - 1.5];          // the crank's underside, 3 mm past its pin
+      // the spring's end on the crank where the crank really is (stowed: swung round, so the spring is stretched)
+      const uc = [(C[0] - Q[0]) / LC, (C[1] - Q[1]) / LC], kc: [number, number] = stowed ? [Q[0] - uc[0] * 3 - uc[1] * 1.5, Q[1] - uc[1] * 3 + uc[0] * 1.5] : ke;
       const seatTop = ke[1] - 10;
       post(`keeperSeat${L}`, `Lock keeper-spring seat ${nm} ${k + 1} (PLA)`, pieces[k], (z) => topL(k, z), ke[0], 2, seatTop, -2, 2);
-      (p.springs ??= []).push({ id: `keeper${L}`, name: `Lock keeper spring ${nm} ${k + 1}`, wire: 'music-wire', d: 0.4, OD: 4, total: 8, free: 12, ends: 'closed-ground', a: { part: `keeperSeat${L}`, point: worldToLocal(p.nodes, `keeperSeat${L}`, at(ke[0], seatTop)) }, b: { part: `crank${L}`, point: worldToLocal(p.nodes, `crank${L}`, at(ke[0], ke[1])) } });
+      (p.springs ??= []).push({ id: `keeper${L}`, name: `Lock keeper spring ${nm} ${k + 1}`, wire: 'music-wire', d: 0.4, OD: 4, total: 8, free: 12, ends: 'closed-ground', a: { part: `keeperSeat${L}`, point: worldToLocal(p.nodes, `keeperSeat${L}`, at(ke[0], seatTop)) }, b: { part: `crank${L}`, point: worldToLocal(p.nodes, `crank${L}`, at(kc[0], kc[1])) } });
       pin(`pinQ${L}`, `postA${L}`, `crank${L}`, at(Q[0], Q[1]));
       pin(`pinC${L}`, `crank${L}`, `rod${L}`, at(C[0], C[1]));
-      pin(`pinW${L}`, `postB${L}`, `rod${L}`, at(W[0], W[1]));
+      pin(`pinW${L}`, `postB${L}`, `rod${L}`, at(W[0], W[1]));   // on the post where it stands now; the post turns later
+    }
+    // stowed: everything outboard of the root pin turns 60° down about it, then everything outboard of the middle pin
+    // another 60° about that pin (now at the ring's side, level with the body's centre): the segments lie on the ring
+    if (stowed) {
+      for (const [id, k] of rides) if (k >= 1) turn(id, P0, -BEND * D);
+      for (const [id, k] of rides) if (k >= 2) turn(id, [r, 0], -BEND * D);
     }
   }
   p.environment.airspeed = 0;

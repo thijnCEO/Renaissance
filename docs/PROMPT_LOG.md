@@ -962,3 +962,8 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > build me a showcase of all the simple mechanisms please like over centre hinge lock, 4 bar, 2 bar, gears, energy reversal, whatever. i need to learn
 
 **Interpretation:** a set of examples, one per simple mechanism (lever, two-bar arm, four-bar, slider-crank, over-centre lock, over-centre spring snap = "energy reversal" (guess, to confirm), cam, ratchet, pulleys, gears), each built from parts and moving by physics, with a plain-language card to learn from. **Outcome:** spec `docs/specs/mechanisms-showcase.md`, handoff `docs/handoffs/2026-12-03-mechanisms-showcase.md`; a fresh session builds it (session 11's context was full). Gears don't exist yet: that session builds them from tooth outlines and measures.
+
+### Session 12 start (cloud, scheduled task, no new owner prompt)
+> Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-rollout-by-line.md first, then the spec and HANDOFF.md §0 parts it points to. Task: plan step 5 of docs/specs/rollout-tailsitter.md on rolloutExample (src/app/rollout.ts): a stowed pose, roll-out by a line from a winch drum in the body, locks that engage by themselves (hook ramp; crank pushed over in-line), release lines; then the control surfaces (pull-pull), step 6 covers, step 7 payload. […]
+
+**Interpretation:** do plan step 5 in small shipped pieces: (5a) stowed pose, (5b) roll-out line on a winch drum, (5c) locks that engage by themselves, (5d) release lines, (5e) control surfaces by pull-pull lines; then steps 6 and 7. **Outcome so far:** (5a) done: `wings: 'stowed'` and a fold spring in every joint (found: stowed and level, the outer segment swings 14° out under its own weight with nothing holding it).

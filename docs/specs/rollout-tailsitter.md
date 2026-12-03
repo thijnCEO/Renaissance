@@ -85,7 +85,7 @@ ship with `scripts/ship.sh "message"` (main → `deploy`). Log prompts, HANDOFF 
    preload, solid length; known answer: rate and period of a mass on it vs the formula and a maker's catalogue spring.
 4. ~~**Tail-sitter from parts**~~ **done** (session 11, `src/app/rollout.ts`, both locks; HANDOFF §0) (`rolloutExample`): body + dome, wing-root ring, 2 curved segments per side on hinge pins
    with top stop faces, latch; test: lift-direction push holds with no actuator, push from above opens unless latched.
-5. Roll-out by line from a servo/winch in the body; lines over hinge-axis pulleys to each control surface (pull-pull);
+5. (session 12: 5a stowed pose + fold springs done — HANDOFF §0) Roll-out by line from a servo/winch in the body; lines over hinge-axis pulleys to each control surface (pull-pull);
    test: surface angle unchanged (± 0.5°) while the wing rolls out; surface throw from the body servo.
 6. Spring covers in the recesses with stop lips; test: flush when out, held flush at 30 m/s, pressed in when stowed.
 7. Swappable payload modules bolted to the ring; balance point readout per module.

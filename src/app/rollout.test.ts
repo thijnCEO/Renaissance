@@ -14,15 +14,17 @@ beforeAll(async () => { await initPhysics(); });
 /** Body held in its stand, gravity on; a steady push `up` (N, + = the way lift pushes) on each outer segment for 1 s.
  *  Returns how far each joint stands open (deg; + = the outer piece turned down, 0 = faces shut), the most seen, and the
  *  computing time. */
-function hold(lock: WingLock, up: number, release = false) {
-  const scene = buildSimScene(rolloutExample({ lock, release }));
+function hold(lock: WingLock, up: number, release = false, wings: 'out' | 'stowed' = 'out', steps = 500) {
+  const scene = buildSimScene(rolloutExample({ lock, release, wings }));
   const sim = new Simulation(scene, { gravity: 9.80665, ground: true });
   const B = (id: string) => scene.bodyOfPart.get(id)!;
   const ang = (a: string, b: string) => (new THREE.Euler().setFromQuaternion(sim.bodyRotation(B(a)).clone().invert().multiply(sim.bodyRotation(B(b))), 'XYZ').x * 180) / Math.PI;
   const open = () => [ang('fitR', 'segR1'), ang('segR1', 'segR2'), -ang('fitL', 'segL1'), -ang('segL1', 'segL2')];
   const t0 = performance.now();
   let most = -Infinity;
-  for (let i = 0; i < 500; i++) {
+  const tip = () => sim.bodyState(B('segR2')).pos.map((x) => x * 1000);
+  const tip0 = tip();
+  for (let i = 0; i < steps; i++) {
     for (const s of ['segR2', 'segL2']) sim.push(B(s), [0, up * 0.002, 0]);
     // released latch: its release line holds the pawls up against their springs (8 N up on each: the spring stiffens as the pawl lifts)
     // (pushed up, and the piece it sits on pushed down as hard: a pull between the two, adding nothing to the wing's load)
@@ -33,11 +35,12 @@ function hold(lock: WingLock, up: number, release = false) {
     sim.advance(0.002);
     most = Math.max(most, ...open());
   }
-  const out = { open: open(), most, ms: performance.now() - t0, warnings: scene.warnings };
+  const out = { open: open(), most, moved: Math.hypot(...tip().map((x, i) => x - tip0[i])), ms: performance.now() - t0, warnings: scene.warnings };
   sim.dispose();
   return out;
 }
-const say = (label: string, r: ReturnType<typeof hold>) => REPORT && console.log(`${label}: joints ${r.open.map((x) => x.toFixed(2)).join(' / ')}°, most ${r.most.toFixed(2)}°, ${(r.ms / 1000).toFixed(1)} s computing per simulated s`);
+const log = (s: string) => REPORT && (globalThis as unknown as { process: { stdout: { write(s: string): void } } }).process.stdout.write(s + "\n");
+const say = (label: string, r: ReturnType<typeof hold>) => log(`${label}: joints ${r.open.map((x) => x.toFixed(2)).join(' / ')}°, most ${r.most.toFixed(2)}°, ${(r.ms / 1000).toFixed(1)} s computing per simulated s`);
 
 describe('roll-out tail-sitter from parts (#122–#131)', () => {
   it('every version is clean: nothing overlaps unless joined, no warnings', () => {
@@ -45,6 +48,25 @@ describe('roll-out tail-sitter from parts (#122–#131)', () => {
       const p = rolloutExample({ lock, release });
       expect(splitJoined(p, checkInterference(p)).overlaps).toEqual([]);
       expect(buildSimScene(p).warnings).toEqual([]);
+    }
+  });
+
+  it('stowed (each joint 60° open, segments round the ring), every version is clean', () => {
+    for (const lock of ['none', 'latch', 'overcentre'] as const) {
+      const p = rolloutExample({ lock, wings: 'stowed' });
+      expect(splitJoined(p, checkInterference(p)).overlaps).toEqual([]);
+      expect(buildSimScene(p).warnings).toEqual([]);
+    }
+  });
+
+  // (angles are measured from the pose Play starts in, so here 0 = still 60° open)
+  it('stowed, the wings stay put under their own weight: each joint turns < 2°, the tip moves < 1 mm', { timeout: 300000 }, () => {
+    for (const lock of ['none', 'latch', 'overcentre'] as const) {
+      const r = hold(lock, 0, false, 'stowed', 250);
+      say(`stowed, ${lock}`, r);
+      log(`  tip moved ${r.moved.toFixed(2)} mm`);
+      for (const a of r.open) expect(Math.abs(a)).toBeLessThan(2);
+      expect(r.moved).toBeLessThan(1);
     }
   });
 

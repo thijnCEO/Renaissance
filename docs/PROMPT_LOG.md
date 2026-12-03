@@ -1101,3 +1101,8 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 (#149 and #150 are logged verbatim above; the orchestrator added plan step 0 "Crash first" to `docs/specs/engine-track.md` and gave this track the chain.test.ts build fix, the Inspector Mass fix and the air-readout cache key.)
 
 **Interpretation:** step 0 before going on: find why Play said "The physics stopped unexpectedly." on the tube-in-tube build, fix it and make the message say the real reason; then the three small fixes in this track's files. **Outcome:** the tubes were innocent; the page had been open across a deploy, which deleted the old build's files, so the physics thread couldn't load (reproduced in a real browser). Deploys now keep the last 10 builds' files; a thread that can't start says why (reload; the model comes back); errors in the running loop and the air helpers keep their reason. Inspector Mass now uses the real solid (drilled plate: was 1.8 % heavy, now exact); air readout cache counts sections; build fix shipped.
+
+### 151
+> make sure to keep a hndoff prompt ready in case i run out of usage. and commits etc
+
+**Interpretation:** at any moment a new session must be able to take over: keep paste-ready prompts current, and make sure every session commits and pushes its work as it goes, so nothing lives only in a session. **Outcome:** `docs/RESUME.md` with three paste-ready prompts (orchestrator, engine track, tools track) + the state at the last update, linked from `CLAUDE.md`; the orchestrator updates it after each round. Both tracks told to commit + push after every finished step (they ship with `scripts/ship.sh`), to keep their handoff's "Next step" and `HANDOFF.md` §0 current, and to push work in progress before long runs.

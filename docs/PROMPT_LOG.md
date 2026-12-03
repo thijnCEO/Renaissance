@@ -1189,3 +1189,16 @@ retraced only when the model has actually turned; the cost is measured before sa
 hold-point choice; no more test runs; deploy. "Still super slow": Play is still too slow on his models; noted for the
 next engine step (Play speed is step 1 of the engine track), not addressed in this cut. The smoke mount is one line in
 the tools track's `LinesDrawn.tsx` (asked them first; no answer in time, so the owner's "finish and deploy" decided it).
+
+### 162
+> movement still inctedibly slow. my ball bearing, even opening sidemenu to view properties, etc.
+>
+> [screenshot: his ball bearing (two rings of balls, a tapered tube) in the editor, not playing, wind tunnel off; the whole
+> view is crossed by many long thin horizontal lines; the Inspector shows "4 turned parts"]
+
+(To the engine-track session, after it deployed the wind tunnel's second half, `ac30419`.)
+
+**Interpretation:** editing the bearing (moving it, opening the side panel for properties) is still very slow on his Mac
+after tools track step 0 (`d10f8bc`). Editing speed is the tools track's (its files); forwarded there with the
+screenshot. The long horizontal lines across the view are unexplained (not the tunnel's smoke: it is drawn only while
+playing in the tunnel) and may be part of the cost.

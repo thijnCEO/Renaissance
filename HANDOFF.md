@@ -12,6 +12,7 @@
   - Found: the Play floor sits at the lowest part (`simScene` `groundY`): give hanging things a real floor part. A load hung in front of its pulley tipped and swung: straps both sides keep its weight in the rope's plane.
   - Not done: gear train (3+ gears), Geneva / Scotch yoke, a loose-line entry.
 - **Next: loose lines (#136)**, spec `docs/specs/loose-lines.md`; line files now owned here (session 10 handed them). Measure 20 kg on 1 m Dyneema as a chain first. Tell session 12 before changing the `Line` type.
+  - **Open bug (line engine, reported by session 12):** a light 1 g winch drum on a pololu-1101 winds at ≈ 1/5 speed, the drum's spin flips sign every step, the line jerks 20–30 N, and after ≈ 2.8 s a joint is driven past its stop → NaN. Repro: `rolloutExample({ wings: 'stowed', line: true })`, winchR/winchL at 0.3, advance in 0.01 s calls. Likely the same cause as session 10's light-drum note (no rotor inertia; motor torque looked up once per step). Session 12 relies on `Line.drum`, `over` wraps on a profile "sheave" part, `pathPoints`/`pathLength`.
 
 **Session 12 (cloud, in progress, on `main`).** Handoff `docs/handoffs/2026-12-03-rollout-by-line.md`; plan step 5 in pieces 5a–5e.
 - Coordination: told session 10 (lines/springs) and the mechanisms-showcase session my files (`app/rollout*.ts`, rollout-* example lines); session 10 asked for rotor inertia + the coplanar-faces checker false alarm (both parked by session 10, in its handoff's open list).

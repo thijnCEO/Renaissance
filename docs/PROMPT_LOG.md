@@ -967,3 +967,18 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-rollout-by-line.md first, then the spec and HANDOFF.md §0 parts it points to. Task: plan step 5 of docs/specs/rollout-tailsitter.md on rolloutExample (src/app/rollout.ts): a stowed pose, roll-out by a line from a winch drum in the body, locks that engage by themselves (hook ramp; crank pushed over in-line), release lines; then the control surfaces (pull-pull), step 6 covers, step 7 payload. […]
 
 **Interpretation:** do plan step 5 in small shipped pieces: (5a) stowed pose, (5b) roll-out line on a winch drum, (5c) locks that engage by themselves, (5d) release lines, (5e) control surfaces by pull-pull lines; then steps 6 and 7. **Outcome so far:** (5a) done: `wings: 'stowed'` and a fold spring in every joint (found: stowed and level, the outer segment swings 14° out under its own weight with nothing holding it).
+
+### 134 (session 10)
+> another session is doing this. only thing i wonder is why do i add gears direclty to base? cant i just use them as components and link them to two things? just theoretically
+
+**Answer (no code):** yes: to the user a gear is a component placed on a shaft next to another; underneath it is still an engine constraint (solved with everything else), allowed only while the real teeth mesh, else tooth contact.
+
+### 135 (session 10)
+> [screenshot: the post in the lines example, weights tilted, lines crossing] and doesnt pull it down...
+
+**Interpretation:** the weights hang wrong and the line doesn't move. **Outcome:** the example's weights overlapped (fixed: post Ø 60, weights clear). Not moving is friction (capstan, needs ≈ 30 N; the hand gives ≈ 12 N).
+
+### 136 (session 10)
+> same with lines btw. independently placed should be possible
+
+**Interpretation:** like gears as components: a line should be a thing of its own, placed on its own (loose ends, lying or hanging), and tied to parts afterwards, not only drawn from part to part.

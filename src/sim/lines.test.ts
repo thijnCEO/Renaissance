@@ -8,6 +8,7 @@ import { LINES, ROTARY } from '../components/specs';
 import { hang, DAMPING_RATIO } from './lines';
 import * as THREE from 'three';
 import { linesExample } from '../app/examples';
+import { checkInterference } from '../viewport/interference';
 
 beforeAll(async () => { await initPhysics(); });
 const g = 9.80665;
@@ -169,7 +170,11 @@ describe('lines (thread, cord, rope, wire)', () => {
   });
 
   it('the example plays as it should: the post holds 1.2 kg against 1 kg, the block shares 2 kg between its sides', () => {
+    // nothing in it overlaps (the weights once did, shoved each other apart and crossed their lines)
+    expect(checkInterference(linesExample())).toEqual([]);
     const sim = run(linesExample(), 1.5);
+    expect(Math.abs(x(sim, 'w1') - 0.068) * 1000).toBeLessThan(1);
+    expect(Math.abs(x(sim, 'w2') - 0.132) * 1000).toBeLessThan(1);
     const r = Object.fromEntries(sim.lineReadings().map((l) => [l.id, l]));
     expect(r['over-post'].broken).toBe(false);
     expect(Math.abs(r['over-post'].sections[1] - 1.2 * g) / (1.2 * g)).toBeLessThan(0.03);

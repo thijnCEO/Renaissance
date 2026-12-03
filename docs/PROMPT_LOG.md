@@ -957,3 +957,8 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > Can't you guys multitask and work together lol
 
 **Interpretation:** work in parallel instead of waiting: split by files. **Outcome:** sent the split (mine: lines/springs code and their tests and UI; theirs: air threads, tail-sitter example and tests, locks, payload; both pull --rebase before pushing). Built torsion springs first (its spring latch can use them), then winch drums, measured pull-pull lines, the negative-size guard; rotor inertia tried twice and reverted (notes in HANDOFF §0).
+
+### 134 (session 11, after its handoff)
+> build me a showcase of all the simple mechanisms please like over centre hinge lock, 4 bar, 2 bar, gears, energy reversal, whatever. i need to learn
+
+**Interpretation:** a set of examples, one per simple mechanism (lever, two-bar arm, four-bar, slider-crank, over-centre lock, over-centre spring snap = "energy reversal" (guess, to confirm), cam, ratchet, pulleys, gears), each built from parts and moving by physics, with a plain-language card to learn from. **Outcome:** spec `docs/specs/mechanisms-showcase.md`, handoff `docs/handoffs/2026-12-03-mechanisms-showcase.md`; a fresh session builds it (session 11's context was full). Gears don't exist yet: that session builds them from tooth outlines and measures.

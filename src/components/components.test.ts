@@ -68,15 +68,18 @@ describe('the component list', () => {
     };
     const light = lift(0.3), heavy = lift(1.2);
     expect(light[99].angle).toBeGreaterThan(360);                                      // goes round and round
-    // on the way up it carries up to 0.3 T: about 70 % of the no-load speed
-    const slowest = Math.min(...light.slice(40).map((r) => r.rpm)) / 310; expect(slowest).toBeGreaterThan(0.6); expect(slowest).toBeLessThan(0.85);
+    // on the way up it carries up to 0.3 T: held still there it would turn at 70 % of the no-load speed; its spinning rotor
+    // (felt 100² × at the shaft) carries it through the slow part, so it dips less (session 10: 87 %)
+    const slowest = Math.min(...light.slice(40).map((r) => r.rpm)) / 310; expect(slowest).toBeGreaterThan(0.6); expect(slowest).toBeLessThan(0.92);
     expect(heavy[99].angle).toBeLessThan(5); expect(heavy[99].angle).toBeGreaterThan(-95); // too heavy: it hangs where the motor can just hold it
     expect(heavy[99].stalled).toBe(true); expect(heavy[99].amps).toBeGreaterThan(1.5); expect(heavy[99].amps).toBeLessThan(1.65);
     const held = 1.2 * Math.cos((heavy[99].angle * Math.PI) / 180); expect(held).toBeGreaterThan(0.95); expect(held).toBeLessThan(1.05);
   });
   it('in free space the housing turns the other way: nothing turns by itself', () => {
     const { by, dev } = place('pololu-25d-4'); void dev; const s = sim(0), A = s.scene.bodyOfPart.get(by(/Motor/))!, B = s.scene.bodyOfPart.get(by(/Shaft/))!;
-    run(s, 1); const ia = s.scene.bodies.find((b) => b.id === A)!, ib = s.scene.bodies.find((b) => b.id === B)!, wa = s.bodyState(A).omega[0], wb = s.bodyState(B).omega[0], I = (b: typeof ia) => Math.min(...b.principal);
+    run(s, 1); const ia = s.scene.bodies.find((b) => b.id === A)!, ib = s.scene.bodies.find((b) => b.id === B)!, wa = s.bodyState(A).omega[0], wb = s.bodyState(B).omega[0];
+    // turning inertia about the shaft (world X), from each body's principal moments and axes (the shaft carries the rotor's)
+    const I = (b: typeof ia) => { const q = new THREE.Quaternion(...b.frame); return [0, 1, 2].reduce((a, i) => { const e = new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0).applyQuaternion(q); return a + b.principal[i] * e.x * e.x; }, 0); };
     expect(Math.abs(wb - wa) * 9.549).toBeGreaterThan(2100);
     expect(Math.abs(I(ia) * wa + I(ib) * wb)).toBeLessThan(0.02 * Math.abs(I(ib) * wb)); s.dispose();
   });

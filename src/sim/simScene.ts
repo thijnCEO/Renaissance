@@ -8,7 +8,7 @@
 // Mass, centre of mass and inertia come from the exact physics core.
 
 import * as THREE from 'three';
-import { coil, torsionCoil } from '../components/specs';
+import { ROTARY, coil, torsionCoil } from '../components/specs';
 import { localToWorld, worldTransform, type Device, type Project, type Part } from '../core/model';
 import type { Material } from '../core/materials';
 import type { SurfaceCondition } from '../core/friction';
@@ -461,6 +461,9 @@ export function buildSimScene(project: Project): SimScene {
     if (A === B) { warnings.push(`${name} can't turn: its turning part is joined to what it should turn in.`); continue; }
     const w = worldTransform(project.nodes, d.a);
     devices.push({ id: d.id, name, device: d, bodyA: A, bodyB: B, point: localToWorld(project.nodes, d.a, d.point).map((x) => x / 1000) as Vec3, axis: m3.mulVec(w.R, d.axis) });
+    // a motor's or servo's rotor, felt at its shaft (gear ratio²), turns with the shaft (components/specs.ts ROTOR_NOTE)
+    const rotor = d.kind === 'motor' || d.kind === 'servo' ? ROTARY[d.spec]?.rotor : undefined;
+    if (rotor) addAxisInertia(bodies.find((b) => b.id === B)!, m3.mulVec(w.R, d.axis), rotor);
   }
   const lines: SimLine[] = [];
   const local = (part: string, pt: Vec3) => { const b = bodyOfPart.get(part); if (!b) return null; const com = bodies.find((x) => x.id === b)!.com; const w = localToWorld(project.nodes, part, pt); return { body: b, p: [w[0] / 1000 - com[0], w[1] / 1000 - com[1], w[2] / 1000 - com[2]] as Vec3 }; };
@@ -510,4 +513,21 @@ export function sizeOk(shape: unknown): boolean {
     return true;
   };
   return walk(shape);
+}
+
+/** Add turning inertia I (kg·m²) about a world axis to a body: its principal moments and axes change. */
+function addAxisInertia(b: SimBody, axis: Vec3, I: number) {
+  if (b.anchored) return;
+  const q = new THREE.Quaternion(...b.frame), R = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q));
+  const D = new THREE.Matrix3().set(b.principal[0], 0, 0, 0, b.principal[1], 0, 0, 0, b.principal[2]);
+  const T = R.clone().multiply(D).multiply(R.clone().transpose()).elements;   // column-major, symmetric
+  const n = new THREE.Vector3(...axis).normalize(), N = [n.x, n.y, n.z];
+  const M = [0, 0, 0, 0, 0, 0, 0, 0, 0] as Parameters<typeof symmetricEigen>[0];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M[i * 3 + j] = T[j * 3 + i] + I * N[i] * N[j];
+  const eig = symmetricEigen(M), V = eig.vectors;
+  b.principal = eig.values.map((v) => Math.max(v, 1e-9)) as Vec3;
+  const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(V[0], V[3], V[6]), new THREE.Vector3(V[1], V[4], V[7]), new THREE.Vector3(V[2], V[5], V[8]));
+  if (basis.determinant() < 0) basis.makeBasis(new THREE.Vector3(V[0], V[3], V[6]), new THREE.Vector3(V[1], V[4], V[7]), new THREE.Vector3(-V[2], -V[5], -V[8]));
+  const f = new THREE.Quaternion().setFromRotationMatrix(basis);
+  b.frame = [f.x, f.y, f.z, f.w];
 }

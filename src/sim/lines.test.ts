@@ -186,10 +186,8 @@ describe('lines (thread, cord, rope, wire)', () => {
   const winch = (kg: number) => {
     const p = emptyProject();
     part(p, { id: 'frame', shape: { kind: 'box', width: 40, height: 40, depth: 10, fillet: 0 }, position: [0, 1000, -12], anchored: true });
-    // 200 g (a drum with flanges, or a flywheel on it). Why not a bare 8.5 g drum: our motors carry no rotor inertia yet (a real
-    // 47:1 gearmotor's rotor, sped up 47×, feels far heavier than the drum), and on so light a drum the torque line, looked up
-    // once per step, leaves it at 108 rpm instead of 188 (session 10, HANDOFF §0). With 200 g it is exact.
-    part(p, { id: 'drum', shape: { kind: 'cylinder', radius: 10, length: 10 }, position: [0, 1000, 0], rotation: [90, 0, 0], materialId: 'al-6061-t6', massOverride: 0.2 });
+    // a bare 8.5 g aluminium drum: the gearmotor's own spinning rotor (47² × heavier at the shaft) keeps it on its torque line
+    part(p, { id: 'drum', shape: { kind: 'cylinder', radius: 10, length: 10 }, position: [0, 1000, 0], rotation: [90, 0, 0], materialId: 'al-6061-t6' });
     (p.devices ??= []).push({ id: 'motor', kind: 'motor', spec: 'pololu-25d-47', a: 'frame', b: 'drum', point: [0, 0, 12], axis: [0, 0, 1], set: 1, on: true });
     ball(p, 'w', [11, 1000 - 300 - 20, 0], kg);
     line(p, { spec: 'dyneema-2', a: { part: 'w', point: [0, 20, 0] }, b: { part: 'drum', point: [0, 0, 0] }, drum: { part: 'drum', point: [0, 0, 0], axis: [0, 1, 0], radius: 11, side: 1 }, length: 300 });
@@ -199,12 +197,14 @@ describe('lines (thread, cord, rope, wire)', () => {
     const s = ROTARY['pololu-25d-47'], r = 0.011, m = 2;
     const v = r * s.free * (1 - (m * g * r) / s.stall);
     const y0 = 1000 - 300 - 20;
-    const sim = run(winch(m), 1);
+    // 0.5 s to get going, 0.5 s measured: 0.2 m of its 0.3 m (wound into the drum, the weight would jerk the line apart: real)
+    const sim = run(winch(m), 0.5);
     const rise = (y(sim, 'w') - y0 / 1000);
     expect(Math.abs(sim.lineReadings()[0].wound / 1000 - rise)).toBeLessThan(0.002);
     // it takes a few hundredths of a second to get up to speed: the steady speed over the last half second
-    const a = y(sim, 'w'); for (let i = 0; i < 120; i++) sim.advance(1 / 240);
-    const v2 = (y(sim, 'w') - a) / 0.5;
+    // (from the line wound in: the weight itself bounces a little on the stiff line)
+    const a = sim.lineReadings()[0].wound; for (let i = 0; i < 120; i++) sim.advance(1 / 240);
+    const v2 = (sim.lineReadings()[0].wound - a) / 1000 / 0.5;
     expect(Math.abs(v2 - v) / v).toBeLessThan(0.05);
   });
   it('too heavy for the motor (stalls below m g r): the weight doesn’t go up', () => {
@@ -231,11 +231,9 @@ describe('lines (thread, cord, rope, wire)', () => {
     const turn = (sim: Simulation, id: string) => { const q = sim.partMatrix(id)!, up = new THREE.Vector3(0, 1, 0).transformDirection(q); return (Math.atan2(-up.x, up.y) * 180) / Math.PI; };
     const sim = run(pullPull(0.1, 20), 1.5);
     const h = turn(sim, 'horn'), f = turn(sim, 'fhorn');
-    // the lines hold the flap to the horn within 0.5° (measured 0.15°: the loop of servo, lines, flap and bearing is stiff at the
-    // normal step, no loop substeps needed). The servo itself sags 2.8° short of 20° here: a 3 g horn between the motor and a
-    // stiff line is more than the engine's solver pushes through in its passes; real servos have a heavy geared rotor behind
-    // the horn (not modelled yet: HANDOFF §0).
-    expect(Math.abs(h - 20)).toBeLessThan(3.5);
+    // the lines hold the flap to the horn within 0.5° (measured 0.2°: the loop is stiff at the normal step, no loop substeps
+    // needed); the servo holds 19.5° of 20° against the load (2.8° short before motors had their rotor's inertia, session 10)
+    expect(Math.abs(h - 20)).toBeLessThan(1);
     expect(Math.abs(f - h)).toBeLessThan(0.5);
     expect(sim.lineReadings().every((r) => !r.broken && !r.slack)).toBe(true);
   });

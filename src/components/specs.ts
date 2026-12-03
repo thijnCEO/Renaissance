@@ -17,6 +17,8 @@ export interface RotarySpec {
   drag: number;
   /** servo: how far it turns, degrees each way from the middle */
   range?: number;
+  /** its spinning rotor as felt at the output shaft (rotor inertia × gear ratio²), kg·m². Makers don't publish it: see ROTOR_NOTE. */
+  rotor?: number;
   source: { label: string; url: string }[];
   note?: string;
 }
@@ -32,29 +34,38 @@ export interface BearingSpec {
   note?: string;
 }
 
+/** Rotor inertia (estimates, said in the app): the motor inside spins (gear ratio) × faster than the output, so its rotor feels
+ *  ratio² heavier there — for a 47:1 gearmotor far heavier than a small drum or horn on it. Rotor ≈ ½ m r² of a solid rotor of the
+ *  motor's size (SG90 2 g Ø6 mm, MG996R 8 g Ø10 mm, micro metal 2.5 g Ø7 mm, 25D 20 g Ø16 mm) × ratio² (Pololu 100, 4.4, 47;
+ *  servos ≈ motor speed / output speed: SG90 ≈ 130, MG996R ≈ 170). Added to the turning part about the shaft (exact while the
+ *  housing is held; a gearmotor floating free turns its housing a little less than in life). Why it matters (session 10): without
+ *  it a 47:1 gearmotor on an 8.5 g winch drum ran at 108 rpm instead of 188, and a servo with a 3 g horn on a pull-pull loop
+ *  stopped 2.8° short — the engine can't push hard on a part that light against a stiff line. (Jolt's GearConstraint with a
+ *  separate rotor body was tried: it holds the speed ratio but passes on only a fraction of the inertia.) */
+export const ROTOR_NOTE = 'The spinning rotor inside, felt at the shaft, is estimated from the motor’s size and gear ratio (makers don’t publish it).';
 export const ROTARY: Record<string, RotarySpec> = {
   sg90: {
-    name: 'TowerPro SG90', volts: 4.8, minVolts: 4.8, maxVolts: 6, stall: 1.8 * KGCM, stallA: 0.65, free: ((60 * Math.PI) / 180) / 0.1, freeA: 0.1, drag: 0.012, range: 90,
+    name: 'TowerPro SG90', volts: 4.8, minVolts: 4.8, maxVolts: 6, stall: 1.8 * KGCM, stallA: 0.65, free: ((60 * Math.PI) / 180) / 0.1, freeA: 0.1, drag: 0.012, range: 90, rotor: 1.5e-4,
     source: [{ label: 'TowerPro SG90 data sheet (copy, Univ. Hamburg)', url: 'https://tams.informatik.uni-hamburg.de/lehre/2023ss/vorlesung/es/doc/sg90.pdf' }, { label: 'Servo database (stall current)', url: 'https://servodatabase.com/servo/yahboom/sg90' }],
     note: 'Torque and speed at 4.8 V. Clones are sold with 1.2 to 1.8 kg·cm. Stall current and the force to turn it by hand are typical values, not from the data sheet.',
   },
   mg996r: {
-    name: 'TowerPro MG996R', volts: 4.8, minVolts: 4.8, maxVolts: 7.2, stall: 9.4 * KGCM, stallA: 2.0, free: ((60 * Math.PI) / 180) / 0.17, freeA: 0.17, drag: 0.08, range: 60,
+    name: 'TowerPro MG996R', volts: 4.8, minVolts: 4.8, maxVolts: 7.2, stall: 9.4 * KGCM, stallA: 2.0, free: ((60 * Math.PI) / 180) / 0.17, freeA: 0.17, drag: 0.08, range: 60, rotor: 2.9e-3,
     source: [{ label: 'TowerPro MG996R data sheet (copy, Cornell)', url: 'https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/f2017/kmv48_rp625/kmv48_rp625/kmv48_rp625/MG996RTowerPro.pdf' }],
     note: '9.4 kg·cm at 4.8 V, 11 kg·cm at 6 V; stall current 2.5 A at 6 V, scaled to 4.8 V. Turns 60° each way by the data sheet (many samples do 90°).',
   },
   'pololu-1101': {
-    name: 'Pololu 1101: 100:1 Micro Metal Gearmotor HP 6 V', volts: 6, minVolts: 3, maxVolts: 9, stall: 1.7 * KGCM, stallA: 1.6, free: 310 * RPM, freeA: 0.1, drag: 0.012,
+    name: 'Pololu 1101: 100:1 Micro Metal Gearmotor HP 6 V', volts: 6, minVolts: 3, maxVolts: 9, stall: 1.7 * KGCM, stallA: 1.6, free: 310 * RPM, freeA: 0.1, drag: 0.012, rotor: 1.5e-4,
     source: [{ label: 'Pololu 1101 specifications', url: 'https://www.pololu.com/product/1101/specs' }],
     note: 'Speed ± 20 %. Stall values are extrapolated by Pololu: really stalling it can break the gearbox. The drag with the power off is an estimate.',
   },
   'pololu-25d-4': {
-    name: 'Pololu 4.4:1 Metal Gearmotor 25D HP 12 V', volts: 12, minVolts: 3, maxVolts: 16, stall: 1.7 * KGCM, stallA: 5, free: 2200 * RPM, freeA: 0.25, drag: 0.006,
+    name: 'Pololu 4.4:1 Metal Gearmotor 25D HP 12 V', volts: 12, minVolts: 3, maxVolts: 16, stall: 1.7 * KGCM, stallA: 5, free: 2200 * RPM, freeA: 0.25, drag: 0.006, rotor: 1.2e-5,
     source: [{ label: 'Pololu 3201 specifications', url: 'https://www.pololu.com/product/3201/specs' }],
     note: 'Speed ± 20 %. Stall values are extrapolated by Pololu. The drag with the power off is an estimate.',
   },
   'pololu-25d-47': {
-    name: 'Pololu 47:1 Metal Gearmotor 25D HP 12 V', volts: 12, minVolts: 3, maxVolts: 16, stall: 15 * KGCM, stallA: 5, free: 220 * RPM, freeA: 0.25, drag: 0.04,
+    name: 'Pololu 47:1 Metal Gearmotor 25D HP 12 V', volts: 12, minVolts: 3, maxVolts: 16, stall: 15 * KGCM, stallA: 5, free: 220 * RPM, freeA: 0.25, drag: 0.04, rotor: 1.4e-3,
     source: [{ label: 'Pololu 3205 specifications', url: 'https://www.pololu.com/product/3205/specs' }],
     note: 'Speed ± 20 %. Stall values are extrapolated by Pololu. The drag with the power off is an estimate.',
   },

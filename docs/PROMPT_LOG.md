@@ -925,3 +925,8 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 
 ### Session 9 start (cloud, no new prompt)
 Works on #130 ("Play is also incredibly slow still on complex builds") through the handoff's plan step 1. **Outcome so far:** measured first; the air's flow solves for small slow parts were 84–96 % of Play's time; skipped where they can't matter (< 1 % of a part's weight). Humboldt 33.8 → 5.6 s computing per simulated second. Then: linkage loops use small steps only while loaded (pins measured opening); the Humboldt at rest runs faster than real time (0.62 s computing per simulated s). Then, checked in the built site: Play sat 20+ s on "Working out the air" (simplifying the airframe into panels it then couldn't use); now panels are made when first needed and simplifying has a fixed work limit: Play starts in ~2 s. Left: the folded Humboldt's swing-and-drop still needs many flow solves for its small linkage parts.
+
+### Session 10 start (cloud, scheduled task, no new owner prompt)
+> Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-lines-springs.md first, then the parts of HANDOFF.md §0 and docs/specs/rollout-tailsitter.md it points to. Task: plan step 2, Lines (components step 4 in docs/specs/components.md), then step 3, Springs. […]
+
+**Interpretation:** build the plan's step 2 (lines) and then step 3 (springs), measured against known answers, for the owner's #128 ("What if we don't use servos but just lines. Tethers."). **Outcome so far:** the line engine (pull-only, real stretch, grip or slide over round parts by friction, snaps) with 10 passing textbook tests; drawing lines in the app is next.

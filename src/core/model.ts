@@ -90,6 +90,26 @@ export interface Device {
   filter?: number;
 }
 
+/** Where a line is tied: a point on a part, in that part's own frame (mm). */
+export interface LineEnd { part: string; point: Vec3 }
+/** A round part the line goes round (a pulley, a drum, a post): the circle's centre and axis in that part's own frame (mm,
+ *  unit vector), the radius the line's middle lies at (mm), and which way it goes round (+1: anticlockwise looking down the
+ *  axis, from end a toward end b). Whether the line grips it or slides over it follows from friction (capstan law). */
+export interface LineWrap { part: string; point: Vec3; axis: Vec3; radius: number; side: 1 | -1 }
+/** A thread, cord, rope or wire from one part to another, maybe over round parts (components/specs.ts LINES). It pulls,
+ *  never pushes; it stretches by its real stiffness; it snaps at its breaking load. */
+export interface Line {
+  id: string;
+  name?: string;
+  /** which real line: key in LINES */
+  spec: string;
+  a: LineEnd;
+  b: LineEnd;
+  over?: LineWrap[];
+  /** its length when not pulled (mm). Shorter than the path = it starts pulled tight; longer = it hangs slack. */
+  length: number;
+}
+
 export type SceneNode = Part | Group;
 
 export interface Environment {
@@ -143,6 +163,8 @@ export interface Project {
   joints?: Joint[];
   /** what bought components do inside (bearings, motors, servos) */
   devices?: Device[];
+  /** threads, cords, ropes and wires between parts */
+  lines?: Line[];
   /** Ordered child ids per parent ('root' for top level). */
   children: Record<string, string[]>;
   customMaterials: Material[];

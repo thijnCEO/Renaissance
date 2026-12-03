@@ -122,3 +122,48 @@ export function gyroSettings(s: GyroSpec, range?: number, filter?: number) {
   const f = s.filters.reduce((a, b) => (Math.abs(b.hz - (filter ?? 98)) < Math.abs(a.hz - (filter ?? 98)) ? b : a));
   return { fs: r.fs, lsb: r.lsb, hz: f.hz, ms: f.ms };
 }
+
+// ─── Lines: thread, cord, rope, wire ──────────────────────────────────────────────────────────────────────────────
+/** A line's data sheet. It pulls, never pushes; it stretches by F·L/EA; it snaps at its breaking load. */
+export interface LineSpec {
+  name: string;
+  /** outside diameter, m; weight per metre, kg/m */
+  diameter: number; kgPerM: number;
+  /** breaking load, N (the maker's minimum or rated figure) */
+  breaking: number;
+  /** stretch stiffness EA, N: force that would stretch it by its own length (stretch = F · L / EA) */
+  EA: number;
+  /** friction of the line sliding over a smooth hard surface (a post, a fixed drum, a hole's edge) */
+  mu: { static: number; kinetic: number };
+  source: { label: string; url: string }[];
+  note: string;
+}
+export const LINES: Record<string, LineSpec> = {
+  'dyneema-2': {
+    name: 'Dyneema SK78 braid, 2 mm (LIROS D-Pro)', diameter: 0.002, kgPerM: 0.0018, breaking: 4100,
+    // 0.30 % stretch at 10 % of the breaking load → EA = 0.1 × 4100 N / 0.003
+    EA: 137000, mu: { static: 0.12, kinetic: 0.08 },
+    source: [
+      { label: 'LIROS D-Pro 2 mm: 410 daN, 12-plait SK78, heat-set', url: 'https://www.liros.com/catalog/en/d-pro-en-carton-2mm-10x30m-p3376/' },
+      { label: 'Binks Marine (same line): 410 kg, 1.8 g/m, working stretch < 1 %', url: 'https://binksmarine.com.au/products/hrl-2' },
+      { label: 'Gleistein FlyOne 2 mm SK78: 0.30 % stretch at 10 % of breaking load', url: 'https://gleistein.com/en/applications/stringing/single-product/flyone/' },
+    ],
+    note: 'Stretch stiffness is from Gleistein’s 2 mm SK78 line (LIROS gives only “< 1 %”) and is taken as straight: real braid is a little softer at first. Sellers write 410 daN and 410 kg for the same line; 410 daN (4.1 kN) is used. Friction on smooth metal is an estimate for polyethylene fibre (slippery). A knot or splice roughly halves the breaking load: not modelled yet.',
+  },
+  'paracord-550': {
+    name: 'Paracord 550 (Type III, nylon)', diameter: 0.004, kgPerM: 0.011, breaking: 2450,
+    // at least 30 % stretch at break → EA ≈ 2450 N / 0.30 (as a straight line)
+    EA: 8200, mu: { static: 0.3, kinetic: 0.25 },
+    source: [{ label: 'Wikipedia, Parachute cord: Type III ≥ 550 lbf (2.4 kN), every type ≥ 30 % stretch (MIL-C-5040H)', url: 'https://en.wikipedia.org/wiki/Parachute_cord' }],
+    note: 'Nylon stretches more at first and stiffens as it is pulled; a straight line from the spec’s 30 % at break is used, so small loads stretch it less than in life. Most cord sold as 550 is commercial grade and may break lower. Diameter (≈ 4 mm) and weight (≈ 11 g/m) are typical, not from the spec. Friction is an estimate for nylon on smooth metal.',
+  },
+  'steel-7x7-1': {
+    name: 'Stainless wire rope 7×7, 1 mm (AISI 316)', diameter: 0.001, kgPerM: 0.0038, breaking: 560,
+    EA: 40000, mu: { static: 0.4, kinetic: 0.3 },
+    source: [
+      { label: 'S3i 7×7 data: 1 mm, minimum breaking load 0.56 kN', url: 'https://www.s3i.co.uk/image/s3i/stainless-steel-wire-rope-7x7-data.pdf' },
+      { label: 'GS Products 1 mm 7×7 AISI 316: 62 kg, 0.38 kg per 100 m', url: 'https://gsproducts.co.uk/1mm-7x7-stainless-steel-wire-rope-cable' },
+    ],
+    note: 'Sellers give 57–62 kg; the lowest (0.56 kN) is used. Stretch stiffness is an estimate: about 0.4 mm² of steel in a 1 mm 7×7 rope at a rope modulus of ≈ 100 GPa. Friction is steel on steel, slightly lower than dry metal blocks.',
+  },
+};

@@ -92,7 +92,15 @@ export interface SimDevice {
   frame?: [Vec3, Vec3, Vec3];
 }
 
-export interface SimScene { devices: SimDevice[]; /** component a part belongs to: its own pieces don't collide with each other */ componentOf: Map<string, string>; bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number; warnings: string[] }
+/** A line between bodies: its ends and wraps in each body's own frame at the start (m; bodies start unturned at their
+ *  centre of mass), its rest length (m) and its data sheet key. */
+export interface SimLine {
+  id: string; name: string; spec: string; length: number;
+  ends: [{ body: string; p: Vec3 }, { body: string; p: Vec3 }];
+  wraps: { body: string; c: Vec3; axis: Vec3; r: number; side: 1 | -1 }[];
+}
+
+export interface SimScene { lines?: SimLine[]; devices: SimDevice[]; /** component a part belongs to: its own pieces don't collide with each other */ componentOf: Map<string, string>; bodies: SimBody[]; joints: SimJoint[]; bodyOfPart: Map<string, string>; groundY: number; warnings: string[] }
 
 // Collider shrink: keeps exactly-touching parts from starting in deep contact. Kept tiny: at a few
 // tenths of a mm it would eat the clearance of a pin in a hole (session 2 contact-accuracy work).
@@ -440,6 +448,14 @@ export function buildSimScene(project: Project): SimScene {
     const w = worldTransform(project.nodes, d.a);
     devices.push({ id: d.id, name, device: d, bodyA: A, bodyB: B, point: localToWorld(project.nodes, d.a, d.point).map((x) => x / 1000) as Vec3, axis: m3.mulVec(w.R, d.axis) });
   }
+  const lines: SimLine[] = [];
+  const local = (part: string, pt: Vec3) => { const b = bodyOfPart.get(part); if (!b) return null; const com = bodies.find((x) => x.id === b)!.com; const w = localToWorld(project.nodes, part, pt); return { body: b, p: [w[0] / 1000 - com[0], w[1] / 1000 - com[1], w[2] / 1000 - com[2]] as Vec3 }; };
+  for (const l of project.lines ?? []) {
+    const a = local(l.a.part, l.a.point), b = local(l.b.part, l.b.point);
+    const wraps = (l.over ?? []).map((o) => { const c = local(o.part, o.point); return c && { body: c.body, c: c.p, axis: m3.mulVec(worldTransform(project.nodes, o.part).R, o.axis), r: o.radius / 1000, side: o.side }; });
+    if (!a || !b || wraps.some((w) => !w)) { warnings.push(`${l.name ?? 'A line'} is tied to a part that isn’t there: left out.`); continue; }
+    lines.push({ id: l.id, name: l.name ?? 'Line', spec: l.spec, length: l.length / 1000, ends: [{ body: a.body, p: a.p }, { body: b.body, p: b.p }], wraps: wraps as SimLine['wraps'] });
+  }
   if (broken.size) {
     const names = (project.joints ?? []).filter((j) => broken.has(j.id)).map((j) => `${project.nodes[j.a]?.name} ↔ ${project.nodes[j.b]?.name}`);
     warnings.push(`${names.length === 1 ? 'A connection doesn’t hold' : `${names.length} connections don’t hold`}, because the parts don’t touch: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}.`);
@@ -449,5 +465,5 @@ export function buildSimScene(project: Project): SimScene {
     const names = legacy.map((j) => `${project.nodes[j.a]?.name ?? j.a} ↔ ${project.nodes[j.b]?.name ?? j.b}`).join(', ');
     warnings.push(`This file has ${legacy.length} old "${legacy[0].kind}" connection${legacy.length > 1 ? 's' : ''} (${names}). Play ignores ${legacy.length > 1 ? 'them' : 'it'} — build the mechanism from parts instead: a pin through hollow knuckles, with clearance and stoppers.`);
   }
-  return { devices, componentOf, bodies, joints: [], bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0, warnings };
+  return { lines, devices, componentOf, bodies, joints: [], bodyOfPart, groundY: isFinite(groundY) ? groundY / 1000 : 0, warnings };
 }

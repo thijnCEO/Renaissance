@@ -16,6 +16,7 @@ import { BEARINGS, GYROS, ROTARY, SERVO_EASE, gyroSettings, motorAmps, motorTorq
 import { pairFriction } from '../core/friction';
 import type { Vec3 } from '../core/math';
 import type { AirProps, AirLoad } from '../core/air';
+import { LineRun, type LineBody, type LineReading } from './lines';
 
 type JoltModule = Awaited<ReturnType<typeof initJolt>>;
 let J: JoltModule | null = null;
@@ -184,7 +185,91 @@ export class Simulation {
     for (const d of scene.devices) this.addDevice(d);
     for (const x of this.drives.values()) x.inLoop = inLoop(scene.devices, x.d);
     this.loops = [...this.drives.values()].some((x) => x.inLoop);
+    this.gravity = opts.gravity;
+    for (const l of scene.lines ?? []) {
+      const r = new LineRun(l);
+      if (!r.spec) { this.warnings.push(`${l.name}: unknown line “${l.spec}”, left out.`); continue; }
+      if (r.bodies().every((b) => scene.bodies.find((x) => x.id === b)?.anchored)) continue;
+      this.lines.push(r);
+    }
   }
+
+  // ─── Lines (sim/lines.ts): pull, never push; stretch; grip or slide over round parts; snap ─────────────
+  readonly lines: LineRun[] = [];
+  private gravity = 9.80665;
+  private linesStarted = false;
+  /** Work out every line's pull for a step of h seconds and give it to the bodies as impulses (before the engine's step). */
+  private stepLines(h: number) {
+    const cache = new Map<string, LineBody>();
+    const B = (id: string): LineBody => {
+      let b = cache.get(id);
+      if (b) return b;
+      const sb = this.scene.bodies.find((x) => x.id === id)!, bid = this.bodies.get(id)!;
+      const p = this.bi.GetCenterOfMassTransform(bid).GetTranslation(), r = this.bi.GetRotation(bid), lv = this.bi.GetLinearVelocity(bid), av = this.bi.GetAngularVelocity(bid);
+      const q = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW());
+      const dyn = !sb.anchored;
+      const invI = new THREE.Matrix3();
+      if (dyn) {
+        const R = new THREE.Matrix4().makeRotationFromQuaternion(q.clone().multiply(new THREE.Quaternion(...sb.frame)));
+        const R3 = new THREE.Matrix3().setFromMatrix4(R), D = new THREE.Matrix3().set(1 / sb.principal[0], 0, 0, 0, 1 / sb.principal[1], 0, 0, 0, 1 / sb.principal[2]);
+        invI.copy(R3).multiply(D).multiply(R3.clone().transpose());
+      } else invI.set(0, 0, 0, 0, 0, 0, 0, 0, 0);
+      // the speed the engine will start its step with: gravity is added at its start
+      b = { x: new THREE.Vector3(p.GetX() / K, p.GetY() / K, p.GetZ() / K), q, v: dyn ? new THREE.Vector3(lv.GetX() / K, lv.GetY() / K - this.gravity * h, lv.GetZ() / K) : new THREE.Vector3(), w: dyn ? new THREE.Vector3(av.GetX(), av.GetY(), av.GetZ()) : new THREE.Vector3(), invM: dyn ? 1 / sb.mass : 0, invI };
+      cache.set(id, b);
+      return b;
+    };
+    const out = new Map<string, { P: THREE.Vector3; L: THREE.Vector3 }>();
+    const Jm = J!, ps = this.jolt.GetPhysicsSystem();
+    for (const r of this.lines) {
+      if (r.broken) continue;
+      if (!this.linesStarted) r.start(B); else { r.geometry(B); r.shareOut(B); r.geometry(B); }
+      const spans = r.solve(B, h, out);
+      r.after(B);
+      // gripping sections: an engine spring that only pulls, made fresh each step at the points where the line touches now
+      for (const sp of spans) {
+        const da = !this.scene.bodies.find((x) => x.id === sp.ba)?.anchored, db = !this.scene.bodies.find((x) => x.id === sp.bb)?.anchored;
+        if (!da && !db) continue;
+        const d = new Jm.DistanceConstraintSettings();
+        d.mSpace = Jm.EConstraintSpace_WorldSpace;
+        d.mPoint1 = new Jm.RVec3(sp.a.x * K, sp.a.y * K, sp.a.z * K); d.mPoint2 = new Jm.RVec3(sp.b.x * K, sp.b.y * K, sp.b.z * K);
+        d.mMinDistance = 0; d.mMaxDistance = sp.rest * K;
+        const ls = d.mLimitsSpringSettings;
+        ls.mMode = Jm.ESpringMode_StiffnessAndDamping; ls.mStiffness = sp.stiffness; ls.mDamping = sp.damping;
+        const c = Jm.castObject(d.Create(this.body(sp.ba), this.body(sp.bb)), Jm.DistanceConstraint);
+        ps.AddConstraint(c);
+        this.lineSprings.push({ run: r, k: sp.k, c });
+        Jm.destroy(d);
+      }
+    }
+    this.linesStarted = true;
+    for (const [id, o] of out) {
+      if (this.scene.bodies.find((x) => x.id === id)?.anchored) continue;
+      const body = this.body(id);
+      this.tv.Set(o.P.x * K, o.P.y * K, o.P.z * K); body.AddImpulse(this.tv);
+      this.tq.Set(o.L.x * K * K, o.L.y * K * K, o.L.z * K * K); body.AddAngularImpulse(this.tq);
+    }
+  }
+  /** this step's engine springs for gripping line sections; read and removed after the step */
+  private lineSprings: { run: LineRun; k: number; c: InstanceType<JoltModule['DistanceConstraint']> }[] = [];
+  private afterLines(h: number) {
+    const ps = this.jolt.GetPhysicsSystem(), by = new Map<LineRun, Map<number, number>>();
+    for (const s of this.lineSprings) {
+      // the engine counts a pull (at the longest limit) as negative
+      const T = -s.c.GetTotalLambdaPosition() / h / K;
+      let m = by.get(s.run); if (!m) by.set(s.run, (m = new Map())); m.set(s.k, Math.max(0, T));
+      ps.RemoveConstraint(s.c);
+    }
+    this.lineSprings = [];
+    for (const r of this.lines) {
+      if (r.broken) continue;
+      const was = r.broken;
+      r.settle(by.get(r) ?? new Map());
+      if (r.broken && !was) this.warnings.push(`${r.l.name} snapped at ${Math.round(r.brokeAt)} N (its breaking load is ${Math.round(r.spec.breaking)} N).`);
+    }
+  }
+  /** What every line is doing right now: pull, stretch, whether it snapped, and its path for drawing. */
+  lineReadings(): LineReading[] { return this.lines.map((r) => r.reading()); }
 
   private addBody(b: SimBody): BodyID {
     const Jm = J!;
@@ -475,13 +560,15 @@ export class Simulation {
       if (this.drives.size) this.applyDrives();
       this.applyHand();
       if (this.stepCount % 16 === 1) this.finer = this.finerSteps();
-      if (this.finer === 1) { this.jolt.Step(this.step, 1); if (this.gyros.size) this.senseGyros(this.step); }
+      if (this.finer === 1) { if (this.lines.length) this.stepLines(this.step); this.jolt.Step(this.step, 1); if (this.lines.length) this.afterLines(this.step); if (this.gyros.size) this.senseGyros(this.step); }
       else {
         // the same push in every small step: the engine clears forces after each one
         const dt = this.step / this.finer;
         for (let k = 0; k < this.finer; k++) {
           if (k) { if (this.air) this.applyAir(); if (this.drives.size) this.applyDrives(dt); this.applyHand(); }
+          if (this.lines.length) this.stepLines(dt);
           this.jolt.Step(dt, 1);
+          if (this.lines.length) this.afterLines(dt);
           if (this.gyros.size) this.senseGyros(dt);
           this.lastDt = dt;
         }

@@ -698,7 +698,7 @@ export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'drop-tilted', label: 'Sheet tilted 30° and ball let go from 5 m', build: () => dropExample({ tiltDeg: 30 }) },
   { id: 'turbine', label: 'Turbine from parts, 8 m/s wind', build: () => turbineExample() },
   { id: 'rollout-latch', label: 'Roll-out tail-sitter — curved wing segments out, spring latches (Play: they hold up their own weight)', build: () => rolloutExample({ lock: 'latch' }) },
-  { id: 'rollout-overcentre', label: 'Roll-out tail-sitter — curved wing segments out, over-centre locks', build: () => rolloutExample({ lock: 'overcentre' }) },
+  { id: 'rollout-overcentre', label: 'Roll-out tail-sitter — curved wing segments out, over-centre locks (crank, rod, keeper spring)', build: () => rolloutExample({ lock: 'overcentre' }) },
   { id: 'rollout-none', label: 'Roll-out tail-sitter — no locks (Play: the wings fold down round the body under their own weight)', build: () => rolloutExample({ lock: 'none' }) },
   { id: 'humboldt', label: 'The Humboldt — diamond-wing drone, wings out and locked over centre (servos off), 2 beers (World → Lift & drag)', build: () => humboldtExample() },
   { id: 'humboldt-folded', label: 'The Humboldt — wings folded (Play: the servos swing them out until the linkage locks)', build: () => humboldtExample({ wings: 'folded' }) },

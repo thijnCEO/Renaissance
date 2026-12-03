@@ -14,8 +14,8 @@ beforeAll(async () => { await initPhysics(); });
 /** Body held in its stand, gravity on; a steady push `up` (N, + = the way lift pushes) on each outer segment for 1 s.
  *  Returns how far each joint stands open (deg; + = the outer piece turned down, 0 = faces shut), the most seen, and the
  *  computing time. */
-function hold(lock: WingLock, up: number) {
-  const scene = buildSimScene(rolloutExample({ lock }));
+function hold(lock: WingLock, up: number, release = false) {
+  const scene = buildSimScene(rolloutExample({ lock, release }));
   const sim = new Simulation(scene, { gravity: 9.80665, ground: true });
   const B = (id: string) => scene.bodyOfPart.get(id)!;
   const ang = (a: string, b: string) => (new THREE.Euler().setFromQuaternion(sim.bodyRotation(B(a)).clone().invert().multiply(sim.bodyRotation(B(b))), 'XYZ').x * 180) / Math.PI;
@@ -24,6 +24,12 @@ function hold(lock: WingLock, up: number) {
   let most = -Infinity;
   for (let i = 0; i < 500; i++) {
     for (const s of ['segR2', 'segL2']) sim.push(B(s), [0, up * 0.002, 0]);
+    // released latch: its release line holds the pawls up against their springs (8 N up on each: the spring stiffens as the pawl lifts)
+    // (pushed up, and the piece it sits on pushed down as hard: a pull between the two, adding nothing to the wing's load)
+    const pull = (on: string, carrier: string, N: number) => { sim.push(B(on), [0, N * 0.002, 0]); sim.push(B(carrier), [0, -N * 0.002, 0]); };
+    if (release && lock === 'latch') for (const S of ['R', 'L']) { pull(`pawl${S}0`, `fit${S}`, 8); pull(`pawl${S}1`, `seg${S}1`, 8); }
+    // released over-centre lock: its release line holds the cranks over in-line against their keeper springs (2 N up)
+    if (release && lock === 'overcentre') for (const S of ['R', 'L']) { pull(`crank${S}0`, `fit${S}`, 2); pull(`crank${S}1`, `seg${S}1`, 2); }
     sim.advance(0.002);
     most = Math.max(most, ...open());
   }
@@ -35,8 +41,8 @@ const say = (label: string, r: ReturnType<typeof hold>) => REPORT && console.log
 
 describe('roll-out tail-sitter from parts (#122–#131)', () => {
   it('every version is clean: nothing overlaps unless joined, no warnings', () => {
-    for (const lock of ['none', 'latch', 'overcentre'] as const) {
-      const p = rolloutExample({ lock });
+    for (const [lock, release] of [['none', false], ['latch', false], ['overcentre', false], ['latch', true], ['overcentre', true]] as const) {
+      const p = rolloutExample({ lock, release });
       expect(splitJoined(p, checkInterference(p)).overlaps).toEqual([]);
       expect(buildSimScene(p).warnings).toEqual([]);
     }
@@ -63,7 +69,14 @@ describe('roll-out tail-sitter from parts (#122–#131)', () => {
     if (REPORT) {
       const M = (lock: WingLock) => buildKernel(rolloutExample({ lock })).get('model', 'M') as number;
       const m0 = M('none'), parts = (lock: WingLock) => Object.values(rolloutExample({ lock }).nodes).filter((n) => n.type === 'part').length;
-      console.log(`locks for 4 joints: latch +${((M('latch') - m0) * 1000).toFixed(1)} g, ${parts('latch') - parts('none')} parts, 4 springs, 4 pins; over-centre +${((M('overcentre') - m0) * 1000).toFixed(1)} g, ${parts('overcentre') - parts('none')} parts, 12 pins`);
+      console.log(`locks for 4 joints: latch +${((M('latch') - m0) * 1000).toFixed(1)} g, ${parts('latch') - parts('none')} parts, 4 springs, 4 pins; over-centre (with keeper springs) +${((M('overcentre') - m0) * 1000).toFixed(1)} g, ${parts('overcentre') - parts('none')} parts, 4 springs, 12 pins`);
     }
+  });
+  it('they are locks, not struts: released (hook held up, crank turned over in-line), the same push folds the wing', { timeout: 300000 }, () => {
+    const latch = hold('latch', -2, true), oc = hold('overcentre', -2, true);
+    say('spring latch released, 2 N from above', latch); say('over-centre released, 2 N from above', oc);
+    // each wing folds at one joint or the other (released latch: the outer joint folds ≈ 108° first, and the outer segment then
+    // jams against the body, propping the inner joint shut — as a real one would)
+    for (const r of [latch, oc]) { expect(Math.max(r.open[0], r.open[1])).toBeGreaterThan(20); expect(Math.max(r.open[2], r.open[3])).toBeGreaterThan(20); }
   });
 });

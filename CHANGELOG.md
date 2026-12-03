@@ -2,6 +2,20 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (engine track: wind tunnel, first half, #139 / #156)
+- **Wind tunnel.** In the Play bar, tick **Wind tunnel**, then Play. The model is held at one point (its centre of mass) by a joint that lets nothing slide; the wind blows at its nose (the −X end), and there is no floor to knock against. A panel (top right) sets:
+  - **Wind** speed (changes right away, also while playing);
+  - **Altitude**: the air at that height from the standard atmosphere (density, temperature, pressure); gravity is the World tab's;
+  - **Free to turn: Roll, Pitch, Yaw**, each on its own. Locked axes stay where you built them; free ones turn only because the air (or gravity) turns them.
+- **Readouts while playing**, each with a **Why?** (click it) in plain words with its numbers: lift, drag, side force; the roll, pitch and yaw moments about the hold; the attitude (roll · pitch · yaw); and ½ρv². They are exactly the air forces that move the model in Play, added up (checked: the joint holding the model pushes back with the same numbers to 1 %).
+- **Checked against known answers** (`src/sim/windTunnel.test.ts`, and in the built site in a real browser):
+  - a Ø100 mm ball at 20 m/s, sea level: drag 0.978 N (C_d 0.508; textbook for a smooth sphere 0.47, so 8 % high);
+  - a 200 mm square plate face-on: C_d 1.00 (textbook 1.17: 15 % low; the air model has no suction behind the plate yet, that comes with separation, plan step 5);
+  - at 5000 m the same ball has 0.590 N: 0.603 × sea level, where the standard atmosphere's density ratio is 0.601 (the small rest is the Reynolds number); at 11 km 1.05 % above the density ratio, for the same reason;
+  - twice the wind, 4 × the ½ρv² (245 → 980 Pa) and 3.98 × the drag;
+  - a weathervane from parts (steel ball nose, rod, tail fin), built 20° off the wind with only yaw free, swings into the wind (overshoots to 35°) and settles straight downwind.
+- Not yet (second half): seeing the wind (streamlines or smoke), driving servos, motors and rotors from the tunnel (with reset and hold at an angle), and camera views locked to front, side, top and chase.
+
 ## [Unreleased] — 2026-12-03 (tools track: lines on their own, #136)
 - **A line can be put down on its own.** Components → a line → click the floor: it lies there loose, 500 mm. Or click a part first (tied there) and then the floor: its other end lies loose there.
 - **Drag a loose end** and the line follows like a real one: it keeps its length; with the other end tied, the tie stays and the end can't go further than the line is long. **Drop an end on a part** and it is tied there. A tied end can be **untied** (it stays where it lies).

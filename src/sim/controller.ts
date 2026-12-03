@@ -12,6 +12,7 @@ import type { DriveReading } from './runtime';
 import type { LineReading } from './lines';
 import type { SpringReading, TorsionReading } from './runtime';
 import type { FromWorker, ReadyInfo, ToWorker } from './protocol';
+import type { TunnelReading, TunnelSetup } from './windTunnel';
 
 export type PlayStatus = 'stopped' | 'loading' | 'playing' | 'paused';
 
@@ -34,14 +35,28 @@ interface PlayState {
   springs: SpringReading[];
   torsions: TorsionReading[];
   told: Record<string, { set: number; on: boolean }>;
+  /** the wind tunnel's readouts while playing in it (sim/windTunnel.ts) */
+  tunnel: TunnelReading | null;
   setSpeed: (s: number) => void;
   setGround: (g: boolean) => void;
 }
 
 export const usePlay = create<PlayState>((set) => ({
-  status: 'stopped', preparing: null, speed: 1, ground: true, time: 0, pace: 1, pull: null, error: null, drives: [], lines: [], springs: [], torsions: [], told: {},
+  status: 'stopped', preparing: null, speed: 1, ground: true, time: 0, pace: 1, pull: null, error: null, drives: [], lines: [], springs: [], torsions: [], told: {}, tunnel: null,
   setSpeed: (speed) => { set({ speed }); if (usePlay.getState().status === 'playing' && view) send({ t: 'run', speed }); },
   setGround: (ground) => set({ ground }),
+}));
+
+/** The wind tunnel's settings (owner #139): on, wind speed, and which of roll / pitch / yaw are free. Altitude is the World
+ *  tab's (the air comes from the standard atmosphere there, and gravity from the World tab). */
+interface TunnelState extends TunnelSetup { on: boolean; set: (p: Partial<TunnelSetup & { on: boolean }>) => void }
+export const useTunnel = create<TunnelState>((set) => ({
+  on: false, speed: 20, free: { roll: false, pitch: false, yaw: false },
+  set: (p) => {
+    set(p);
+    // the wind changes while playing; a different hold (on/off, free axes) needs Play started again
+    if (p.speed !== undefined && view && useTunnel.getState().on) send({ t: 'tunnelSpeed', speed: p.speed });
+  },
 }));
 
 /** The running simulation as the page sees it: the latest poses. */
@@ -52,6 +67,7 @@ export class SimView {
   lines: LineReading[] = [];
   springs: SpringReading[] = [];
   torsions: TorsionReading[] = [];
+  tunnel: TunnelReading | null = null;
   private part = new Map<string, { body: number; local: THREE.Matrix4 }>();
   private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
   constructor(readonly info: ReadyInfo, public poses: Float32Array) {
@@ -114,7 +130,7 @@ function listen(m: FromWorker) {
       if (!view) return;
       view.poses = m.poses; view.time = m.time;
       view.hand = m.hand ? { from: new THREE.Vector3(...m.hand.from), force: m.hand.force } : null;
-      view.drives = m.drives; view.lines = m.lines; view.springs = m.springs; view.torsions = m.torsions;
+      view.drives = m.drives; view.lines = m.lines; view.springs = m.springs; view.torsions = m.torsions; view.tunnel = m.tunnel ?? null;
       pace.done += m.did;
       if (usePlay.getState().status === 'paused') publish();   // one step, or posing by hand
       break;
@@ -128,7 +144,7 @@ export async function play() {
   if (status === 'paused') { owed = 0; usePlay.setState({ status: 'playing' }); if (view) send({ t: 'run', speed: usePlay.getState().speed }); return; }
   if (status !== 'stopped') return;
   const project = useStore.getState().project, kernel = kernelOf(project);
-  usePlay.setState({ status: 'loading', preparing: 'Building the world…', error: null, drives: [], lines: [], springs: [], torsions: [], told: Object.fromEntries((project.devices ?? []).map((d) => [d.id, { set: d.set, on: d.on }])) });
+  usePlay.setState({ status: 'loading', preparing: 'Building the world…', error: null, drives: [], lines: [], springs: [], torsions: [], tunnel: null, told: Object.fromEntries((project.devices ?? []).map((d) => [d.id, { set: d.set, on: d.on }])) });
   if (!worker) {
     // kept for the next Play: its engines are loaded and it remembers the air of shapes it has seen
     try { worker = newSimWorker(); } catch (e) { fail((e as Error).message); return; }
@@ -137,7 +153,9 @@ export async function play() {
   }
   run++; busy = false;
   const g = (kernel.tryGet('world', 'g') as number | undefined) ?? 9.80665;
-  send({ t: 'play', run, project, gravity: g, ground: usePlay.getState().ground, air: airFor(project, kernel) });
+  // in the wind tunnel the model hangs on its hold, with no floor under it to knock against
+  const t = useTunnel.getState(), tunnel = t.on ? { speed: t.speed, free: { ...t.free } } : null;
+  send({ t: 'play', run, project, gravity: g, ground: !tunnel && usePlay.getState().ground, air: airFor(project, kernel), tunnel });
 }
 
 /** The air Play runs in: the world's density and viscosity (planet, altitude, chamber) and the wind.
@@ -158,7 +176,7 @@ export function reset() {
   if (usePlay.getState().status === 'loading') { worker?.terminate(); worker = null; }
   send({ t: 'reset' });
   run++; view = null; busy = false; holding = false;
-  usePlay.setState({ status: 'stopped', preparing: null, time: 0, pull: null });
+  usePlay.setState({ status: 'stopped', preparing: null, time: 0, pull: null, tunnel: null });
 }
 
 /** Advance one 60th of a second while paused. */
@@ -171,7 +189,7 @@ export function stepOnce() {
 /** asked for and done since the last look, simulated s */
 const pace = { asked: 0, done: 0, since: 0 };
 let lastPublish = 0;
-function publish() { if (view) usePlay.setState({ time: view.time, pull: view.hand?.force ?? null, drives: view.drives, lines: view.lines, springs: view.springs, torsions: view.torsions }); }
+function publish() { if (view) usePlay.setState({ time: view.time, pull: view.hand?.force ?? null, drives: view.drives, lines: view.lines, springs: view.springs, torsions: view.torsions, tunnel: view.tunnel }); }
 
 /** Tell a motor or servo what to do while playing. */
 export function drive(id: string, set: number, on = true) {

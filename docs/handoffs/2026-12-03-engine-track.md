@@ -21,9 +21,9 @@ other sessions. Don't touch the tools track's files.
 - Never built: structures in Play, separation/flutter, ducts, heat (spec §Facts).
 
 ## Next step
-Plan step 2, the wind tunnel (#139; spec step 2 and `docs/PROMPT_LOG.md` #139). Altitude default (said to the owner,
-no answer yet): air from the standard atmosphere at that height; gravity from the World tab. If HANDOFF §0 "Engine
-track" lists a half-done wind-tunnel piece, continue that first (it is committed, switched off until usable).
-**Owner #156: only the first half of the wind tunnel for now** (held model, roll/pitch/yaw switches, altitude, wind
-speed, readouts with Why?, checked against a known answer); ship it, mark the rest in the spec, then stop and hand off.
-Keep out of `kernel/` while the tools track's editing-speed step runs.
+Plan step 2's **first half is done** (spec step 2, HANDOFF §0 "Engine track": held model, roll/pitch/yaw switches,
+altitude, wind speed, readouts with Why?, measured). Owner #156 said stop at half: ask the owner which comes next,
+the wind tunnel's second half (listed in the spec under step 2 "Left") or plan step 3 (line-engine faults, the drone).
+Still open from step 1: the owner's `#speed` numbers from his Mac. Keep out of `kernel/` while the tools track's
+editing-speed step runs. Ship with the shared-folder rule while both run in one folder (`docs/RESUME.md`): never
+`scripts/ship.sh` there (it runs `git add -A`).

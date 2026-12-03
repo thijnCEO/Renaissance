@@ -4,10 +4,13 @@ import type { AirProps, AirLoad } from '../core/air';
 import type { Vec3 } from '../core/math';
 import type { DriveReading, SpringReading, TorsionReading } from './runtime';
 import type { LineReading } from './lines';
+import type { TunnelReading, TunnelSetup } from './windTunnel';
 
 export type ToWorker =
   /** build the world and get ready to play; `run` numbers this Play, so late answers of an older one are ignored */
-  | { t: 'play'; run: number; project: Project; gravity: number; ground: boolean; air: (AirProps & { wind: Vec3 }) | null }
+  | { t: 'play'; run: number; project: Project; gravity: number; ground: boolean; air: (AirProps & { wind: Vec3 }) | null; /** hold the model in the wind tunnel (sim/windTunnel.ts) */ tunnel?: TunnelSetup | null }
+  /** the tunnel's wind speed while playing, m/s */
+  | { t: 'tunnelSpeed'; speed: number }
   /** move on by this much simulated time (s), as far as the time budget allows (paused: one step, or posing by hand) */
   | { t: 'advance'; dt: number }
   /** keep moving on by itself at `speed` simulated seconds per real second, sending poses as it goes, until 'stop' */
@@ -31,6 +34,6 @@ export type FromWorker =
   | { t: 'progress'; run: number; text: string }
   | { t: 'ready'; run: number; info: ReadyInfo; poses: Float32Array }
   /** poses: 7 numbers per body (position mm, quaternion); `did` = simulated seconds done, `ms` = the time it took */
-  | { t: 'poses'; run: number; poses: Float32Array; time: number; did: number; ms: number; hand: { from: Vec3; force: number } | null; drives: DriveReading[]; lines: LineReading[]; springs: SpringReading[]; torsions: TorsionReading[] }
+  | { t: 'poses'; run: number; poses: Float32Array; time: number; did: number; ms: number; hand: { from: Vec3; force: number } | null; drives: DriveReading[]; lines: LineReading[]; springs: SpringReading[]; torsions: TorsionReading[]; tunnel?: TunnelReading | null }
   | { t: 'error'; run: number; message: string }
   | { t: 'airResult'; key: string; load: Pick<AirLoad, 'F' | 'M'> | null };

@@ -18,6 +18,7 @@ import type { Vec3 } from '../core/math';
 import type { AirProps, AirLoad } from '../core/air';
 import { LineRun, type LineBody, type LineReading } from './lines';
 import { ChainRun, layOut, beadRadius, type ChainNode } from './chain';
+import { airAbout, attitudeOf, holdOf, inTunnelAxes, type TunnelReading, type TunnelSetup } from './windTunnel';
 
 type JoltModule = Awaited<ReturnType<typeof initJolt>>;
 let J: JoltModule | null = null;
@@ -732,6 +733,58 @@ export class Simulation {
     if (!l) return null;
     const q = this.bodyRotation(bodyId);
     return { F: new THREE.Vector3(...l.F).applyQuaternion(q).toArray() as Vec3, M: new THREE.Vector3(...l.M).applyQuaternion(q).toArray() as Vec3 };
+  }
+
+  // ─── Wind tunnel (owner #139, sim/windTunnel.ts) ─────────────────────────
+  // The model is held at one point by a joint to the world that lets nothing slide; each of roll, pitch and yaw is free or
+  // locked where it was built. The wind blows toward +X (the nose is the −X end). The readouts are the air forces the engine
+  // applies, added up, so they are exactly what moves the model.
+  tunnel: { setup: TunnelSetup; body: string; point: Vec3; joint: InstanceType<JoltModule['SixDOFConstraint']> } | null = null;
+  /** Hold the model in the tunnel (call once, before the first step). Returns false when nothing in it can move. */
+  holdInTunnel(setup: TunnelSetup): boolean {
+    const h = holdOf(this.scene.bodies);
+    if (!h) return false;
+    const Jm = J!, s = new Jm.SixDOFConstraintSettings(), P = h.point;
+    s.mSpace = Jm.EConstraintSpace_WorldSpace;
+    s.mPosition1 = s.mPosition2 = new Jm.RVec3(P[0] * K, P[1] * K, P[2] * K);
+    // constraint axes = world axes: X along the wind (roll), Y up (yaw), Z across (pitch)
+    s.mAxisX1 = s.mAxisX2 = new Jm.Vec3(1, 0, 0);
+    s.mAxisY1 = s.mAxisY2 = new Jm.Vec3(0, 1, 0);
+    for (const a of [Jm.SixDOFConstraintSettings_EAxis_TranslationX, Jm.SixDOFConstraintSettings_EAxis_TranslationY, Jm.SixDOFConstraintSettings_EAxis_TranslationZ]) s.MakeFixedAxis(a);
+    const rot: [number, boolean][] = [[Jm.SixDOFConstraintSettings_EAxis_RotationX, setup.free.roll], [Jm.SixDOFConstraintSettings_EAxis_RotationY, setup.free.yaw], [Jm.SixDOFConstraintSettings_EAxis_RotationZ, setup.free.pitch]];
+    for (const [a, free] of rot) if (free) s.MakeFreeAxis(a); else s.MakeFixedAxis(a);
+    s.mNumVelocityStepsOverride = VELOCITY_STEPS; s.mNumPositionStepsOverride = POSITION_STEPS;
+    const joint = Jm.castObject(s.Create(this.jolt.sGetFixedToWorldBody(), this.body(h.body)), Jm.SixDOFConstraint);
+    Jm.destroy(s);
+    this.jolt.GetPhysicsSystem().AddConstraint(joint);
+    this.tunnel = { setup, body: h.body, point: h.point, joint };
+    this.setWind([setup.speed, 0, 0]);
+    return true;
+  }
+  /** Change the tunnel's wind speed while running, m/s. */
+  setTunnelSpeed(speed: number) { if (!this.tunnel) return; this.tunnel.setup = { ...this.tunnel.setup, speed }; this.setWind([speed, 0, 0]); }
+  /** What the stand puts on the model now (world, N and N·m about the hold point): the joint's own push during the last step,
+   *  read from the engine. A real tunnel balance measures exactly this; it equals −(air + weight) once the model is steady. */
+  standLoad(): { F: Vec3; M: Vec3 } | null {
+    const t = this.tunnel;
+    if (!t) return null;
+    const dt = this.step / this.finer, p = t.joint.GetTotalLambdaPosition(), r = t.joint.GetTotalLambdaRotation();
+    return { F: [p.GetX() / (dt * K), p.GetY() / (dt * K), p.GetZ() / (dt * K)], M: [r.GetX() / (dt * K * K), r.GetY() / (dt * K * K), r.GetZ() / (dt * K * K)] };
+  }
+  /** What the tunnel reads now: the air on every moving body, added up about the hold point, and the held body's attitude. */
+  tunnelReading(): TunnelReading | null {
+    const t = this.tunnel;
+    if (!t) return null;
+    const loads = [];
+    for (const b of this.scene.bodies) {
+      if (b.anchored) continue;
+      const l = this.airLoad(b.id);
+      if (l) loads.push({ ...l, com: this.bodyState(b.id).pos });
+    }
+    const { F, M } = airAbout(loads, t.point);
+    const weight = this.scene.bodies.reduce((s, b) => s + (b.anchored ? 0 : b.mass), 0) * this.gravity;
+    const v = t.setup.speed;
+    return { ...inTunnelAxes(F, M), attitude: attitudeOf(this.bodyRotation(t.body)), weight, hold: t.point.map((x) => x * 1000) as Vec3, body: t.body, speed: v, q: 0.5 * (this.air?.rho ?? 0) * v * v };
   }
 
   /** Advance by real time dt (s), at the given speed; fixed internal steps keep it stable and repeatable. */

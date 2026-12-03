@@ -82,6 +82,23 @@ and a note in `docs/SESSIONS.md` before changing a shared type.
    readouts (lift, drag, moments, attitude, each with a Why?), measured against a known answer. Leave the drawn
    streamlines/smoke, the drive controls and the camera locks for later. Ship it, mark what is left here, then **stop
    and hand off**. Keep out of `kernel/` while the tools track's step 0 (editing speed) runs.
+   **First half done** (session E2, local): `src/sim/windTunnel.ts` (axes, attitude, hold point, adding up the air),
+   `Simulation.holdInTunnel` / `tunnelReading` / `standLoad` / `setTunnelSpeed` (`sim/runtime.ts`: a Jolt SixDOF joint to
+   the world at the model's centre of mass, translations fixed, each rotation free or fixed; wind toward +X), messages
+   `play.tunnel`, `tunnelSpeed`, `poses.tunnel` (`sim/protocol.ts`, `simWorker.ts`), `useTunnel` + `usePlay.tunnel`
+   (`sim/controller.ts`), panel `src/ui/WindTunnelPanel.tsx` + `windTunnel.css` (own files; switch in the Play bar).
+   Known answers (`src/sim/windTunnel.test.ts`, 10 tests; same numbers in the built site): ball C_d 0.508 vs 0.47 (+8 %);
+   square plate face-on 1.00 vs 1.17 (−15 %, no base suction until separation, step 5); drag ratio 5 km / sea level
+   0.603 vs ρ ratio 0.601; 11 km +1.05 % over the ρ ratio (Reynolds); 2× wind → 4× ½ρv²; the stand's own push (Jolt
+   lambdas) = −(air + weight) to 1 %, and its yaw moment = the readout's; a weathervane from parts, yaw free, settles
+   downwind from 20° off (in the browser: overshoot to 35°, settles ≈ 20° ± 1.3°, 0.98× real time).
+   **Left (second half):** (a) the wind drawn: streamlines or smoke from the real flow (`core/flow.ts` panel velocities;
+   `AirLoad.cp` is already there for a pressure tint); (b) drive controls in the tunnel: servos, motors, rotors, winches,
+   each with "reset" and "hold at angle", surfaces moving only through them (Play's `DriveControls` already drive them;
+   the tunnel needs its own place for them and "hold at angle"); (c) camera locks: front, side, top, chase; (d) set the
+   held attitude (e.g. pitch locked at +5° to sweep angle of attack): today a locked axis holds the built attitude;
+   (e) altitude while playing (today it applies at the next Play); (f) choose the hold point (today: the centre of mass
+   of everything that moves, on the heaviest body).
 3. **Line engine faults** (Facts) and the light-drum bug, then roll-out steps 5c–5e, 6, 7 (`docs/specs/rollout-tailsitter.md`).
 4. **Structures in Play (#69/#70):** parts bend and snap. Frame solve per rigid group; bolts (size × count: shear,
    pull-out), glue (lap-shear strength × real bonded area), braces carry load by stiffness. Acceptance: the

@@ -58,7 +58,7 @@ function step() {
 }
 function sendPoses(s: Simulation, did: number, ms: number) {
   const p = poses(s), h = s.handPoint();
-  post({ t: 'poses', run, poses: p, time: s.time, did, ms, hand: h && s.hand ? { from: [h.x, h.y, h.z], force: s.hand.force } : null, drives: s.driveReadings(), lines: s.lines.length ? s.lineReadings() : [], springs: s.springs.length ? s.springReadings() : [], torsions: s.torsions.length ? s.torsionReadings() : [] }, [p.buffer]);
+  post({ t: 'poses', run, poses: p, time: s.time, did, ms, hand: h && s.hand ? { from: [h.x, h.y, h.z], force: s.hand.force } : null, drives: s.driveReadings(), lines: s.lines.length ? s.lineReadings() : [], springs: s.springs.length ? s.springReadings() : [], torsions: s.torsions.length ? s.torsionReadings() : [], tunnel: s.tunnelReading() }, [p.buffer]);
 }
 let held: { shape: string; project: import('../core/model').Project } | null = null;
 /** how long one 'advance' may take, ms: a model too heavy for real time then moves slowly but smoothly */
@@ -81,6 +81,7 @@ async function handle(m: ToWorker) {
       await Promise.all([initCuts({ wasmUrl: manifoldWasm }), initPhysics({ wasmUrl: joltWasm })]);
       const scene = buildSimScene(m.project);
       const s = new Simulation(scene, { gravity: m.gravity, ground: m.ground, air: m.air });
+      if (m.tunnel && !s.holdInTunnel(m.tunnel)) s.warnings.push('Wind tunnel: every part is fixed in place, so nothing can be held in the wind (fixed parts feel no air in Play). Untick “Fixed in place” on the model.');
       // the air of every moving body is prepared before the clock starts, not in the middle of the first step
       const moving = scene.bodies.filter((b) => b.makeFlow);
       if (m.air && m.air.rho > 0) moving.forEach((b, i) => {
@@ -115,6 +116,7 @@ async function handle(m: ToWorker) {
       break;
     }
     case 'stop': running = false; break;
+    case 'tunnelSpeed': sim?.setTunnelSpeed(m.speed); break;
     case 'grab': sim?.grab(m.part, m.point); break;
     case 'pull': sim?.pull(m.target); break;
     case 'release': sim?.release(); break;

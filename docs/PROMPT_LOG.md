@@ -1141,3 +1141,13 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > justi mported cookies so you can log in to claude to see
 
 **Interpretation:** (1) the bearing is slow while moving and editing, not in Play; that is now first. (2) "the other ones you can end when half a goal is achieved": the other goals don't have to be finished before stopping; his usage is short. (3) Act, don't ask. **Outcome:** the session pages could not be read (the app's browser stayed signed out of claude.ai even after the cookie import; the orchestrator does not sign in with the owner's account), so the state is taken from GitHub: no commits since 18:00 UTC, both sessions treated as stopped. Tools track: new plan step 0 = editing speed (measure on the owner's Mac in real Chrome with a ~50-ball bearing, fix the biggest cost, repeat), then stop and hand off. Engine track: only the first half of the wind tunnel (held model, switches, wind, readouts), then stop and hand off. Both started fresh on the owner's Mac in `~/Projects/Renaissance` (each in its own worktree), so the editing speed is measured on his own machine.
+
+### 157
+> do the wind tunnel's second half
+
+(To the engine-track session, after it shipped the first half, `2c6d89a`.)
+
+**Interpretation:** build what the spec lists as left for step 2: the wind made visible (from the real flow), the drive
+controls in the tunnel (servos, motors, rotors, winches, each with reset and hold at an angle), the camera locked to
+front, side, top and chase; plus the smaller gaps found in the first half (a locked axis held at a chosen angle, altitude
+changing while playing). Measure against known answers, check in the built site, ship, stop.

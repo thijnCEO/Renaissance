@@ -1,8 +1,12 @@
 // Sections of a part (core/sections.ts), round or square: a small side view you click, lines you put across, and the
 // sizes of the section you picked. Works on any cylinder, cone or box: the first line turns it into a part with sections.
 
+import { useState } from 'react';
 import { useStore } from '../app/store';
-import type { Part, Project } from '../core/model';
+import { jointWorldPoint, newId, ROOT, worldToLocal, type Part, type Project } from '../core/model';
+import { removedByHole, sectionSizes, extentAlong } from '../core/cuts';
+import { addLine, angleOf, clean, isThere, lineNow, newSet, removeLine, sameWay, withAngle, type SliceSet } from '../core/sectionsAny';
+import type { LinePlan } from '../viewport/SectionLines';
 import { moveOrigin } from '../core/edit';
 import { alongAxis, asSectioned, axisOf, joinSections, lineY, sectionsLength, simplestShape, splitSections, type Sectioned } from '../core/sections';
 import { acrossAxes, type StackEnd, type StackedShape, type StackSection } from '../core/stacked';
@@ -34,6 +38,56 @@ export function placeLine(id: string, y: number) {
   useStore.setState({ activeSection: { part: id, i }, splitPick: null, splitAxis: null, notice: n?.type === 'part' && n.shape.kind === 'box' && n.shape.fillet > 0 ? 'A block with sections has sharp edges: the rounded ones are gone.' : null });
 }
 
+/** Place the line the pointer shows (viewport/SectionLines.tsx `planLine`): across the part's length, or a line in any
+ *  direction (core/sectionsAny.ts), joining a set that runs the same way. */
+export function placePlan(plan: LinePlan) {
+  const n = st().project.nodes[plan.part];
+  if (n?.type !== 'part') return;
+  if (plan.native) {
+    if (n.shape.kind === 'box') useStore.setState({ splitAxis: (Math.abs(plan.dir[0]) > 0.5 ? 0 : Math.abs(plan.dir[1]) > 0.5 ? 1 : 2) });
+    placeLine(plan.part, plan.y);
+    return;
+  }
+  const sets = n.slices ?? [], k = sets.findIndex((x) => sameWay(x.dir, plan.dir));
+  let set: SliceSet, i: number;
+  if (k >= 0) { const r = addLine(sets[k], plan.x); if (!r) { st().setNotice('There is already a line there.'); return; } set = r.set; i = r.upper; }
+  else { set = newSet(newId(), plan.dir, plan.across, plan.x); i = 1; }
+  st().commit((p) => { const q = p.nodes[plan.part] as Part; q.slices = k >= 0 ? sets.map((x, j) => (j === k ? set : x)) : [...sets, set]; });
+  useStore.setState({ activeSlice: { part: plan.part, set: set.id, i }, activeSection: null, splitPick: null, notice: 'Line placed. It changes nothing yet: pick a section and give it its own length or size, take it away, or saw it off.' });
+}
+
+/** Change set `setId` of part `id`. */
+function putSet(id: string, setId: string, next: SliceSet | null) {
+  st().commit((p) => { const q = p.nodes[id] as Part; q.slices = (q.slices ?? []).map((x) => (x.id === setId ? next : x)).filter((x): x is SliceSet => !!x); if (!q.slices.length) delete q.slices; });
+}
+
+/** Saw the part in two at line k of a set: what lies past it (along the set's direction) becomes its own part. */
+export function sawOffSlice(id: string, setId: string, k: number): string | null {
+  const n0 = st().project.nodes[id];
+  if (n0?.type !== 'part') return null;
+  const set = n0.slices?.find((x) => x.id === setId);
+  if (!set) return null;
+  const nid = newId(), at = lineNow(set, k), lo = set.keep?.[0] ?? 0, hi = set.keep?.[1] ?? set.sections.length - 1;
+  if (k + 1 <= lo || k >= hi) return null;
+  st().commit((p) => {
+    const n = p.nodes[id] as Part, b: Part = { ...structuredClone(n), id: nid, name: `${n.name} (cut off)`, support: false };
+    const mine = (q: Part, keep: [number, number]) => { q.slices = (q.slices ?? []).map((x) => (x.id === setId ? { ...x, keep } : x)); };
+    mine(n, [lo, k]); mine(b, [k + 1, hi]);
+    p.nodes[nid] = b;
+    const list = (p.children[n.parentId ?? ROOT] ??= []);
+    list.splice(list.indexOf(id) + 1, 0, nid);
+    const past = (q: [number, number, number]) => q[0] * set.dir[0] + q[1] * set.dir[1] + q[2] * set.dir[2] > at;
+    for (const j of p.joints ?? []) {
+      if (j.a === id && past(j.point)) j.a = nid;
+      else if (j.b === id && past(worldToLocal(p.nodes, id, jointWorldPoint(p.nodes, j)))) j.b = nid;
+    }
+    for (const c of Object.values(p.nodes)) if (c.type === 'part' && c.cutFrom?.includes(id)) c.cutFrom.push(nid);
+    for (const x of [n, b]) { x.holes = x.holes?.filter((h) => removedByHole(p, x.id, h.id) > 1e-15); if (!x.holes?.length) delete x.holes; }
+  });
+  useStore.setState({ selection: [nid], activeSlice: null });
+  return nid;
+}
+
 /** Seen from the side: the length lies across, the first section left. For a square part, the wider of its two ways. */
 function SideView({ shape, active, pick }: { shape: Sectioned; active: number | null; pick: (i: number) => void }) {
   const spans = (shape.kind === 'turned'
@@ -58,25 +112,41 @@ function SideView({ shape, active, pick }: { shape: Sectioned; active: number | 
 }
 
 export function SectionsSection({ part }: { part: Part }) {
-  const active = useStore((s) => (s.activeSection?.part === part.id ? s.activeSection.i : null));
   const picking = useStore((s) => s.splitPick === part.id);
+  const turn = useStore((s) => s.splitTurn);
+  const own = asSectioned(part.shape);
+  const start = () => { useStore.setState({ splitPick: picking ? null : part.id, warpPick: null, splitTurn: 0 }); if (!picking) st().setNotice('Click the part where the line should go. It runs across what you see: seen face-on, across the face. [ ] turn it 15° (⇧ 5°). It snaps to its middle and to where other parts begin or end.'); };
+  return (
+    <Section title="Sections">
+      {own ? <OwnSections part={part} /> : <p className="hint small">Put a line across this part, in any direction, to give a piece of it its own size or to take it away. It stays one part.</p>}
+      <div className="button-row">
+        <button className={picking ? 'primary' : ''} onClick={start} title="The line runs across the part as you see it">{picking ? 'Click the part… (cancel)' : 'Put a line'}</button>
+        {picking && <><button title="Turn the line 15° (key [)" onClick={() => useStore.setState({ splitTurn: ((turn + 15 + 270) % 180) - 90 })}>↺ 15°</button><button title="Turn the line back 15° (key ])" onClick={() => useStore.setState({ splitTurn: ((turn - 15 + 270) % 180) - 90 })}>↻ 15°</button></>}
+      </div>
+      {picking && turn !== 0 && <p className="hint small">Turned {turn}° from where it first goes.</p>}
+      {(part.slices ?? []).map((set, k) => <SetFields key={set.id} part={part} set={set} index={k} />)}
+    </Section>
+  );
+}
+
+function OwnSections({ part }: { part: Part }) {
+  const active = useStore((s) => (s.activeSection?.part === part.id ? s.activeSection.i : null));
   const splitAxis = useStore((s) => s.splitAxis);
   const shape = asSectioned(part.shape, splitAxis ?? undefined);
   if (!shape) return null;
   const n = shape.sections.length, i = active != null && active < n ? active : null, ax = 'XYZ'[axisOf(shape)];
   const commit = (next: Sectioned, keep: 'bottom' | 'top' = 'bottom') => st().commit((p) => setSections(p, part.id, next, keep));
-  const pick = (k: number | null) => useStore.setState({ activeSection: k == null ? null : { part: part.id, i: k } });
+  const pick = (k: number | null) => useStore.setState({ activeSection: k == null ? null : { part: part.id, i: k }, ...(k == null ? {} : { activeSlice: null }) });
   return (
-    <Section title="Sections">
+    <>
       {n > 1 && <SideView shape={shape} active={i} pick={(k) => pick(k === i ? null : k)} />}
-      <p className="hint small">{n === 1 ? 'Put a line across this part to give a piece of it its own size: a foot, a step, a point. It stays one part.' : i != null ? `Section ${i + 1} of ${n}, counted from the −${ax} end.` : 'Click a section to change it.'}</p>
+      <p className="hint small">{n === 1 ? 'Put a line across this part to give a piece of it its own size: a foot, a step, a point. Seen face-on, the line runs across the face. It stays one part.' : i != null ? `Section ${i + 1} of ${n}, counted from the −${ax} end.` : 'Click a section to change it.'}</p>
       {n === 1 && part.shape.kind === 'box' && (
         <div className="field"><span className="field-label">Lines across</span>
           <div className="chip-row">{([0, 1, 2] as const).map((a) => <button key={a} className={`chip ${axisOf(shape) === a ? 'on' : ''}`} title={`Sections follow each other along ${'XYZ'[a]}`} onClick={() => useStore.setState({ splitAxis: a })}><span className={`axis axis-${'xyz'[a]}`}>{'XYZ'[a]}</span></button>)}</div>
         </div>
       )}
       <div className="button-row">
-        <button className={picking ? 'primary' : ''} onClick={() => { useStore.setState({ splitPick: picking ? null : part.id, warpPick: null }); if (!picking) st().setNotice('Click the part where the line should go. It snaps to where other parts begin or end.'); }}>{picking ? 'Click the part… (cancel)' : 'Put a line'}</button>
         <button onClick={() => { const k = i ?? 0; placeLine(part.id, (lineY(shape, k) + lineY(shape, k + 1)) / 2); }} title={i != null ? 'A line across the middle of this section' : 'A line across the middle'}>{i != null && n > 1 ? 'Halve this section' : 'Line in the middle'}</button>
       </div>
       {i != null && n > 1 && (
@@ -93,7 +163,52 @@ export function SectionsSection({ part }: { part: Part }) {
           </div>
         </>
       )}
-    </Section>
+    </>
+  );
+}
+
+/** One set of lines in any direction: its angle, its sections, and the picked one's length and sizes. */
+function SetFields({ part, set, index }: { part: Part; set: SliceSet; index: number }) {
+  const active = useStore((s) => (s.activeSlice?.part === part.id && s.activeSlice.set === set.id ? s.activeSlice.i : null));
+  const project = useStore((s) => s.project);
+  const [, redraw] = useState(0);
+  const was = sectionSizes(part, index), n = set.sections.length, { axis, deg } = angleOf(set);
+  const i = active != null && active < n && isThere(set, active) ? active : null;
+  const pick = (k: number | null) => useStore.setState({ activeSlice: k == null ? null : { part: part.id, set: set.id, i: k }, activeSection: null });
+  const put = (next: SliceSet) => { putSet(part.id, set.id, next); redraw((x) => x + 1); };
+  const change = (k: number, patch: Partial<SliceSet['sections'][number]>) => put({ ...set, sections: set.sections.map((x, j) => (j === k ? clean({ ...x, ...patch }) : x)) });
+  const there = set.sections.map((_, k) => k).filter((k) => isThere(set, k));
+  const [lo, hi] = extentAlong(project, part, set.dir);
+  return (
+    <div className="slice-set">
+      <div className="field"><span className="field-label">Lines at</span>
+        <NumberField label="Angle" unit="°" value={deg} step={15} onChange={(v) => put(withAngle(set, v))} title={`The lines' angle from the part's ${'XYZ'[axis]} axis, as seen when they were drawn. Turning them turns where every section begins and ends.`} />
+      </div>
+      <div className="chip-row" role="group" aria-label="Sections of these lines">
+        {there.map((k) => <button key={k} className={`chip ${k === i ? 'on' : ''}`} onClick={() => pick(k === i ? null : k)} title={`Section ${k + 1}: ${(was[k]?.len ?? 0).toFixed(1)} mm long as it was`}>{k + 1}</button>)}
+      </div>
+      <p className="hint small">{i == null ? `${there.length} section${there.length === 1 ? '' : 's'}, counted from one end. Click one to change it, or drag the round handle to turn the lines.` : `Section ${i + 1} of ${there.length}.`}</p>
+      {i != null && was[i] && (
+        <>
+          <NumberField label="Length" unit="mm" min={0.1} value={+(was[i].len * (set.sections[i].along ?? 1)).toFixed(3)} onChange={(v) => change(i, { along: v / was[i].len })} title={i === 0 ? 'It grows away from the others; the rest stays where it is' : 'Everything past it moves along'} />
+          <NumberField label="Size along the line" unit="mm" min={0.1} value={+(was[i].u * (set.sections[i].u ?? 1)).toFixed(3)} onChange={(v) => change(i, { u: v / was[i].u })} title="Grows or shrinks about its own middle; a step where it meets its neighbours" />
+          <NumberField label="Size the other way" unit="mm" min={0.1} value={+(was[i].v * (set.sections[i].v ?? 1)).toFixed(3)} onChange={(v) => change(i, { v: v / was[i].v })} title="Across the line, the way you looked when you drew it" />
+          <div className="button-row">
+            <button title="Back to how it was" onClick={() => change(i, { along: 1, u: 1, v: 1 })}>As it was</button>
+            <button title="Take this section away; the others close up" onClick={() => { change(i, { along: 0 }); pick(null); }}>Delete section</button>
+          </div>
+          <div className="button-row">
+            {i > 0 && <button title="Take out the line before it: the two become one" onClick={() => { put(removeLine(set, i - 1, lo, hi)); pick(i - 1); }}>Remove line before</button>}
+            {i < n - 1 && <button title="Take out the line after it: the two become one" onClick={() => put(removeLine(set, i, lo, hi))}>Remove line after</button>}
+          </div>
+          <div className="button-row">
+            {there.includes(i - 1) && <button title="Saw the part in two at the line before it" onClick={() => sawOffSlice(part.id, set.id, i - 1)}>Cut off before it</button>}
+            {there.includes(i + 1) && <button title="Saw the part in two at the line after it; what lies past it becomes its own part" onClick={() => sawOffSlice(part.id, set.id, i)}>Cut off after it</button>}
+          </div>
+        </>
+      )}
+      <div className="button-row"><button className="link" title="Take all these lines away (and every change they made)" onClick={() => { putSet(part.id, set.id, null); pick(null); }}>Remove these lines</button></div>
+    </div>
   );
 }
 

@@ -28,8 +28,9 @@ import { lineClick } from '../ui/Lines';
 import { springClick, torsionClick } from '../ui/Springs';
 import { SpringsDrawn } from './SpringsDrawn';
 import { CloseUp, Fly } from './Fly';
-import { SectionLines, lineHeight, useSplitHover } from './SectionLines';
-import { placeLine } from '../ui/Sections';
+import { SectionLines, hoverLine, planLine, useSplitHover } from './SectionLines';
+import { placePlan } from '../ui/Sections';
+import { sectionNow } from '../core/sectionsAny';
 import { axisOf, isSectioned, sectionAt } from '../core/sections';
 import { ContactStop, ResizeStop } from './contactStop';
 import { Place } from './Place';
@@ -268,14 +269,19 @@ const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, ro
             st().setNotice(`Warp point placed${snapped ? ` on a ${snapped}` : ''}. Drag the handle out or in; ⇧ slides it along the surface (snaps to corners, edge middles, the centre); ⇧⌥ moves it freely.`);
             return;
           }
-          if (st().splitPick === id && p?.type === 'part') { placeLine(id, lineHeight(st().project, p, e.point.clone()).y); useSplitHover.setState({ at: null }); return; }
+          if (st().splitPick === id && p?.type === 'part') { placePlan(planLine(st().project, p, e.point.clone(), e.camera, st().splitTurn)); useSplitHover.setState({ at: null }); return; }
           if (e.metaKey || e.shiftKey) { st().toggleSelect(id); return; }
-          // a second click on a part made of sections picks the section
-          if (p?.type === 'part' && isSectioned(p.shape) && st().selection.length === 1 && st().selection[0] === id)
-            useStore.setState({ activeSection: { part: id, i: sectionAt(p.shape, e.point.clone().applyMatrix4(worldMatrix(st().project, id).invert()).getComponent(axisOf(p.shape))) } });
+          // a second click on a part made of sections picks the section: of the set of lines picked last, else its own
+          const again = p?.type === 'part' && st().selection.length === 1 && st().selection[0] === id;
+          const set = again && p.slices?.length ? p.slices.find((x) => x.id === st().activeSlice?.set) ?? (st().activeSection?.part === id ? null : p.slices[p.slices.length - 1]) : null;
+          if (set) {
+            const q = e.point.clone().applyMatrix4(worldMatrix(st().project, id).invert());
+            useStore.setState({ activeSlice: { part: id, set: set.id, i: sectionNow(set, q.x * set.dir[0] + q.y * set.dir[1] + q.z * set.dir[2]) }, activeSection: null });
+          } else if (again && p?.type === 'part' && isSectioned(p.shape))
+            useStore.setState({ activeSlice: null, activeSection: { part: id, i: sectionAt(p.shape, e.point.clone().applyMatrix4(worldMatrix(st().project, id).invert()).getComponent(axisOf(p.shape))) } });
           else st().select([id]);
         }}
-        onPointerMove={picking ? (e) => { const p = st().project.nodes[id]; if (p?.type === 'part') { useSplitHover.setState({ at: { part: id, ...lineHeight(st().project, p, e.point.clone()) } }); invalidate(); } } : undefined}
+        onPointerMove={picking ? (e) => { const p = st().project.nodes[id]; if (p?.type === 'part') { hoverLine(st().project, p, e.point.clone(), e.camera); invalidate(); } } : undefined}
       >
         {drafting ? (
           <meshLambertMaterial

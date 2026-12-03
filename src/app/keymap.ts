@@ -3,6 +3,7 @@
 // Conventions follow Blender / Plasticity where it helps muscle memory.
 
 import { useStore, type GizmoMode } from './store';
+import { replanLine } from '../viewport/SectionLines';
 import { saveProject, openProject, exportSTL } from './files';
 import { checkInterference } from '../viewport/interference';
 import { rigidRiders } from '../core/structure';
@@ -137,7 +138,12 @@ export const BINDINGS: Binding[] = [
   { group: 'Transform', keys: ['←', '→'], label: 'Nudge along X (⇧ ×10, ⌥ ×0.1)', match: (e) => !cmd(e) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'), run: (e) => nudge(0, (e.key === 'ArrowRight' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['↑', '↓'], label: 'Nudge along Z', match: (e) => !cmd(e) && (e.key === 'ArrowUp' || e.key === 'ArrowDown'), run: (e) => nudge(2, (e.key === 'ArrowDown' ? 1 : -1) * step(e)) },
   { group: 'Transform', keys: ['PgUp', 'PgDn'], label: 'Nudge up / down (Y)', match: (e) => e.key === 'PageUp' || e.key === 'PageDown', run: (e) => nudge(1, (e.key === 'PageUp' ? 1 : -1) * step(e)) },
-  { group: 'Transform', keys: ['[', ']'], label: 'Turn 15° about vertical (⇧ 5°)', match: (e) => !cmd(e) && (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}'), run: (e) => turn(1, (e.key === ']' || e.key === '}' ? -1 : 1) * (e.shiftKey ? 5 : 15)) },
+  { group: 'Transform', keys: ['[', ']'], label: 'Turn 15° about vertical (⇧ 5°)', match: (e) => !cmd(e) && (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}'), run: (e) => {
+    const by = (e.key === ']' || e.key === '}' ? -1 : 1) * (e.shiftKey ? 5 : 15);
+    // while placing a section line, the keys turn the line (owner #142)
+    if (st().splitPick) { const t = (((st().splitTurn + by) % 180) + 270) % 180 - 90; useStore.setState({ splitTurn: t }); replanLine(); st().setNotice(`Line turned ${t}° from where it first went. [ ] turn it 15° (⇧ 5°).`); return; }
+    turn(1, by);
+  } },
   ...(['X', 'Y', 'Z'] as const).map((ax, i): Binding => ({ group: 'Transform', keys: ['⌥', ax], label: `Turn 90° about ${ax} (⇧ the other way)`, match: (e) => e.altKey && !cmd(e) && e.code === `Key${ax}`, run: (e) => st().turnSelection(i as 0 | 1 | 2, e.shiftKey ? -90 : 90) })),
   { group: 'Transform', keys: ['Drag ⇧'], label: 'Coarse steps while dragging (10 mm / 15°)', match: () => false, run: () => {} },
   { group: 'Transform', keys: ['Drag ⌥'], label: 'Fine steps — press ⌥ once the drag has started (0.1 mm)', match: () => false, run: () => {} },

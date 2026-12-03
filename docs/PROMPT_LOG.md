@@ -1065,3 +1065,16 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 (screenshot: a dark hollow tube with an aluminium hollow tube inside; the Play bar says "The physics stopped unexpectedly.")
 
 **Interpretation:** (1) sections never get their own material: one part = one material (confirms the spec's assumption); (2) neither session card has been started; (3) smart guides while resizing, like the ones for moving: when a radius/length/section end being dragged lines up with another part (inner tube's outside meets the outer tube's inside, insides or outsides equal, ends flush), snap softly and show a guide and the gap, connected or not; (4) the screenshot shows a Play crash. **Outcome:** (3) added to tools-track step 1; (4) tried 7 tube-in-tube variants in Node, none crash → browser/worker-side; made engine-track step 0, asked the owner for the file or steps.
+
+### 150 (tools track, session start)
+> Continue Renaissance as the TOOLS TRACK (the smaller of the owner's two sessions). Read docs/handoffs/2026-12-03-tools-track.md first, then docs/specs/tools-track.md (it is your plan), then the HANDOFF.md §0 blocks the handoff names. Start with plan step 1: section lines in any direction with a turnable angle, for every shape (owner #113 and #142, asked twice, never built).
+>
+> Background:
+> - Repo thijnCEO/Renaissance, branch main, at 7bdde40; 297 tests pass (1 expected fail, 13 skipped).
+> - Owner #145: exactly two sessions build now: this one (building tools, editing, UI) and the engine track (engine, Play, air, the drone; docs/specs/engine-track.md). Start no other sessions; edit only your files (listed in your spec); the engine track owns the Line/LineEnd types; pull --rebase before pushing shared files.
+> - Rule: tools change real geometry (mass, collisions, cuts, air), never only the picture; no presets. Check every tool in a real browser with the real mouse (docs/bench/ui-*.cjs).
+> - After every step: log the owner's prompts verbatim in docs/PROMPT_LOG.md, update HANDOFF.md §0 + CHANGELOG.md, npm test, ship with scripts/ship.sh "message". Add your row (tools track) to docs/SESSIONS.md first.
+> - The owner has no physics background: plain language. He found the previous orchestrator didn't listen: do what he asks, in the order he asks.
+
+**Interpretation:** build #113/#142 first: a section line in any direction, set by the side you look from, turnable (keys, typed, dragged), on every shape, changing the real solid. Then the rest of step 1 as the orchestrator extended it while this ran (#147–#149: sections as their own things, own hollow, guides while resizing). **Outcome:** lines in any direction done (below, CHANGELOG); #147–#149 next.
+

@@ -4,7 +4,7 @@
 
 import type { Vec3, Mat3 } from './math';
 import { m3, v3, symmetricEigenvalues } from './math';
-import { shapeProps, subtract } from './shapes';
+import { shapeProps, subtract, type GeomProps } from './shapes';
 import { isCut, cutResult } from './cuts';
 import type { Material } from './materials';
 import type { Part, Project } from './model';
@@ -27,12 +27,17 @@ export const EMPTY_MASS: MassProps = { mass: 0, volume: 0, com: [0, 0, 0], inert
 
 const inertiaFromSecond = (J: Mat3): Mat3 => m3.sub(m3.scale(m3.identity(), m3.trace(J)), J);
 
+/** Volume, centroid and second moment (SI, part frame) of the part as it really is: its exact shape minus what holes and
+ *  cuts remove, or, when warps or changed sections reshaped it, measured on the final solid. */
+export function partGeomProps(project: Project, part: Part): GeomProps {
+  const g = shapeProps(part.shape, part.shell);
+  const cut = cutResult(project, part);
+  return cut ? cut.own ?? subtract(g, cut.removed) : g;
+}
+
 export function partMassProps(project: Project, part: Part, material: Material | undefined): MassProps {
   if (isCut(part)) return { ...EMPTY_MASS }; // empty space has no mass
-  let g = shapeProps(part.shape, part.shell);
-  // holes / grooves: the exact shape minus the material the cuts removed
-  const cut = cutResult(project, part);
-  if (cut) g = cut.own ?? subtract(g, cut.removed);
+  const g = partGeomProps(project, part);
   if (g.volume <= 0) return { ...EMPTY_MASS };
   const density = part.massOverride != null ? part.massOverride / g.volume : material?.density ?? 0;
   const mass = density * g.volume;

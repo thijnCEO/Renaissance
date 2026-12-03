@@ -2,6 +2,14 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (tools track: section lines in any direction, #113/#142)
+- **A section line can now go in any direction, on any shape.** "Put a line" (Inspector → Sections) draws the line across the part as you see it. Seen from the side, a round part or a block gets a line across its length, as before. Seen face-on, where there is no "across its length", the line runs across the face: a wheel seen from above is cut into two half-wheels. Balls, rings, capsules and wing profiles take lines too.
+  - **Turn it:** while placing, [ and ] turn the line 15° (⇧: 5°), or the ↺ ↻ buttons. A placed set of lines has an **Angle** you can type, and a round **handle at each end** of its line: drag it round to turn the lines (15° steps; ⇧ for 1°). One undo step.
+  - **It snaps** to the part's own middle and to where other parts begin or end, as before.
+  - **Each section between the lines** can get its own **length** (stretch it: a half-wheel becomes half an egg), its own **size along the line** and **the other way** (a step where it meets its neighbour), be **deleted** (the rest closes up), or **sawn off** into its own part. A line alone changes nothing; it is a mark until a section is changed.
+  - **It is the real shape:** mass, balance point, the drawing, Play's collisions, holes, warps and the air all use the reshaped solid. Checked against known answers: half a wheel weighs exactly half and its balance point is 16.98 mm off the middle (4r/3π for r = 40 mm, as theory says); turned 45° the same; a half 1.5× as long weighs 1.25× and balances 8.49 mm the other way; a ball's cap cut off 20 mm from the middle along a slant is π h² (3r − h) / 3 within 1 %; Play's collision pieces stop exactly at the line (11 tests). Browser, real mouse: 18 checks (`docs/bench/ui-sections-any.cjs`), and the older section checks still pass.
+  - Not yet: the **Mass** in the Inspector (with its Why?) still reads the plain shape for any part that has holes, warps or changed sections; the status bar, the part list and Play use the real one. The fix is three lines in the kernel (engine track's files). The overall-size labels show the shape before its sections were changed.
+
 ## [Unreleased] — 2026-12-03 (placing session)
 - **New parts go where you click** (#143), not at the middle of the world. Pick Box, Cylinder, Cone, Sphere or Profile (toolbar, N menu) or a component from the list: a see-through copy follows the pointer. Over a part it sits flat on the face you point at, standing straight out of it (a cylinder on a side wall sticks out sideways); over empty space it stands on the floor. Click to put it there (one undo takes it away). ⇧-click puts one and lets you place another. Esc stops. Grid snap applies. Dragging to turn the view while placing places nothing.
 

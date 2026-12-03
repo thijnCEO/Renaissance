@@ -39,6 +39,8 @@ export interface Part extends NodeBase {
   holes?: Hole[];
   /** pushes and pulls on its surface (core/warp.ts): the warped shape is the real shape */
   warps?: import('./warp').Warp[];
+  /** lines across it in any direction and how the sections between them are changed (core/sectionsAny.ts) */
+  slices?: import('./sectionsAny').SliceSet[];
   /** how its surface is prepared: dry (default), oiled/greased, PTFE-coated — sets friction with what it touches */
   surface?: import('./friction').SurfaceCondition;
 }

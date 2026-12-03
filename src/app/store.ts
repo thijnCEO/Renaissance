@@ -143,6 +143,10 @@ interface State {
   splitPick: string | null;
   /** which way the lines across a box go while placing the first one (null: its longest way) */
   splitAxis: 0 | 1 | 2 | null;
+  /** the picked section of a set of lines in any direction (core/sectionsAny.ts) */
+  activeSlice: { part: string; set: string; i: number } | null;
+  /** degrees the line being placed is turned from the way it first goes (keys [ ]; owner #142) */
+  splitTurn: number;
   /** an applied hole becomes a cutting shape of its own again */
   takeOutHole: (part: string, hole: string) => void;
   /** fill an applied hole */
@@ -263,7 +267,7 @@ export const useStore = create<State>((set, get) => ({
     set({ project: future[0], future: future.slice(1), past: [...past, project], interference: null, dirty: true });
     pruneSelection();
   },
-  select: (ids) => set((s) => ({ selection: ids, ...(s.activeSection && !ids.includes(s.activeSection.part) ? { activeSection: null } : {}), ...(s.splitPick && !ids.includes(s.splitPick) ? { splitPick: null } : {}) })),
+  select: (ids) => set((s) => ({ selection: ids, ...(s.activeSection && !ids.includes(s.activeSection.part) ? { activeSection: null } : {}), ...(s.activeSlice && !ids.includes(s.activeSlice.part) ? { activeSlice: null } : {}), ...(s.splitPick && !ids.includes(s.splitPick) ? { splitPick: null } : {}) })),
   toggleSelect: (id) =>
     set((s) => ({ selection: s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id] })),
   setView: (v) => set((s) => {
@@ -443,6 +447,8 @@ export const useStore = create<State>((set, get) => ({
   activeSection: null,
   splitPick: null,
   splitAxis: null,
+  activeSlice: null,
+  splitTurn: 0,
   sawOff: (part, y) => {
     const n0 = get().project.nodes[part], whole = n0?.type === 'part' ? asSectioned(n0.shape) : null;
     if (!whole || n0?.type !== 'part') return null;

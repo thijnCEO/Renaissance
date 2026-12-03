@@ -68,4 +68,5 @@ export function moveOrigin(p: Project, part: Part, shift: Vec3): void {
 export function holdInPlace(p: Project, part: Part, shift: Vec3): void {
   for (const j of p.joints ?? []) if (j.a === part.id) j.point = v3.sub(j.point, shift);
   for (const h of part.holes ?? []) h.position = v3.sub(h.position, shift);
+  for (const s of part.slices ?? []) s.at = s.at.map((x) => Math.round((x - v3.dot(shift, s.dir)) * 1e6) / 1e6);
 }

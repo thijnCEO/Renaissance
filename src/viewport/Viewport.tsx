@@ -30,7 +30,7 @@ import { SpringsDrawn } from './SpringsDrawn';
 import { CloseUp, Fly } from './Fly';
 import { SectionLines, hoverLine, planLine, useSplitHover } from './SectionLines';
 import { placePlan } from '../ui/Sections';
-import { sectionNow } from '../core/sectionsAny';
+import { anyChanged, sectionNow } from '../core/sectionsAny';
 import { axisOf, isSectioned, sectionAt } from '../core/sections';
 import { ContactStop, ResizeStop } from './contactStop';
 import { Place } from './Place';
@@ -655,7 +655,15 @@ function Gizmo() {
   // are one solid thing. ⌥ held when the drag starts moves the selection on its own instead.
   const ridersOf = (p: typeof project) => rigidRiders(p, ids);
 
-  const pivot = worlds.reduce((a, w) => a.add(w.pos), new THREE.Vector3()).multiplyScalar(1 / worlds.length);
+  // turned and moved about where the parts are: a part with sections taken away or sawn off (its zero point may now be
+  // outside what is left) about the middle of what is left
+  const middle = (w: (typeof worlds)[number]) => {
+    const n = project.nodes[w.id];
+    if (n?.type !== 'part' || !anyChanged(n.slices)) return w.pos;
+    const g = partGeometry(project, n); if (!g.boundingBox) g.computeBoundingBox();
+    return g.boundingBox!.getCenter(new THREE.Vector3()).applyMatrix4(worldMatrix(project, n.id));
+  };
+  const pivot = worlds.reduce((a, w) => a.add(middle(w)), new THREE.Vector3()).multiplyScalar(1 / worlds.length);
   const shown = pivot.clone().add(offset);
 
   const applyAll = (next: { id: string; pos: THREE.Vector3; quat: THREE.Quaternion }[]) => {

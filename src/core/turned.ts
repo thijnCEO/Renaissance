@@ -7,7 +7,18 @@
 
 import type { Shape, Shell } from './shapes';
 
-export interface TurnedSection { length: number; /** radius at its lower (−Y) end */ bottom: number; /** radius at its upper end */ top: number }
+export interface TurnedSection {
+  length: number; /** radius at its lower (−Y) end */ bottom: number; /** radius at its upper end */ top: number;
+  /** its own wall (mm): 0 = solid, more = hollow with that wall; missing = like the whole part (owner #147) */
+  wall?: number;
+  /** its hollow closed by a wall at its lower / upper end (true), or open there (false); missing = the usual: closed at
+   *  the part's ends unless "open ends", open into a hollow neighbour, and a solid neighbour closes it anyway */
+  shut?: [boolean | null, boolean | null];
+}
+/** A section's own wall (0: solid), given the whole part's shell. */
+export const wallOf = (x: { wall?: number }, shell?: Shell): number => Math.max(0, x.wall ?? (shell?.hollow ? shell.wall : 0));
+/** Does any section have its own wall or ends (so the part isn't simply "hollow or not")? */
+export const ownWalls = (s: { sections: { wall?: number; shut?: unknown }[] }) => s.sections.some((x) => x.wall != null || x.shut != null);
 /** With `sides` ≥ 3 it is a faceted column; radii are to the corners. */
 export interface TurnedShape { kind: 'turned'; sections: TurnedSection[]; sides?: number }
 
@@ -34,18 +45,27 @@ export const radiusAt = (x: TurnedSection, f: number) => x.bottom + (x.top - x.b
 const STEP = 1e-6;
 /** @param inset wall thickness measured as a change of radius (shapes.ts insetRadius) */
 export function bands(s: TurnedShape, shell?: Shell, inset: (r: number, t: number) => number = (r, t) => r - t): Band[] {
-  const n = s.sections.length, t = shell?.hollow ? Math.max(0, shell.wall) : 0;
+  const n = s.sections.length, t = s.sections.map((x) => wallOf(x, shell)), open = !!shell?.openEnds;
   const ys = Array.from({ length: n + 1 }, (_, i) => lineY(s, i));
-  if (t <= 0) return s.sections.map((x, i) => ({ y0: ys[i], y1: ys[i + 1], o0: x.bottom, o1: x.top, inner: null, section: i }));
-  // The hollow of each section: its outside moved in by the wall. At a step the wider hollow stops a wall's
+  if (t.every((w) => w <= 0)) return s.sections.map((x, i) => ({ y0: ys[i], y1: ys[i + 1], o0: x.bottom, o1: x.top, inner: null, section: i }));
+  // The hollow of each section: its outside moved in by its wall. At a step the wider hollow stops a wall's
   // thickness short, so the flat ring between two radii is as thick as the wall; the narrower one reaches through it.
+  // A solid neighbour closes a hollow by itself; `shut` puts a wall across (or leaves an end open).
   const lo = ys.slice(0, n), hi = ys.slice(1);
   for (let i = 0; i < n; i++) {
-    if (i === 0) { if (!shell!.openEnds) lo[0] += t; }
-    else { const d = s.sections[i].bottom - s.sections[i - 1].top; if (d > STEP) { lo[i] += t; hi[i - 1] += t; } else if (d < -STEP) { hi[i - 1] -= t; lo[i] -= t; } }
-    if (i === n - 1 && !shell!.openEnds) hi[i] -= t;
+    if (t[i] <= 0) continue;
+    const sh = s.sections[i].shut;
+    // a neighbour whose hollow runs on into this one (not solid, no wall across where they meet)
+    const opens = (j: number, end: 0 | 1) => t[j] > 0 && !s.sections[j].shut?.[end];
+    if (i === 0) { if (sh?.[0] ?? !open) lo[0] += t[0]; }
+    else if (sh?.[0]) lo[i] += t[i];
+    else if (opens(i - 1, 1)) { const d = s.sections[i].bottom - s.sections[i - 1].top; if (d > STEP) { lo[i] += t[i]; hi[i - 1] += t[i]; } else if (d < -STEP) lo[i] -= t[i - 1]; }
+    else if (s.sections[i].bottom - s.sections[i - 1].top > STEP) lo[i] += t[i];     // wider than what is below: a ring closes it
+    if (i === n - 1) { if (sh?.[1] ?? !open) hi[i] -= t[i]; }
+    else if (sh?.[1]) hi[i] -= t[i];
+    else if (s.sections[i + 1].bottom - s.sections[i].top < -STEP) hi[i] -= t[i];       // wider than what is above (that one reaches through if hollow)
   }
-  const hollow = (i: number) => (y: number) => { const x = s.sections[i], f = Math.min(1, Math.max(0, (y - ys[i]) / Math.max(x.length, 1e-9))); return Math.max(0, inset(radiusAt(x, f), t)); };
+  const hollow = (i: number) => (y: number) => { const x = s.sections[i], f = Math.min(1, Math.max(0, (y - ys[i]) / Math.max(x.length, 1e-9))); return Math.max(0, inset(radiusAt(x, f), t[i])); };
   const cuts = [...new Set([...ys, ...lo, ...hi].map((y) => Math.round(Math.min(ys[n], Math.max(ys[0], y)) * 1e7) / 1e7))].sort((a, b) => a - b);
   const out: Band[] = [];
   for (let k = 0; k + 1 < cuts.length; k++) {
@@ -54,7 +74,7 @@ export function bands(s: TurnedShape, shell?: Shell, inset: (r: number, t: numbe
     const i = sectionAt(s, mid), x = s.sections[i], f = (y: number) => (y - ys[i]) / x.length;
     const o0 = radiusAt(x, f(y0)), o1 = radiusAt(x, f(y1));
     // the hollow that reaches this height: never wider than what is left of the wall here
-    const from = s.sections.map((_, j) => j).filter((j) => mid > lo[j] && mid < hi[j]);
+    const from = s.sections.map((_, j) => j).filter((j) => t[j] > 0 && mid > lo[j] && mid < hi[j]);
     let inner: [number, number] | null = null;
     if (from.length) {
       const at = (y: number, o: number) => Math.min(Math.max(0, o - 1e-3), ...from.map((j) => hollow(j)(y)));
@@ -96,7 +116,7 @@ export function asTurned(s: Shape): TurnedShape | null {
 }
 /** Back to a plain cylinder or cone when only one section is left. */
 export function simplest(s: TurnedShape): Shape {
-  if (s.sections.length !== 1) return s;
+  if (s.sections.length !== 1 || ownWalls(s)) return s;
   const x = s.sections[0], sides = s.sides ? { sides: s.sides } : {};
   return Math.abs(x.bottom - x.top) < 1e-6 ? { kind: 'cylinder', radius: x.bottom, length: x.length, ...sides } : { kind: 'cone', radiusBottom: x.bottom, radiusTop: x.top, length: x.length, ...sides };
 }
@@ -107,13 +127,29 @@ export function splitAt(s: TurnedShape, y: number, least = 0.2): { shape: Turned
   if (a < least || x.length - a < least) return null;
   const r = r4(radiusAt(x, a / x.length));
   const sections = [...s.sections];
-  sections.splice(i, 1, { length: r4(a), bottom: x.bottom, top: r }, { length: r4(x.length - a), bottom: r, top: x.top });
+  sections.splice(i, 1, { ...halves(x, 0), length: r4(a), bottom: x.bottom, top: r }, { ...halves(x, 1), length: r4(x.length - a), bottom: r, top: x.top });
   return { shape: { ...s, sections }, upper: i + 1 };
 }
 /** Take out the line under section i (1…): the two sections become one straight one between their outer ends. */
 export function joinBelow(s: TurnedShape, i: number): TurnedShape {
   if (i < 1 || i >= s.sections.length) return s;
   const a = s.sections[i - 1], b = s.sections[i], sections = [...s.sections];
-  sections.splice(i - 1, 2, { length: r4(a.length + b.length), bottom: a.bottom, top: b.top });
+  sections.splice(i - 1, 2, { ...joined(a, b), length: r4(a.length + b.length), bottom: a.bottom, top: b.top });
   return { ...s, sections };
+}
+/** A section's own wall and ends, for one of its two halves when a line splits it (the lower half keeps its lower end). */
+export function halves<T extends { wall?: number; shut?: [boolean | null, boolean | null] }>(x: T, k: 0 | 1): { wall?: number; shut?: [boolean | null, boolean | null] } {
+  const out: { wall?: number; shut?: [boolean | null, boolean | null] } = {};
+  if (x.wall != null) out.wall = x.wall;
+  const e = x.shut?.[k];
+  if (e != null) out.shut = k === 0 ? [e, null] : [null, e];
+  return out;
+}
+/** Two sections joined: the first one's wall, the outer ends of both. */
+export function joined<T extends { wall?: number; shut?: [boolean | null, boolean | null] }>(a: T, b: T): { wall?: number; shut?: [boolean | null, boolean | null] } {
+  const out: { wall?: number; shut?: [boolean | null, boolean | null] } = {};
+  if (a.wall != null) out.wall = a.wall;
+  const e0 = a.shut?.[0] ?? null, e1 = b.shut?.[1] ?? null;
+  if (e0 != null || e1 != null) out.shut = [e0, e1];
+  return out;
 }

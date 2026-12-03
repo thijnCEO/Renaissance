@@ -2,7 +2,7 @@
 
 import type { Shape } from './shapes';
 import type { Vec3 } from './math';
-import { asTurned, joinBelow, lineY, radiusAt, sectionAt, simplest, splitAt, turnedLength, type TurnedShape } from './turned';
+import { asTurned, halves, joinBelow, joined, lineY, ownWalls, radiusAt, sectionAt, simplest, splitAt, turnedLength, type TurnedShape } from './turned';
 import { acrossAxes, mixEnd, place, type StackedShape, type StackEnd } from './stacked';
 
 export type Sectioned = TurnedShape | StackedShape;
@@ -29,7 +29,7 @@ export function splitSections(s: Sectioned, y: number): { shape: Sectioned; uppe
   const i = sectionAt(s, y), x = s.sections[i], a = y - lineY(s, i);
   if (a < 0.2 || x.length - a < 0.2) return null;
   const m = endR(mixEnd(x.bottom, x.top, a / x.length)), sections = [...s.sections];
-  sections.splice(i, 1, { length: r4(a), bottom: x.bottom, top: { ...m } }, { length: r4(x.length - a), bottom: { ...m }, top: x.top });
+  sections.splice(i, 1, { ...halves(x, 0), length: r4(a), bottom: x.bottom, top: { ...m } }, { ...halves(x, 1), length: r4(x.length - a), bottom: { ...m }, top: x.top });
   return { shape: { ...s, sections }, upper: i + 1 };
 }
 /** Take out the line under section i: the two become one, straight between their outer ends. */
@@ -37,13 +37,13 @@ export function joinSections(s: Sectioned, i: number): Sectioned {
   if (s.kind === 'turned') return joinBelow(s, i);
   if (i < 1 || i >= s.sections.length) return s;
   const a = s.sections[i - 1], b = s.sections[i], sections = [...s.sections];
-  sections.splice(i - 1, 2, { length: r4(a.length + b.length), bottom: a.bottom, top: b.top });
+  sections.splice(i - 1, 2, { ...joined(a, b), length: r4(a.length + b.length), bottom: a.bottom, top: b.top });
   return { ...s, sections };
 }
 /** A single plain section is simply a cylinder, a cone or a box again. */
 export function simplestShape(s: Sectioned): Shape {
   if (s.kind === 'turned') return simplest(s);
-  if (s.sections.length !== 1) return s;
+  if (s.sections.length !== 1 || ownWalls(s)) return s;
   const x = s.sections[0], p = x.bottom, q = x.top;
   if (Math.abs(p.w - q.w) + Math.abs(p.d - q.d) + Math.abs(p.u - q.u) + Math.abs(p.v - q.v) + Math.abs(p.u) + Math.abs(p.v) > 1e-6) return s;
   const [width, height, depth] = place(s.axis, p.w, x.length, p.d);
@@ -59,4 +59,22 @@ export function outlineAt(s: Sectioned, i: number, y = lineY(s, i), grow = 0): V
   const e = ends.reduce((a, b) => (b.w * b.d > a.w * a.d ? b : a)), w = e.w / 2 + grow, d = e.d / 2 + grow;
   return ([[-w, -d], [w, -d], [w, d], [-w, d], [-w, -d]] as const).map(([u, v]) => place(s.axis, e.u + u, y, e.v + v));
 }
-export { lineY, sectionAt, turnedLength as sectionsLength };
+export { lineY, sectionAt, turnedLength as sectionsLength, ownWalls };
+
+/** Section i's own outline at one of its ends (0 = where it starts, 1 = where it ends), as a closed loop in the part's
+ *  frame: its own radius / rectangle there, not the wider of the two that meet (so a step shows). */
+export function sectionLoop(s: Sectioned, i: number, end: 0 | 1, grow = 0): Vec3[] {
+  const y = lineY(s, i + end);
+  if (s.kind === 'turned') {
+    const x = s.sections[i], r = (end ? x.top : x.bottom) + grow;
+    return Array.from({ length: 49 }, (_, q) => { const a = (q / 48) * 2 * Math.PI; return [Math.sin(a) * r, y, Math.cos(a) * r] as Vec3; });
+  }
+  const e = end ? s.sections[i].top : s.sections[i].bottom, w = e.w / 2 + grow, d = e.d / 2 + grow;
+  return ([[-w, -d], [w, -d], [w, d], [-w, d], [-w, -d]] as const).map(([u, v]) => place(s.axis, e.u + u, y, e.v + v));
+}
+/** Section i's outside as triangles (flat array of xyz, part frame): the band between its two end loops. */
+export function sectionBand(s: Sectioned, i: number, grow = 0): number[] {
+  const a = sectionLoop(s, i, 0, grow), b = sectionLoop(s, i, 1, grow), out: number[] = [];
+  for (let q = 0; q + 1 < a.length; q++) out.push(...a[q], ...b[q], ...b[q + 1], ...a[q], ...b[q + 1], ...a[q + 1]);
+  return out;
+}

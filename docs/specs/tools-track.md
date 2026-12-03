@@ -64,7 +64,7 @@ finished step with `scripts/ship.sh "message"`.
 - ~~Material per section?~~ **Answered (#149): no** — one part = one material. Another material = a separate part.
 
 ## Plan (mark done here)
-- **Step 1, done so far (tools track, 2026-12-03):** section lines in any direction (#113/#142): placing from the view, [ ] turn, typed angle, drag handles, on every shape, each section's length / sizes across / delete / saw off, real solid (`core/sectionsAny.ts`, `core/cuts.ts`). Next in step 1: sections as their own things (#147/#148), own hollow, guides while resizing (#149).
+- **Step 1, done so far (tools track, 2026-12-03):** section lines in any direction (#113/#142): placing from the view, [ ] turn, typed angle, drag handles, on every shape, each section's length / sizes across / delete / saw off, real solid (`core/sectionsAny.ts`, `core/cuts.ts`). Then (same day): sections as their own things (#147/#148): pick by clicking (tinted), its own handles (each end's radius / sizes alone → cone or taper, its length), its own hollow / wall / open or closed ends shown in the side view; guides while resizing (#149) from the other parts' real surfaces and ends, snap + guide line + "meets X" / gap, ⌘ free; gizmo and size labels of reshaped parts. Dragging one end of a section makes a step to its neighbour (they stay one fused part); the whole-part handle at a line still moves both. **Step 1 done** except handles on a picked section of an any-direction set (panel fields only). Next: step 2.
 1. **Sections as their own things (#88, #147, #148) + section lines in any direction (#113, #142), for every shape.**
    Once a part is split, each section behaves like a thing of its own while the part stays one object (one body, one
    material, fused):

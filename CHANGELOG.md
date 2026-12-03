@@ -2,6 +2,13 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (tools track: sections as their own things, #147–#149)
+- **Click a section to pick it.** With a part selected, click it once more: the section under the pointer is picked and tinted, and the Inspector shows it.
+- **Its own handles.** In the Size tool (V), a picked section shows only its own handles: drag the rim at one end to make that section a cone (a flared base), or drag either end to make it longer; the rest of the part moves along and the far end stays put. A square section has its X and Z sizes at each end. Mass, drawing and Play follow (checked: a 30 mm section going from Ø 20 to Ø 50 adds exactly the cone's metal).
+- **Each section can be hollow on its own.** Inside: solid / hollow / like the part, its own wall thickness, and each end open or closed (a wall across makes two separate hollows). The side view shows which part is hollow (dashed). Mass and Play use it (checked against known volumes; a pin dropped into an open-topped hollow section falls in and rests on its floor).
+- **Guides while resizing.** Pull a face, rim or section end toward another part and it snaps where it meets it, with a guide line and "meets Block"; short of it, the readout shows the gap still left ("4.0 mm gap to Block"); an end lines up with another part's end ("level with Tube's end"). Hold ⌘ (Ctrl) to place it freely. It works from the other parts' real shapes, so a rod inside a tube finds the tube's inside.
+- **Fixed:** a part with a section taken away or sawn off now turns and moves about the middle of what is left, and its size labels show what is there (half a wheel: 40 × 20 × 80, not Ø 80).
+
 ## [Unreleased] — 2026-12-03 (engine track: Play speed, #139)
 - **Play is much faster on complex builds.** Measured in the same browser (container Chromium, 4 cores, built site), simulated time per real time, before → after: folded Humboldt 0.06× → 0.74×; roll-out drone stowed with both winches on 0.06× → 0.39×; Humboldt with wings out 0.21× → 1.0× (real time); roll-out drone with latches 0.59× → 1.0×; jet engine 0.85× → 1.0×; 129-part turbine 0.76× → 1.0×. Same physics, same answers: nothing is skipped or simplified. Three causes, each measured:
   - **The physics now runs on its own clock.** It used to move on only when the page asked, once per drawn frame, and at most 1/20 s of simulated time per frame. Drawing a big model takes 55–90 ms a frame in that browser, so the physics sat idle most of the time. Why it matters: the roll-out drone with latches needs only half of real time to work out, yet ran at 0.57×. Now the physics thread works continuously and the page draws whatever it sent last.
@@ -10,6 +17,7 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 - **Play speed check in your own browser:** open the app with `#speed` at the end of the address (for example http://localhost:4180/#speed). It plays six complex examples for 15 s each and shows how fast each ran, with a button to copy the results. From a terminal: `node docs/bench/play-speed.mjs <address>`.
 - Fixed: the deploy check (`docs/bench/smoke.mjs`) stopped at "Box 1" since parts go where you click (#143); it now clicks to place them.
 - Fixed: the build stopped on an unused name in `src/sim/chain.test.ts`.
+
 ## [Unreleased] — 2026-12-03 (tools track: section lines in any direction, #113/#142)
 - **A section line can now go in any direction, on any shape.** "Put a line" (Inspector → Sections) draws the line across the part as you see it. Seen from the side, a round part or a block gets a line across its length, as before. Seen face-on, where there is no "across its length", the line runs across the face: a wheel seen from above is cut into two half-wheels. Balls, rings, capsules and wing profiles take lines too.
   - **Turn it:** while placing, [ and ] turn the line 15° (⇧: 5°), or the ↺ ↻ buttons. A placed set of lines has an **Angle** you can type, and a round **handle at each end** of its line: drag it round to turn the lines (15° steps; ⇧ for 1°). One undo step.

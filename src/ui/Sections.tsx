@@ -9,8 +9,9 @@ import { addLine, angleOf, clean, isThere, lineNow, newSet, removeLine, sameWay,
 import type { LinePlan } from '../viewport/SectionLines';
 import { moveOrigin } from '../core/edit';
 import { alongAxis, asSectioned, axisOf, joinSections, lineY, sectionsLength, simplestShape, splitSections, type Sectioned } from '../core/sections';
-import { acrossAxes, type StackEnd, type StackedShape, type StackSection } from '../core/stacked';
-import type { TurnedSection, TurnedShape } from '../core/turned';
+import { acrossAxes, cavity, type StackEnd, type StackedShape, type StackSection } from '../core/stacked';
+import { bands, wallOf, type TurnedSection, type TurnedShape } from '../core/turned';
+import type { Shell } from '../core/shapes';
 import { NumberField, Section } from './fields';
 
 const st = () => useStore.getState();
@@ -89,14 +90,16 @@ export function sawOffSlice(id: string, setId: string, k: number): string | null
 }
 
 /** Seen from the side: the length lies across, the first section left. For a square part, the wider of its two ways. */
-function SideView({ shape, active, pick }: { shape: Sectioned; active: number | null; pick: (i: number) => void }) {
+function SideView({ shape, shell, active, pick }: { shape: Sectioned; shell: Shell; active: number | null; pick: (i: number) => void }) {
+  let across: 'u' | 'v' = 'u';
   const spans = (shape.kind === 'turned'
     ? shape.sections.map((s) => [[-s.bottom, s.bottom], [-s.top, s.top]])
     : (() => {
       const view = (w: 'w' | 'd', m: 'u' | 'v') => shape.sections.map((s) => [s.bottom, s.top].map((e) => [e[m] - e[w] / 2, e[m] + e[w] / 2])), a = view('w', 'u'), b = view('d', 'v');
       // the way in which the sections differ most tells more
       const differ = (q: number[][][]) => { const f = q.flat(2); return new Set(f.map((x) => x.toFixed(2))).size; };
-      return differ(b) > differ(a) ? b : a;
+      if (differ(b) > differ(a)) { across = 'v'; return b; }
+      return a;
     })()) as [number, number][][];
   const all = spans.flat(2), lo = Math.min(...all), hi = Math.max(...all), L = sectionsLength(shape), W = 262, H = Math.min(150, Math.max(54, (W * (hi - lo)) / L)), k = Math.min((W - 8) / L, (H - 8) / (hi - lo));
   const x = (y: number) => W / 2 + y * k, v = (q: number) => H / 2 - (q - (lo + hi) / 2) * k;
@@ -106,6 +109,11 @@ function SideView({ shape, active, pick }: { shape: Sectioned; active: number | 
         const x0 = x(lineY(shape, i)), x1 = x(lineY(shape, i + 1));
         return <path key={i} className={i === active ? 'on' : ''} d={`M${x0} ${v(b[1])} L${x1} ${v(t[1])} L${x1} ${v(t[0])} L${x0} ${v(b[0])} Z`} onClick={() => pick(i)}><title>{`Section ${i + 1}`}</title></path>;
       })}
+      {/* what is hollow: the empty inside, drawn in the paper's colour (owner #147: "what part is hollow") */}
+      {(shape.kind === 'turned'
+        ? bands(shape, shell).filter((b) => b.inner).map((b) => [b.y0, b.y1, -b.inner![0], b.inner![0], -b.inner![1], b.inner![1]])
+        : cavity(shape, shell).flat().map((q) => [q.y0, q.y1, q.r0[`${across}0`], q.r0[`${across}1`], q.r1[`${across}0`], q.r1[`${across}1`]])
+      ).map(([y0, y1, a0, a1, b0, b1], k) => <path key={`h${k}`} className="hollow" d={`M${x(y0)} ${v(a1)} L${x(y1)} ${v(b1)} L${x(y1)} ${v(b0)} L${x(y0)} ${v(a0)} Z`}><title>Hollow</title></path>)}
       {shape.kind === 'turned' && <line x1={2} x2={W - 2} y1={v(0)} y2={v(0)} className="axis" />}
     </svg>
   );
@@ -139,7 +147,7 @@ function OwnSections({ part }: { part: Part }) {
   const pick = (k: number | null) => useStore.setState({ activeSection: k == null ? null : { part: part.id, i: k }, ...(k == null ? {} : { activeSlice: null }) });
   return (
     <>
-      {n > 1 && <SideView shape={shape} active={i} pick={(k) => pick(k === i ? null : k)} />}
+      {n > 1 && <SideView shape={shape} shell={part.shell} active={i} pick={(k) => pick(k === i ? null : k)} />}
       <p className="hint small">{n === 1 ? 'Put a line across this part to give a piece of it its own size: a foot, a step, a point. Seen face-on, the line runs across the face. It stays one part.' : i != null ? `Section ${i + 1} of ${n}, counted from the −${ax} end.` : 'Click a section to change it.'}</p>
       {n === 1 && part.shape.kind === 'box' && (
         <div className="field"><span className="field-label">Lines across</span>
@@ -152,6 +160,7 @@ function OwnSections({ part }: { part: Part }) {
       {i != null && n > 1 && (
         <>
           {shape.kind === 'turned' ? <RoundFields shape={shape} i={i} commit={commit} /> : <SquareFields shape={shape} i={i} commit={commit} />}
+          <InsideFields shape={shape} shell={part.shell} i={i} commit={commit} />
           <div className="button-row">
             {i > 0 && <button title="Take out the line before this section: the two become one" onClick={() => { commit(joinSections(shape, i)); pick(n > 2 ? i - 1 : null); }}>Remove line before</button>}
             {i < n - 1 && <button title="Take out the line after this section: the two become one" onClick={() => { commit(joinSections(shape, i + 1)); if (n <= 2) pick(null); }}>Remove line after</button>}
@@ -213,6 +222,61 @@ function SetFields({ part, set, index }: { part: Part; set: SliceSet; index: num
 }
 
 type Commit = (next: Sectioned, keep?: 'bottom' | 'top') => void;
+
+/** Is section i's hollow closed at its lower (0) or upper (1) end, and by what. */
+export function endOf(shape: Sectioned, shell: Shell, i: number, end: 0 | 1): { closed: boolean; by: 'own' | 'part' | 'neighbour' | 'open' } {
+  const x = shape.sections[i], j = end === 0 ? i - 1 : i + 1, nb = shape.sections[j];
+  if (x.shut?.[end] != null) return { closed: x.shut[end]!, by: x.shut[end] ? 'own' : 'open' };
+  if (!nb) { const closed = shape.kind === 'stacked' || !shell.openEnds; return { closed, by: closed ? 'part' : 'open' }; }
+  if (wallOf(nb, shell) <= 0) return { closed: true, by: 'neighbour' };
+  return nb.shut?.[end === 0 ? 1 : 0] ? { closed: true, by: 'neighbour' } : { closed: false, by: 'open' };
+}
+
+/** A section's own inside: solid or hollow, its wall, and whether its ends are closed (owner #147). One material: the
+ *  part's (#149). */
+function InsideFields({ shape, shell, i, commit }: { shape: Sectioned; shell: Shell; i: number; commit: Commit }) {
+  const sec = shape.sections[i], t = wallOf(sec, shell), n = shape.sections.length, ax = 'XYZ'[axisOf(shape)];
+  const set = (patch: { wall?: number; shut?: [boolean | null, boolean | null] }) => commit({ ...shape, sections: (shape.sections as (TurnedSection | StackSection)[]).map((x, k) => {
+    if (k !== i) return x;
+    const y = { ...x, ...patch };
+    if (y.shut && y.shut[0] == null && y.shut[1] == null) delete y.shut;
+    return y;
+  }) } as Sectioned);
+  const toggleEnd = (end: 0 | 1) => {
+    const now = endOf(shape, shell, i, end), sh: [boolean | null, boolean | null] = [sec.shut?.[0] ?? null, sec.shut?.[1] ?? null];
+    sh[end] = !now.closed;
+    // opening a wall across: the neighbour's own wall there goes too
+    const j = end === 0 ? i - 1 : i + 1, nb = shape.sections[j];
+    commit({ ...shape, sections: (shape.sections as (TurnedSection | StackSection)[]).map((x, k) => {
+      if (k === i) { const y = { ...x, shut: sh }; if (sh[0] == null && sh[1] == null) delete (y as { shut?: unknown }).shut; return y; }
+      if (k === j && now.closed && nb?.shut?.[end === 0 ? 1 : 0]) { const q: [boolean | null, boolean | null] = [nb.shut![0], nb.shut![1]]; q[end === 0 ? 1 : 0] = null; const y = { ...x, shut: q }; if (q[0] == null && q[1] == null) delete (y as { shut?: unknown }).shut; return y; }
+      return x;
+    }) } as Sectioned);
+  };
+  const endChip = (end: 0 | 1) => {
+    const e = endOf(shape, shell, i, end), side = `${end === 0 ? '−' : '+'}${ax} end`, nbSolid = e.by === 'neighbour' && wallOf(shape.sections[end === 0 ? i - 1 : i + 1], shell) <= 0;
+    if (nbSolid) return <span key={end} className="hint small">{side}: closed by section {end === 0 ? i : i + 2} (solid)</span>;
+    const inner = end === 0 ? i > 0 : i < n - 1;
+    return <button key={end} className={`chip ${e.closed ? 'on' : ''}`} title={e.closed ? (inner ? 'A wall across here: two separate hollows. Click to open it into the next section.' : 'Closed by a wall. Click to leave this end open (a tube).') : (inner ? 'One hollow with the next section. Click to put a wall across.' : 'Open: a tube. Click to close it with a wall.')} onClick={() => toggleEnd(end)}>{side}: {e.closed ? 'closed' : 'open'}</button>;
+  };
+  return (
+    <>
+      <div className="field"><span className="field-label">Inside</span>
+        <div className="chip-row">
+          <button className={`chip ${t <= 0 ? 'on' : ''}`} title="Solid material all through" onClick={() => set({ wall: 0 })}>solid</button>
+          <button className={`chip ${t > 0 ? 'on' : ''}`} title="Empty inside, with a wall all round" onClick={() => set({ wall: t > 0 ? t : shell.wall > 0 ? shell.wall : 2 })}>hollow</button>
+          {sec.wall != null && <button className="chip" title="Back to what the whole part is (Hollow, above)" onClick={() => set({ wall: undefined, shut: undefined })}>like the part</button>}
+        </div>
+      </div>
+      {t > 0 && (
+        <>
+          <NumberField label="Wall" unit="mm" min={0.05} step={0.5} value={t} onChange={(v) => set({ wall: v })} title="This section's own wall thickness" />
+          <div className="field"><span className="field-label">Ends</span><div className="chip-row">{endChip(0)}{endChip(1)}</div></div>
+        </>
+      )}
+    </>
+  );
+}
 const lengthTitle = (i: number) => (i === 0 ? 'The rest of the part stays where it is' : 'Everything before it stays where it is');
 
 function RoundFields({ shape, i, commit }: { shape: TurnedShape; i: number; commit: Commit }) {

@@ -19,7 +19,7 @@
 // (main.tsx and the test setup do this). Until then cuts are ignored — nothing crashes.
 
 import Module, { type ManifoldToplevel, type Manifold, type Mat4 } from 'manifold-3d';
-import { lineY } from './turned';
+import { lineY, ownWalls } from './turned';
 import { stackedPlanes } from './stacked';
 import { warpPoint, warpEdgeLength } from './warp';
 import { anyChanged, mapMatrix, sectionMaps, setChanged, setFrame, type SliceSet } from './sectionsAny';
@@ -64,7 +64,10 @@ export const holeAsPart = (owner: Part, h: Hole): Part => ({
 });
 /** Are its plain shape's convex pieces not enough for Play's colliders: does anything remove material (cutting parts,
  *  applied holes), or did changed sections in some direction reshape it (core/sectionsAny.ts)? Warps: the caller asks. */
-export const isDrilled = (p: Project, part: Part): boolean => !!part.holes?.length || cutsInto(p, part.id).length > 0 || anyChanged(part.slices);
+export const isDrilled = (p: Project, part: Part): boolean => !!part.holes?.length || cutsInto(p, part.id).length > 0 || anyChanged(part.slices) || sectionWalls(part);
+/** Sections with their own wall or ends (core/turned.ts, core/stacked.ts): Play must use the shape's own pieces (one per
+ *  section, hollow ones as walls), not a solid rod. */
+const sectionWalls = (part: Part) => (part.shape.kind === 'turned' || part.shape.kind === 'stacked') && ownWalls(part.shape);
 
 // ─── Solids ────────────────────────────────────────────────────────────────
 
@@ -503,7 +506,7 @@ function slicedHulls(part: Part, pieces: Manifold[]): Manifold[] {
 
 export function cutPieces(p: Project, part: Part, hulls: number[][][]): number[][][] | null {
   const r = cutResult(p, part);
-  if (!r || !wasm) return null;
+  if (!r || !wasm) return r == null && sectionWalls(part) ? hulls : null;
   const cached = pieceCache.get(r.key);
   if (cached) return cached;
   const M = wasm.Manifold;

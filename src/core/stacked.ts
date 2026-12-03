@@ -10,7 +10,14 @@ import { m3, type Mat3, type Vec3 } from './math';
 
 /** One end of a section, mm: its size across (w along u, d along v) and where its middle is. */
 export interface StackEnd { w: number; d: number; u: number; v: number }
-export interface StackSection { length: number; bottom: StackEnd; top: StackEnd }
+export interface StackSection {
+  length: number; bottom: StackEnd; top: StackEnd;
+  /** its own wall (mm): 0 = solid, more = hollow; missing = like the whole part (owner #147) */
+  wall?: number;
+  /** its hollow closed (true) or open (false) at its −/+ end; missing = closed at the part's ends, open into a hollow
+   *  neighbour (a solid neighbour closes it anyway) */
+  shut?: [boolean | null, boolean | null];
+}
 export interface StackedShape { kind: 'stacked'; axis: 0 | 1 | 2; sections: StackSection[] }
 
 /** (u, y, v) of the working frame → the part's x, y, z: a plain renaming of axes (never a mirror image). */
@@ -35,15 +42,18 @@ export function outerSlabs(s: StackedShape): Slab[] {
 /** The hollow of a part with a wall: chains of slabs, each chain one closed cavity. The wall has its thickness everywhere,
  *  also across a step (where a section is wider than its neighbour its hollow stops a wall short). */
 export function cavity(s: StackedShape, shell?: Shell): Slab[][] {
-  const t = shell?.hollow ? Math.max(0, shell.wall) : 0;
-  if (t <= 0) return [];
+  const T = s.sections.map((x) => Math.max(0, x.wall ?? (shell?.hollow ? shell.wall : 0)));
+  if (T.every((w) => w <= 0)) return [];
   const o = outerSlabs(s), n = o.length, chains: Slab[][] = [];
   let cur: Slab[] = [];
   const end = () => { if (cur.length) chains.push(cur); cur = []; };
-  const inner = (i: number, y: number): Rect => { const b = o[i], r = mixR(b.r0, b.r1, (y - b.y0) / (b.y1 - b.y0)); return { u0: r.u0 + t, u1: r.u1 - t, v0: r.v0 + t, v1: r.v1 - t }; };
+  const inner = (i: number, y: number): Rect => { const b = o[i], r = mixR(b.r0, b.r1, (y - b.y0) / (b.y1 - b.y0)), t = T[i]; return { u0: r.u0 + t, u1: r.u1 - t, v0: r.v0 + t, v1: r.v1 - t }; };
   for (let i = 0; i < n; i++) {
-    const ya = o[i].y0 + (i === 0 || !within(o[i].r0, o[i - 1].r1) ? t : 0), yb = o[i].y1 - (i === n - 1 || !within(o[i].r1, o[i + 1].r0) ? t : 0);
+    const t = T[i], sh = s.sections[i].shut;
+    if (t <= 0) { end(); continue; }
+    const ya = o[i].y0 + ((i === 0 ? sh?.[0] ?? true : sh?.[0] || !within(o[i].r0, o[i - 1].r1)) ? t : 0), yb = o[i].y1 - ((i === n - 1 ? sh?.[1] ?? true : sh?.[1] || !within(o[i].r1, o[i + 1].r0)) ? t : 0);
     if (yb - ya < 1e-6 || !some(inner(i, ya)) || !some(inner(i, yb))) { end(); continue; }
+    if (i > 0 && (sh?.[0] || s.sections[i - 1].shut?.[1] || T[i - 1] <= 0)) end();          // a wall across: a cavity of its own
     const last = cur[cur.length - 1];
     if (last && ya - last.y1 > 1e-9) {                      // through the wall of the step: what the two hollows share
       const r = common(last.r1, inner(i, ya));

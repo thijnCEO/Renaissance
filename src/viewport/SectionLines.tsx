@@ -6,7 +6,7 @@
 // length", the line runs across the face you see (a set in any direction, core/sectionsAny.ts): a wheel seen face-on is
 // halved into two half-wheels. [ and ] turn the line while placing (owner #142); a placed set's angle can be typed.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -15,7 +15,7 @@ import { useStore } from '../app/store';
 import type { Part, Project } from '../core/model';
 import type { Vec3 } from '../core/math';
 import { extentAlong, matterParts, outlineAcross } from '../core/cuts';
-import { asSectioned, axisOf, lineY, outlineAt, sectionsLength } from '../core/sections';
+import { asSectioned, axisOf, lineY, outlineAt, sectionBand, sectionsLength, type Sectioned } from '../core/sections';
 import { angleOf, isThere, lineNow, sameWay, sideOf, turnSet, withAngle, type SliceSet } from '../core/sectionsAny';
 import { partGeometry } from './geometry';
 import { worldMatrix } from './interference';
@@ -245,6 +245,7 @@ export function SectionLines() {
         const on = i != null && (k === i || k === i + 1);
         return (on || (k > 0 && k < n)) && <Line key={k} points={outlineAt(s, k, lineY(s, k), grow)} color={on ? theme3d.highlight : theme3d.ink} lineWidth={on ? 2.4 : 1.2} opacity={on ? 1 : 0.6} {...LINE} />;
       })}
+      {s && i != null && n > 1 && <Band s={s} i={i} grow={grow} />}
       <SetLines project={project} part={part} />
       {preview.map((loop, q) => loop.length > 1 && <Line key={`p${q}`} points={loop} color={theme3d.highlight} lineWidth={2.4} {...LINE} />)}
       {here && preview[0]?.length > 1 && (
@@ -252,6 +253,15 @@ export function SectionLines() {
       )}
     </group>
     </>
+  );
+}
+/** The picked section, tinted: you see which part of the part it is (owner #147). */
+function Band({ s, i, grow }: { s: Sectioned; i: number; grow: number }) {
+  const geo = useMemo(() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(sectionBand(s, i, grow), 3)); return g; }, [s, i, grow]);
+  return (
+    <mesh geometry={geo} renderOrder={940} raycast={() => null}>
+      <meshBasicMaterial color={theme3d.highlight} transparent opacity={0.34} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
+    </mesh>
   );
 }
 const axisOf2 = (d: Vec3): 0 | 1 | 2 => (Math.abs(d[0]) > 0.5 ? 0 : Math.abs(d[1]) > 0.5 ? 1 : 2);

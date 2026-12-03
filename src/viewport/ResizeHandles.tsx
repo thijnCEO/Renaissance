@@ -12,6 +12,7 @@ import { lineY, turnedLength, type TurnedSection, type TurnedShape } from '../co
 import { rotationFromEulerDeg, m3, v3, type Vec3 } from '../core/math';
 import { theme3d } from './theme3d';
 import { useStore } from '../app/store';
+import { guideTargets, guideText, nearestGuide, type Guide } from './guides';
 
 type P3 = [number, number, number];
 
@@ -30,7 +31,10 @@ interface HandleDef {
 
 const MIN = 0.5;
 
-export function handlesFor(shape: Shape): HandleDef[] {
+/** The handles of a part; with `sec`, only those of that section of a round or square part with sections: the size at
+ *  each of its two ends (pull one end alone and it tapers: a cone, a flared base) and its length (owner #147). */
+export function handlesFor(shape: Shape, sec: number | null = null): HandleDef[] {
+  if (sec != null && (shape.kind === 'turned' || shape.kind === 'stacked') && sec < shape.sections.length) return sectionHandles(shape, sec);
   const out: HandleDef[] = [];
   const face = (label: string, key: string, axis: 0 | 1 | 2, sign: 1 | -1, size: number, centred = true) => {
     const at: P3 = [0, 0, 0]; at[axis] = (sign * size) / 2;
@@ -143,6 +147,45 @@ export function handlesFor(shape: Shape): HandleDef[] {
   return out;
 }
 
+function sectionHandles(shape: TurnedShape | StackedShape, i: number): HandleDef[] {
+  const out: HandleDef[] = [], k = i + 1, y0 = lineY(shape, i), y1 = lineY(shape, i + 1);
+  const unit = (ax: number, v = 1): P3 => { const u: P3 = [0, 0, 0]; u[ax] = v; return u; };
+  const ax = shape.kind === 'stacked' ? shape.axis : 1;
+  // its length: pull either end; the rest of the part moves along, the far end of the part stays where it is
+  for (const sign of [1, -1] as const) {
+    const at: P3 = shape.kind === 'stacked' ? place(ax as 0 | 1 | 2, (sign > 0 ? shape.sections[i].top : shape.sections[i].bottom).u, sign > 0 ? y1 : y0, (sign > 0 ? shape.sections[i].top : shape.sections[i].bottom).v) : unit(1, sign > 0 ? y1 : y0);
+    out.push({ label: `Length of section ${k}`, at, dir: unit(ax, sign), value: (s) => (s as TurnedShape).sections[i].length,
+      apply: (s, d) => {
+        const x = (s as TurnedShape | StackedShape).sections, cur = x[i].length, next = Math.max(MIN, cur + d);
+        return { shape: { ...s, sections: x.map((q, j) => (j === i ? { ...q, length: next } : q)) } as Shape, shift: (next - cur) / 2 };
+      } });
+  }
+  if (shape.kind === 'turned') {
+    for (const end of ['bottom', 'top'] as const) out.push({
+      label: `Radius, section ${k} ${end === 'bottom' ? 'start' : 'end'}`, at: [shape.sections[i][end], end === 'bottom' ? y0 : y1, 0], dir: [1, 0, 0],
+      value: (s) => (s as TurnedShape).sections[i][end],
+      apply: (s, d) => ({ shape: { ...s, sections: (s as TurnedShape).sections.map((q, j) => (j === i ? { ...q, [end]: Math.max(0, q[end] + d) } : q)) } as Shape, shift: 0 }),
+    });
+    return out;
+  }
+  const [aw, ad] = acrossAxes(shape.axis);
+  for (const end of ['bottom', 'top'] as const) {
+    const e = shape.sections[i][end], y = end === 'bottom' ? y0 : y1;
+    for (const [size, mid, a] of [['w', 'u', aw], ['d', 'v', ad]] as const) for (const sign of [1, -1] as const) out.push({
+      label: `${'XYZ'[a]} size, section ${k} ${end === 'bottom' ? 'start' : 'end'}`,
+      at: place(shape.axis, e.u + (size === 'w' ? (sign * e.w) / 2 : 0), y, e.v + (size === 'd' ? (sign * e.d) / 2 : 0)), dir: unit(a, sign),
+      value: (s) => (s as StackedShape).sections[i][end][size],
+      apply: (s, d, sym) => {
+        const x = structuredClone((s as StackedShape).sections), q = x[i][end], next = Math.max(0, q[size] + (sym ? 2 * d : d));
+        if (!sym) q[mid] += (sign * (next - q[size])) / 2;
+        q[size] = next;
+        return { shape: { ...(s as StackedShape), sections: x }, shift: 0 };
+      },
+    });
+  }
+  return out;
+}
+
 export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
   part: Part;
   matrix: THREE.Matrix4;
@@ -152,10 +195,12 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
   blockedBy?: () => ((shape: Shape, position: Vec3) => string | null) | null;
 }) {
   const { camera, size, controls } = useThree();
-  const defs = useMemo(() => handlesFor(part.shape), [part.shape]);
+  const sec = useStore((s) => (s.activeSection?.part === part.id ? s.activeSection.i : null));
+  const defs = useMemo(() => handlesFor(part.shape, sec), [part.shape, sec]);
   const [hover, setHover] = useState<number | null>(null);
   const [readout, setReadout] = useState<{ text: string; at: THREE.Vector3 } | null>(null);
-  const drag = useRef<{ i: number; plane: THREE.Plane; start: THREE.Vector3; dirW: THREE.Vector3; shape: Shape; pos: Vec3; ok: number; check: ((shape: Shape, position: Vec3) => string | null) | null } | null>(null);
+  const drag = useRef<{ i: number; plane: THREE.Plane; start: THREE.Vector3; dirW: THREE.Vector3; shape: Shape; pos: Vec3; ok: number; check: ((shape: Shape, position: Vec3) => string | null) | null; atW: THREE.Vector3; guides: Guide[] } | null>(null);
+  const [guide, setGuide] = useState<{ from: THREE.Vector3; to: THREE.Vector3; snapped: boolean } | null>(null);
   const handleRefs = useRef<(THREE.Object3D | null)[]>([]);
 
   // screen-constant handle size
@@ -192,7 +237,7 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
     if (!start) return;
     setOrbit(false);
     onStart();
-    drag.current = { i, plane, start, dirW, shape: part.shape, pos: part.position, ok: 0, check: blockedBy?.() ?? null };
+    drag.current = { i, plane, start, dirW, shape: part.shape, pos: part.position, ok: 0, check: blockedBy?.() ?? null, atW, guides: guideTargets(useStore.getState().project, part.id, atW, dirW) };
   };
 
   const move = (e: ThreeEvent<PointerEvent>) => {
@@ -205,6 +250,10 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
     const step = snap > 0 ? (e.shiftKey ? snap * 5 : snap) : e.shiftKey ? 5 : 0.5;
     let d = Math.round(hit.clone().sub(dr.start).dot(dr.dirW) / step) * step;
     const def = defs[dr.i];
+    // guides (owner #149): near another part's surface or end, it snaps there softly (⌘ / Ctrl held: free)
+    const cam = camera as THREE.PerspectiveCamera, mmPerPx = (2 * cam.position.distanceTo(dr.atW) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / size.height;
+    const near = nearestGuide(dr.guides, d, 8 * mmPerPx, 60 * mmPerPx), free = e.metaKey || e.ctrlKey;
+    if (near?.snapped && !free) d = Math.round(near.guide.t * 100) / 100;
     // shift the origin along the handle direction (part frame) → parent frame
     const R = rotationFromEulerDeg(part.rotation);
     const at = (dd: number) => { const { shape, shift } = def.apply(dr.shape, dd, e.altKey); return { shape, pos: v3.add(dr.pos, m3.mulVec(R, v3.scale(def.dir as Vec3, shift))).map((x) => Math.round(x * 100) / 100) as Vec3 }; };
@@ -222,7 +271,9 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
     dr.ok = d;
     const { shape, pos } = at(d);
     onChange(shape, pos);
-    setReadout({ text: `${def.label} ${def.value(shape).toFixed(1)} mm${touching ? ` · touches ${useStore.getState().project.nodes[touching]?.name ?? ''}` : ''}`, at: hit });
+    const lined = near && (!free || !near.snapped) ? near : null, snapped = !!lined && !free && Math.abs(lined.guide.t - d) < 0.01;
+    setGuide(lined ? { from: dr.atW.clone().addScaledVector(dr.dirW, d), to: lined.guide.p, snapped } : null);
+    setReadout({ text: `${def.label} ${def.value(shape).toFixed(1)} mm${touching ? ` · touches ${useStore.getState().project.nodes[touching]?.name ?? ''}` : lined ? ` · ${guideText(lined.guide, d, snapped)}` : ''}`, at: hit });
   };
 
   const end = (e: ThreeEvent<PointerEvent>) => {
@@ -230,6 +281,7 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
     e.stopPropagation();
     drag.current = null;
     setReadout(null);
+    setGuide(null);
     setOrbit(true);
   };
 
@@ -262,6 +314,8 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
           );
         })}
       </group>
+      {guide && guide.from.distanceTo(guide.to) > 0.01 && <Line points={[guide.from, guide.to]} color={guide.snapped ? theme3d.highlight : theme3d.ink} lineWidth={guide.snapped ? 1.6 : 1} dashed dashSize={2} gapSize={1.5} depthTest={false} transparent opacity={0.9} renderOrder={1090} />}
+      {guide && <mesh position={guide.to} renderOrder={1095} raycast={() => null}><sphereGeometry args={[Math.max(0.4, 0.004 * camera.position.distanceTo(guide.to)), 12, 8]} /><meshBasicMaterial color={guide.snapped ? theme3d.highlight : theme3d.ink} depthTest={false} transparent toneMapped={false} /></mesh>}
       {readout && <Html position={readout.at} className="gizmo-readout" style={{ transform: 'translate(16px, -30px)' }}>{readout.text}</Html>}
     </>
   );

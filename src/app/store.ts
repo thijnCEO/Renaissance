@@ -18,6 +18,7 @@ import { rigidRoots } from '../core/structure';
 import { findContact, touchingPairs, TOUCH_MM } from '../viewport/contacts';
 import { overlapsOf } from '../viewport/interference';
 import { nodeBounds } from '../viewport/explode';
+import { eulerDegOf, type PlaceWhat } from '../viewport/placing';
 import { defaultShape, type ShapeKind } from '../core/shapes';
 import { PRESET_MATERIALS, type Material } from '../core/materials';
 import { m3, v3, rotationFromEulerDeg, type Mat3 } from '../core/math';
@@ -110,7 +111,12 @@ interface State {
   addPart: (kind: ShapeKind, opts?: Partial<Part>) => string;
   addGroup: (name?: string) => string;
   /** put a real component from the list in the model, beside what is there */
-  addComponent: (id: string) => string | null;
+  addComponent: (id: string, at?: { position: Vec3; R: Mat3; parentId?: string | null }) => string | null;
+  /** placing a new part or component where you click (owner #143): what, and the group it goes in */
+  placing: { what: PlaceWhat; parentId: string | null } | null;
+  startPlacing: (what: PlaceWhat | null) => void;
+  /** put the thing being placed at this world pose (one undo step) and select it; `more`: keep placing */
+  placeHere: (position: Vec3, R: Mat3, more?: boolean) => string | null;
   updateDevice: (id: string, patch: Partial<Device>) => void;
   updateNode: (id: string, patch: Partial<Part> | Partial<Group>) => void;
   /** empty-space parts that cut nothing yet start cutting the parts they now overlap */
@@ -318,15 +324,37 @@ export const useStore = create<State>((set, get) => ({
     return id;
   },
 
-  addComponent: (cid) => {
+  placing: null,
+  startPlacing: (what) => {
+    if (!what) { set({ placing: null }); return; }
+    // it goes where addPart would put it: into the selected group, else the group being worked on
+    const sel = get().selection[0], selNode = sel ? get().project.nodes[sel] : undefined;
+    const focus = get().focus, home = focus?.ids.map((x) => get().project.nodes[x]).find((n) => n?.type === 'group')?.id ?? null;
+    set({ placing: { what, parentId: selNode?.type === 'group' ? selNode.id : home }, selection: [], overlay: null });
+    get().setNotice('Click where it goes: on a part\'s face or on the floor. ⇧-click places one and lets you place another. Esc stops.');
+  },
+  placeHere: (position, R, more) => {
+    const pl = get().placing;
+    if (!pl) return null;
+    const par = pl.parentId && get().project.nodes[pl.parentId] ? worldTransform(get().project.nodes, pl.parentId) : { R: m3.identity(), t: [0, 0, 0] as Vec3 };
+    const local = { position: m3.mulVec(m3.transpose(par.R), v3.sub(position, par.t)).map((x) => Math.round(x * 1e4) / 1e4) as Vec3, R: m3.mul(m3.transpose(par.R), R) };
+    const id = 'shape' in pl.what
+      ? get().addPart(pl.what.shape, { parentId: pl.parentId, position: local.position, rotation: eulerDegOf(local.R) })
+      : get().addComponent(pl.what.component, { ...local, parentId: pl.parentId });
+    set({ placing: more ? pl : null });
+    if (!more) get().setNotice(null);
+    return id;
+  },
+  addComponent: (cid, at) => {
     const c = componentById(cid);
     if (!c) return null;
     const p0 = get().project, box = new THREE.Box3(), focus = get().focus;
     for (const id of focus?.ids ?? p0.children[ROOT] ?? []) box.union(nodeBounds(p0, id));
-    const home = focus?.ids.map((x) => p0.nodes[x]).find((n) => n?.type === 'group')?.id ?? null;
+    const home = at ? at.parentId ?? null : focus?.ids.map((x) => p0.nodes[x]).find((n) => n?.type === 'group')?.id ?? null;
     let gid = '';
     get().commit((p) => {
-      gid = insertComponent(p, c, home, [0, 0, 0]);
+      gid = insertComponent(p, c, home, at ? at.position : [0, 0, 0]);
+      if (at) { p.nodes[gid].rotation = eulerDegOf(at.R); return; }
       // beside the model, standing on the same ground, not inside something
       const own = nodeBounds(p, gid);
       if (!box.isEmpty()) {

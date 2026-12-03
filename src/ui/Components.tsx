@@ -34,7 +34,7 @@ export function ComponentList() {
             <section key={cat}>
               <h3>{cat}</h3>
               {list.map((c) => (
-                <button key={c.id} className="component" title="Put one beside your model" onClick={() => { useStore.getState().addComponent(c.id); useStore.getState().requestCamera({ kind: 'frame' }); }}>
+                <button key={c.id} className="component" title="Click where it goes in the model" onClick={() => { useStore.getState().startPlacing({ component: c.id }); useComponentList.setState({ open: false }); }}>
                   <strong>{c.name}</strong>
                   <span>{c.blurb}</span>
                   <small>{c.facts.join(' · ')}</small>

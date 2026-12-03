@@ -132,7 +132,7 @@ function FoldAll() {
 }
 
 function Toolbar() {
-  const { undo, redo, addPart, addGroup, setView, setAssistantOpen } = useStore.getState();
+  const { undo, redo, addGroup, setView, setAssistantOpen } = useStore.getState();
   const listOpen = useComponentList((s) => s.open);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
@@ -169,7 +169,7 @@ function Toolbar() {
       </div>
       <div className="tool-group">
         {SHAPES.map((s) => (
-          <button key={s.kind} className="tool labeled" title={`Add ${s.label}`} onClick={() => addPart(s.kind)}>
+          <button key={s.kind} className="tool labeled" title={`Add ${s.label}`} onClick={() => useStore.getState().startPlacing({ shape: s.kind })}>
             <Icon name={s.kind} /><span>{s.label}</span>
           </button>
         ))}
@@ -368,8 +368,10 @@ function StatusBar() {
   const parts = useStore((s) => Object.values(s.project.nodes).filter((n) => n.type === 'part' && !n.cutFrom).length);
   const cuts = useStore((s) => Object.values(s.project.nodes).filter((n) => n.type === 'part' && !!n.cutFrom).length);
   const selection = useStore((s) => s.selection.length);
+  const placing = useStore((s) => s.placing != null);
   return (
     <footer className="statusbar">
+      {placing && <span className="placing-hint">Placing: click a face or the floor · <kbd>⇧</kbd>-click for another · <kbd>Esc</kbd> stops</span>}
       <span>{parts} parts{cuts ? ` · ${cuts} cut${cuts > 1 ? 's' : ''}` : ''}</span>
       {selection > 0 && <span>{selection} selected</span>}
       <span className="spacer" />

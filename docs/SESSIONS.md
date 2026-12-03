@@ -20,6 +20,7 @@
 | 11 | https://claude.ai/code/session_01FP3CYXPPcJ96pJQnvdcxLZ | Builder | `main` | `490810f` → `12cd0ad` + handoff | #131: the air's slow work (panels, flow solves) in 2–4 helper threads; folded Humboldt in the built site 4.4× more simulated time, no stalls. Tail-sitter from parts (plan step 4) with both locks, compared (over-centre corrected to crank + rod + keeper spring). Handed off: `docs/handoffs/2026-12-03-rollout-by-line.md`. |
 | 12 | https://claude.ai/code/session_01FP3CYWSYLhHupbLyrYQgm9 | Builder | `main` | `755a403` → (in progress) | Plan step 5, roll-out by line: (5a) stowed pose + fold springs per joint; (5b) roll-out lines over pin-centred sheaves on two winches: both wings fully out in 0.74 s. |
 | 13 | https://claude.ai/code/session_01FP3CYTAoiA2Krno3FgYgne | Builder | `main` | `9217c42` → (in progress) | #134 mechanisms showcase: 10 mechanisms from parts with cards in Learn, each measured (lever, pulleys, gears −0.5000, two-bar arm, four-bar, slider-crank, cam, ratchet, over-centre lock, snap). Then #136 loose lines (line engine handed over by session 10). |
+| 14 | https://claude.ai/code/session_01FP3CYVjGtib8cRe3XVswrx | Builder (placing) | `main` | `f402c86` → shipped | #143: new parts and components placed where you click (ghost flush on a face or on the floor, ⇧ for more, Esc, grid snap). |
 
 ## Rules for the next agent
 - Add your row first, with your session link from your commit trailer, role and branch.

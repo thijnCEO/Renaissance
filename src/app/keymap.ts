@@ -93,7 +93,8 @@ export function extend(axis: 0 | 1 | 2, mm: number) {
   commit((p) => { const t = p.nodes[id]; if (t.type === 'part') { t.shape = shape; t.position = pos; } });
 }
 
-function addShape(kind: ShapeKind) { st().addPart(kind); st().setOverlay(null); }
+/** adding a shape: click where it goes (owner #143) */
+function addShape(kind: ShapeKind) { st().startPlacing({ shape: kind }); }
 
 export const ADD_ITEMS: { kind: ShapeKind; label: string; key: string; hint: string; sides?: number }[] = [
   { kind: 'box', label: 'Box', key: '1', hint: 'Plates, casings, blocks — with rounded edges' },
@@ -150,7 +151,7 @@ export const BINDINGS: Binding[] = [
 
   // Select & edit
   { group: 'Select & edit', keys: ['⌘', 'A'], label: 'Select all', match: (e) => cmd(e) && k(e) === 'a', run: () => st().select(Object.keys(st().project.nodes)) },
-  { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { if (useComponentList.getState().open) { useComponentList.setState({ open: false }); return; } if (st().splitPick || st().warpPick) { useStore.setState({ splitPick: null, warpPick: null }); return; } st().setOverlay(null); if (!st().selection.length && st().focus) st().setFocus(null); st().select([]); } },
+  { group: 'Select & edit', keys: ['Esc'], label: 'Deselect / cancel', match: (e) => e.key === 'Escape', run: () => { if (st().placing) { st().startPlacing(null); st().setNotice(null); return; } if (useComponentList.getState().open) { useComponentList.setState({ open: false }); return; } if (st().splitPick || st().warpPick) { useStore.setState({ splitPick: null, warpPick: null }); return; } st().setOverlay(null); if (!st().selection.length && st().focus) st().setFocus(null); st().select([]); } },
   { group: 'Select & edit', keys: ['⌫'], label: 'Delete', match: (e) => !cmd(e) && (e.key === 'Backspace' || e.key === 'Delete'), run: () => st().selection.length && st().deleteNodes(st().selection) },
   { group: 'Select & edit', keys: ['⇧', 'H'], label: 'Hide selected', match: (e) => plain(e) && e.shiftKey && k(e) === 'h', run: () => st().selection.forEach((id) => st().updateNode(id, { visible: false })) },
   { group: 'Select & edit', keys: ['⌥', 'H'], label: 'Show everything', match: (e) => e.altKey && !cmd(e) && (k(e) === 'h' || e.code === 'KeyH'), run: () => st().commit((p) => Object.values(p.nodes).forEach((n) => { n.visible = true; })) },

@@ -32,6 +32,7 @@ import { SectionLines, lineHeight, useSplitHover } from './SectionLines';
 import { placeLine } from '../ui/Sections';
 import { axisOf, isSectioned, sectionAt } from '../core/sections';
 import { ContactStop, ResizeStop } from './contactStop';
+import { Place } from './Place';
 
 /** Live meshes by part id — Play mode writes their matrices every frame. */
 const partMeshes = new Map<string, THREE.Object3D>();
@@ -430,6 +431,7 @@ function Scene() {
       {!playing && <SelectedDimensions />}
       {!playing && <WarpHandle />}
       {!playing && <SectionLines />}
+      {!playing && <Place meshes={partMeshes} />}
       {!playing && <BrokenLines explodeMap={explodeMap} />}
       <LinesDrawn playing={playing} />
       <SpringsDrawn playing={playing} />

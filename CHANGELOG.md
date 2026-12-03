@@ -2,6 +2,9 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (placing session)
+- **New parts go where you click** (#143), not at the middle of the world. Pick Box, Cylinder, Cone, Sphere or Profile (toolbar, N menu) or a component from the list: a see-through copy follows the pointer. Over a part it sits flat on the face you point at, standing straight out of it (a cylinder on a side wall sticks out sideways); over empty space it stands on the floor. Click to put it there (one undo takes it away). ⇧-click puts one and lets you place another. Esc stops. Grid snap applies. Dragging to turn the view while placing places nothing.
+
 ## [Unreleased] — 2026-12-03 (mechanisms session, later)
 - **Exploded view on selected groups only** (#140): select one or more groups, then B or the explode slider: only their contents spread apart; the rest stays put. With nothing selected it explodes the whole model as before.
 - **Fixed: the view could get stuck** after pressing G (or R, V, Esc) in the middle of dragging a handle: the mouse no longer turned the view. Now any release of the mouse, Esc, or switching away from the window gives the view back.

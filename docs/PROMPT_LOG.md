@@ -1025,7 +1025,7 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 ### 143 (mechanisms session)
 > also when placing an eleemnt i can select where to place it without it spawning at 000
 
-**Interpretation:** adding a part (Box, Cylinder, …, a component) should let you click where it goes (on the floor or on another part's face), instead of it appearing at the origin. Queued after Play speed.
+**Interpretation:** adding a part (Box, Cylinder, …, a component) should let you click where it goes (on the floor or on another part's face), instead of it appearing at the origin. Queued after Play speed. **Outcome (placing session):** done: every add (toolbar, N menu, Components list) shows a see-through copy under the pointer, flush on the face pointed at (standing out of it) or on the floor; click places it and selects it (one undo step), ⇧-click places another, Esc stops, grid snap applies. Tests 7, browser check 11/11 with the real mouse.
 
 ### 144 (mechanisms session)
 > also sometimes when i press g and i exit out of it i cant move my mouse

@@ -8,6 +8,7 @@ import { splitJoined, checkInterference } from '../viewport/interference';
 import { buildSimScene } from '../sim/simScene';
 import { Simulation, initPhysics } from '../sim/runtime';
 import { buildKernel } from '../kernel/world';
+import { pathLength } from '../sim/linePath';
 const REPORT = !!(globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.REPORT;
 beforeAll(async () => { await initPhysics(); });
 
@@ -68,6 +69,36 @@ describe('roll-out tail-sitter from parts (#122–#131)', () => {
       for (const a of r.open) expect(Math.abs(a)).toBeLessThan(2);
       expect(r.moved).toBeLessThan(1);
     }
+  });
+
+  it('with the roll-out lines and winches, every version is clean (out and stowed, every lock)', () => {
+    for (const wings of ['out', 'stowed'] as const) for (const lock of ['none', 'latch', 'overcentre'] as const) {
+      const p = rolloutExample({ lock, wings, line: true });
+      expect(splitJoined(p, checkInterference(p)).overlaps).toEqual([]);
+      expect(buildSimScene(p).warnings).toEqual([]);
+    }
+  });
+
+  it('the roll-out line is longer stowed than out: winding in ≈ 50 mm unrolls the wing (pin-centred sheaves: 25 and 23.5 mm levers)', () => {
+    const L = (wings: 'out' | 'stowed') => { const p = rolloutExample({ wings, line: true }); return p.lines!.map((l) => pathLength(p, l)); };
+    const out = L('out'), st = L('stowed');
+    log(`roll-out line path: out ${out.map((x) => x.toFixed(1)).join(' / ')} mm, stowed ${st.map((x) => x.toFixed(1)).join(' / ')} mm`);
+    // the levers × the turn (60° = 1.047 rad) at each joint: 25 × 1.047 + 23.5 × 1.047 = 50.8 mm
+    for (let i = 0; i < 2; i++) expect(Math.abs(st[i] - out[i] - (25 + 23.5) * (Math.PI / 3))).toBeLessThan(1.5);
+  });
+
+  it("winding in starts to roll both wings out (winch at 30 % for 0.6 s: each side's joints turned > 20° in all, line wound > 8 mm)", { timeout: 300000 }, () => {
+    const scene = buildSimScene(rolloutExample({ wings: 'stowed', line: true }));
+    const sim = new Simulation(scene, { gravity: 9.80665, ground: true });
+    const B = (id: string) => scene.bodyOfPart.get(id)!;
+    const ang = (a: string, b: string) => (new THREE.Euler().setFromQuaternion(sim.bodyRotation(B(a)).clone().invert().multiply(sim.bodyRotation(B(b))), 'XYZ').x * 180) / Math.PI;
+    sim.drive('winchR', 0.3, true); sim.drive('winchL', 0.3, true);
+    for (let i = 0; i < 60; i++) sim.advance(0.01);
+    const R = ang('fitR', 'segR1') + ang('segR1', 'segR2'), Lf = -ang('fitL', 'segL1') - ang('segL1', 'segL2'), w = sim.lineReadings().map((l) => l.wound);
+    log(`winch 0.6 s: joints turned (sum) right ${R.toFixed(1)}°, left ${Lf.toFixed(1)}°, wound ${w.map((x) => x.toFixed(1)).join(' / ')} mm`);
+    sim.dispose();
+    expect(R).toBeLessThan(-20); expect(Lf).toBeLessThan(-20);
+    for (const x of w) expect(x).toBeGreaterThan(8);
   });
 
   it('lift presses the joints shut: 5 N up on each wing, no lock, every joint within 1° of shut', { timeout: 120000 }, () => {

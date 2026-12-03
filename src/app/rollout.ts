@@ -23,7 +23,8 @@
 // ground). Sizes as illustrated with the owner: body Ø 120 × 360 mm, segments 150 mm chord, span ≈ 0.38 m.
 
 import { m3 } from '../core/math';
-import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Project } from '../core/model';
+import { emptyProject, ROOT, worldToLocal, worldTransform, type Line, type Part, type Project } from '../core/model';
+import { pathLength, pathPoints } from '../sim/linePath';
 
 export type WingLock = 'none' | 'latch' | 'overcentre';
 export interface RolloutOptions {
@@ -34,6 +35,9 @@ export interface RolloutOptions {
   /** the locks turned to "open" (as a release line would): the latch's hook lifted 12° clear of its catch (something must
    *  then hold it up against its spring: the release line, step 5), the crank 3° on the other side of in-line */
   release?: boolean;
+  /** the roll-out line per side: from segment 2's tip over round guides on the top skin, through a slot, to a drum in the
+   *  body on a servo per side (`winchR`, `winchL`, at 0 when Play starts: set them to +60° to roll the wings out) */
+  line?: boolean;
 }
 
 const part = (p: Project, x: Partial<Part> & Pick<Part, 'id' | 'name' | 'shape'>) => {
@@ -46,7 +50,7 @@ const part = (p: Project, x: Partial<Part> & Pick<Part, 'id' | 'name' | 'shape'>
 export const ROLLOUT = { RB: 60, RING: 3, GAP: 0.5, T: 6, BEND: 60, CHORD: 150, H0: 300, XW: 40, ROOT_DEG: 60 };
 
 export function rolloutExample(o: RolloutOptions = {}): Project {
-  const { lock = 'none', wings = 'out' } = o;
+  const { lock = 'none', wings = 'out', line = false } = o;
   const stowed = wings === 'stowed', release = !stowed && !!o.release;
   const { RB, RING, GAP, T, BEND, CHORD, H0, XW, ROOT_DEG } = ROLLOUT;
   const D = Math.PI / 180;
@@ -95,6 +99,26 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
   const aTop = Math.atan2(Math.sqrt(RR * RR - (P0[0] - FW) ** 2), P0[0] - FW), aPin = ROOT_DEG * D;
   for (let k = 0; k <= 8; k++) { const t = aTop + ((aPin - aTop) * k) / 8; ft.push([RR * Math.cos(t), RR * Math.sin(t)]); }
   const fitTop = () => y0 + FH;
+
+  // ── the winches in the body: per side a drum on an MG996R servo, both drums on one axis across the body 30 mm above its
+  // centre line, side by side (right drum at the right line's station, left at the left's). Why two: with one drum the two
+  // lines must go round it opposite ways, and one of them then comes off its root sheave past the sheave's end, inside the
+  // ring (worked out: no drum position works for both). Each servo turns 120° (±60°): at 12 mm that is 25 mm of line, up to
+  // 77 N of pull, and it holds where it is put. Why not a gearmotor: tried first (Pololu 100:1, 5 mm drum); on so light a
+  // drum our motors deliver about a sixth of their torque (the engine's known light-drum shortfall, session 10).
+  /** chord-wise station of the lines' middle (the locks sit at XW −6…+10, out of their way), drum line radius and height */
+  const XL = XW + 40, RD = 12, YD = 30;
+  if (line) for (const side of [1, -1]) {
+    const S = side > 0 ? 'R' : 'L', xs = XL - 4 * side, xm = xs - 11 * side;
+    part(p, { id: `drum${S}`, name: `Winch drum ${side > 0 ? 'right' : 'left'} (PLA)`, shape: { kind: 'cylinder', radius: RD - 1, length: 7 }, position: [xs, H0 + YD, 0], rotation: [0, 0, 90] });
+    // the servo's block stands on the shell's floor beside its drum
+    const mh = 58.4 + YD + 12;
+    part(p, { id: `winchMount${S}`, name: `Winch servo block ${side > 0 ? 'right' : 'left'} (PLA)`, shape: { kind: 'box', width: 10, height: mh, depth: 24, fillet: 0 }, position: [xm, H0 - 58.4 + mh / 2, 0] });
+    fuse('body', `winchMount${S}`, [xm, H0 - 58.4, 0], 'bonded');
+    // power level > 0 winds the line in on both sides (the two motors turn opposite ways)
+    (p.devices ??= []).push({ id: `winch${S}`, kind: 'motor', spec: 'pololu-1101', a: `winchMount${S}`, b: `drum${S}`, point: worldToLocal(p.nodes, `winchMount${S}`, [xs, H0 + YD, 0]), axis: dirToLocal(`winchMount${S}`, [-side, 0, 0]), set: 0, on: false });
+  }
+  const lines: Omit<Line, 'length'>[] = [];
 
   /** the deck height above a joint: everything a lock needs sits between the skins' tops and this */
   const DECK = 25;
@@ -215,12 +239,71 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
       pin(`pinC${L}`, `crank${L}`, `rod${L}`, at(C[0], C[1]));
       pin(`pinW${L}`, `postB${L}`, `rod${L}`, at(W[0], W[1]));   // on the post where it stands now; the post turns later
     }
+    // ── the roll-out line (a "tendon" over the top skin): pulled, it straightens the chain of pieces, as the tendon on the
+    // back of a finger straightens a curled finger. At each joint it runs over a SHEAVE: a curved guide on the inboard
+    // piece, centred on the joint's pin (line 25 mm from the root pin, 23.5 from the middle one). Why: then it always pulls at that lever,
+    // whatever the joint's angle. (Tried first: small rollers on posts beside the joints. Folded, the line then ran almost
+    // across the pin, pulled at no lever, and the outer joint sagged open while the root closed.) The sheave stands in a
+    // notch cut in the outboard piece's top skin, 7 mm wide, clear of the stop faces. Between the sheaves 3 mm rollers on
+    // posts (segment 1 and 2 middles) keep the line off the curved skin when stowed; the line is tied to a post at segment
+    // 2's tip.
+    if (line) {
+      const xs = XL - 4 * side, rg = 3;
+      // the line's height above the pins at each guide, tip to root: 20 (anchor), 22, 23.5, 24.5, 25. Why rising: a taut line
+      // only bears on a guide that stands above the straight line between its neighbours (an arch); level guides leave some
+      // untouched (tried: the line then missed the sheaves)
+      const roller = (id: string, name: string, k: number, zc: number, yg: number) => {
+        post(`${id}Post`, `${name} post (PLA)`, pieces[k], (z) => segTop(P0[0] + (k - 1) * c, z), zc, 4, yg, xs - XW - 3, xs - XW + 3);
+        part(p, { id, name: `${name} (PLA roller)`, shape: { kind: 'cylinder', radius: rg, length: 6 }, position: at(zc, yg, xs), rotation: [0, 0, 90] });
+        fuse(`${id}Post`, id, at(zc, yg - rg + 0.5, xs));
+        rides.set(id, k);
+        return { part: id, point: [0, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number], radius: rg + 1, side: side as 1 | -1 };
+      };
+      const sheave = (k: number, RL: number) => {
+        const RS = RL - 1;
+        // joint k's pin at (zj, y0): an annular sector, radius 12…RS, from 25° (outboard, just above the outboard skin) over
+        // the top to 162° (inboard, where the root sheave's line leaves down toward the drum; there it sits on the ring)
+        const zj = P0[0] + k * c, id = `sheave${S}${k}`, pts: [number, number][] = [];
+        const end = k === 0 ? 162 : 150;   // the middle one ends sooner: stowed, its end would touch the ring
+        for (let i = 0; i <= 16; i++) { const t = (25 + ((end - 25) * i) / 16) * D; pts.push([zj + RS * Math.cos(t), y0 + RS * Math.sin(t)]); }
+        for (let i = 16; i >= 0; i--) { const t = (25 + ((end - 25) * i) / 16) * D; pts.push([zj + 12 * Math.cos(t), y0 + 12 * Math.sin(t)]); }
+        part(p, { id, name: `Roll-out line sheave ${nm} ${k + 1} (PLA)`, shape: { kind: 'profile', length: 6, outline: outline(pts) }, position: [xs, H0, 0], rotation: [0, -90, 0] });
+        fuse(pieces[k], id, at(zj - 13, y0 + 7.5, xs));
+        if (k === 0) fuse('ring', id, at(zj - 11.6, y0 + 4, xs));
+        rides.set(id, k);
+        // the notch in the outboard piece's top skin where the sheave stands (the bottom skin and the stop face stay whole)
+        part(p, { id: `notch${S}${k}`, name: `Notch for the sheave ${nm} ${k + 1}`, shape: { kind: 'box', width: 7, height: 21, depth: 21, fillet: 0 }, position: at(zj + 2 + 10.5, y0 + 4.5 + 10.5, xs), cutFrom: [pieces[k + 1]] });
+        rides.set(`notch${S}${k}`, k + 1);
+        // the line's circle: on the pin, radius RS + half the line, in the sheave's own frame (axis −X, as the rollers')
+        return { part: id, point: worldToLocal(p.nodes, id, at(zj, y0, xs)), axis: dirToLocal(id, [-1, 0, 0]), radius: RL, side: side as 1 | -1 };
+      };
+      const over = [
+        roller(`gTip${S}`, `Roll-out line roller ${nm}, segment 2 middle`, 2, P0[0] + 1.5 * c, y0 + 18),
+        sheave(1, 23.5),
+        roller(`gSeg${S}`, `Roll-out line roller ${nm}, segment 1 middle`, 1, P0[0] + 0.5 * c, y0 + 20.5),
+        sheave(0, 25),
+      ];
+      post(`anchor${S}`, `Roll-out line anchor ${nm} (PLA)`, pieces[2], (z) => segTop(P0[0] + c, z), P0[0] + 2 * c - 5, 4, y0 + 20, xs - XW - 3, xs - XW + 3);
+      lines.push({ id: `rollLine${S}`, name: `Roll-out line ${nm}`, spec: 'dyneema-2', a: { part: `anchor${S}`, point: worldToLocal(p.nodes, `anchor${S}`, at(P0[0] + 2 * c - 5, y0 + 20, xs)) }, b: { part: `drum${S}`, point: [0, 0, 0] }, over, drum: { part: `drum${S}`, point: [0, 0, 0], axis: [0, 1, 0], radius: RD, side: side as 1 | -1 } });
+    }
     // stowed: everything outboard of the root pin turns 60° down about it, then everything outboard of the middle pin
     // another 60° about that pin (now at the ring's side, level with the body's centre): the segments lie on the ring
     if (stowed) {
       for (const [id, k] of rides) if (k >= 1) turn(id, P0, -BEND * D);
       for (const [id, k] of rides) if (k >= 2) turn(id, [r, 0], -BEND * D);
     }
+  }
+  // each line starts just tight (0.2 mm shorter than its path as built)
+  for (const l of lines) (p.lines ??= []).push({ ...l, length: pathLength(p, { ...l, length: 0 }) - 0.2 });
+  // the slot each line runs through into the body: along its last straight run (root sheave to drum, both fixed to the body),
+  // through the fitting, the ring and the shell; 8 mm along the chord, 6 mm across
+  for (const l of p.lines ?? []) {
+    const q = pathPoints(p, l), A = q[q.length - 2], Z = q[q.length - 1], S = l.id.endsWith('R') ? 'R' : 'L';
+    const u = A.clone().sub(Z).normalize(), r0 = 44, s0 = Z.clone().addScaledVector(u, 0);
+    // from where the run is 44 mm from the body's axis to 1 mm short of the sheave
+    let t0 = 0; for (let t = 0; t < 200; t += 0.25) { const v = s0.clone().addScaledVector(u, t); if (Math.hypot(v.y - H0, v.z) > r0) { t0 = t; break; } }
+    const t1 = A.distanceTo(Z) - 1, m = Z.clone().addScaledVector(u, (t0 + t1) / 2), ang = Math.atan2(u.y, u.z);
+    part(p, { id: `slot${S}`, name: `Slot for the roll-out line ${S === 'R' ? 'right' : 'left'}`, shape: { kind: 'box', width: 8, height: t1 - t0, depth: 6, fillet: 0 }, position: [m.x, m.y, m.z], rotation: [-(ang - Math.PI / 2) / D, 0, 0], cutFrom: ['body', 'ring', `fit${S}`] });
   }
   p.environment.airspeed = 0;
   return p;

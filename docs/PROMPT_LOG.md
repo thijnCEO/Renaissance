@@ -966,7 +966,7 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 ### Session 12 start (cloud, scheduled task, no new owner prompt)
 > Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-rollout-by-line.md first, then the spec and HANDOFF.md §0 parts it points to. Task: plan step 5 of docs/specs/rollout-tailsitter.md on rolloutExample (src/app/rollout.ts): a stowed pose, roll-out by a line from a winch drum in the body, locks that engage by themselves (hook ramp; crank pushed over in-line), release lines; then the control surfaces (pull-pull), step 6 covers, step 7 payload. […]
 
-**Interpretation:** do plan step 5 in small shipped pieces: (5a) stowed pose, (5b) roll-out line on a winch drum, (5c) locks that engage by themselves, (5d) release lines, (5e) control surfaces by pull-pull lines; then steps 6 and 7. **Outcome so far:** (5a) done: `wings: 'stowed'` and a fold spring in every joint (found: stowed and level, the outer segment swings 14° out under its own weight with nothing holding it).
+**Interpretation:** do plan step 5 in small shipped pieces: (5a) stowed pose, (5b) roll-out line on a winch drum, (5c) locks that engage by themselves, (5d) release lines, (5e) control surfaces by pull-pull lines; then steps 6 and 7. **Outcome so far:** (5a) done: `wings: 'stowed'` and a fold spring in every joint (found: stowed and level, the outer segment swings 14° out under its own weight with nothing holding it). (5b) line, sheaves, two winches built and checked; full roll-out blocked by the engine's light-drum motor problem (asked session 10).
 
 ### 134 (session 10)
 > another session is doing this. only thing i wonder is why do i add gears direclty to base? cant i just use them as components and link them to two things? just theoretically
@@ -992,3 +992,8 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-mechanisms-showcase.md first, then docs/specs/mechanisms-showcase.md. […] Task: one Examples-list entry per simple mechanism. […]
 
 **Interpretation:** the owner's #134 ("build me a showcase of all the simple mechanisms … over centre hinge lock, 4 bar, 2 bar, gears, energy reversal, whatever. i need to learn"): ten examples from parts only, each measured against its known answer, each with a plain card in Learn. "Energy reversal" read as an over-centre spring (snap, two stable sides); the card asks the owner to say if he meant something else. Also took over the line engine and #136 loose lines from session 10 (#137). **Outcome:** showcase shipped (below in CHANGELOG); loose lines next.
+
+### 138 (session 12)
+> please keep in contact with other sessions
+
+**Interpretation:** coordinate with the other running Renaissance sessions instead of working blind. **Outcome:** listed sessions; sent my file split and findings to session 10 (lines/springs) and the mechanisms-showcase session; asked session 10 for rotor inertia in the drive (blocks the roll-out). Answers: session 10 parked rotor inertia (Jolt gear constraint misbehaved) and handed the line engine to the mechanisms session; the mechanisms session confirmed its files and keeps `Line.drum` as is.

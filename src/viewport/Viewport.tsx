@@ -31,7 +31,7 @@ import { CloseUp, Fly } from './Fly';
 import { SectionLines, lineHeight, useSplitHover } from './SectionLines';
 import { placeLine } from '../ui/Sections';
 import { axisOf, isSectioned, sectionAt } from '../core/sections';
-import { ContactStop } from './contactStop';
+import { ContactStop, ResizeStop } from './contactStop';
 
 /** Live meshes by part id — Play mode writes their matrices every frame. */
 const partMeshes = new Map<string, THREE.Object3D>();
@@ -624,6 +624,7 @@ function Gizmo() {
         part={single}
         matrix={worldMatrix(project, single.id).premultiply(new THREE.Matrix4().makeTranslation(offset))}
         onStart={() => useStore.getState().beginLive()}
+        blockedBy={() => { if (!useStore.getState().view.contact) return null; const r = new ResizeStop(useStore.getState().project, single.id); return (shape, pos) => r.blockedBy(shape, pos); }}
         onChange={(shape, position) => useStore.getState().live((p) => {
           const n = p.nodes[single.id];
           if (n.type !== 'part') return;

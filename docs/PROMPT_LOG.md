@@ -1006,3 +1006,23 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > for this though we still need to optimize play A LOT. since its very slow. thats your new priority
 
 **Interpretation:** priority 1: Play much faster (measure first, per model). Then a wind-tunnel mode: the model is held at one point (free to roll, pitch, yaw, and set altitude), wind blows past it and is drawn; the user drives servos, motors and rotors (with "reset" and "hold at angle"), never the surfaces directly; camera locks to chosen views. Loose lines (#136) and the roll-out line spike wait.
+
+### 140 (mechanisms session)
+> and i want exploded view on selected groups only
+
+**Outcome:** done (`0f41ae8`): switched on with groups selected, the exploded view spreads only their contents; nothing selected = whole model; clicking a part afterwards keeps the choice.
+
+### 141 (mechanisms session)
+> also resize should also have colission (like drag)
+
+**Interpretation:** dragging a resize handle should stop where the growing part meets another part, as moving one does. **Outcome:** done: it stops flush and the readout says what it touches; parts it already sat in don't block it; ⌘/Ctrl skips the check (as for dragging).
+
+### 142 (mechanisms session)
+> and i think i already mentioned it but rotate line cutting axis/angle
+
+**Interpretation:** #113 (components plan step 2b, never built): a section line may run in any direction across a part, set by the side you look from, and its angle can be turned. Queued after Play speed.
+
+### 143 (mechanisms session)
+> also when placing an eleemnt i can select where to place it without it spawning at 000
+
+**Interpretation:** adding a part (Box, Cylinder, …, a component) should let you click where it goes (on the floor or on another part's face), instead of it appearing at the origin. Queued after Play speed.

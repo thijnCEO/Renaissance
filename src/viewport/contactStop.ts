@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
 import type { Part, Project } from '../core/model';
 import { isMatter } from '../core/cuts';
-import { partGeometry } from './geometry';
+import { getGeometry, partGeometry } from './geometry';
+import type { Vec3 } from '../core/math';
 import { worldMatrix } from './interference';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree: MeshBVH };
@@ -105,4 +106,35 @@ export class ContactStop {
 function shown(p: Project, n: Part): boolean {
   for (let x: (typeof p.nodes)[string] | undefined = n; x; x = x.parentId ? p.nodes[x.parentId] : undefined) if (!x.visible) return false;
   return true;
+}
+
+/** Resizing stops where parts touch too (owner #141: "resize should also have colission (like drag)"). Asks whether the part,
+ *  with a new shape and position, would sink into another part. Parts it already overlaps when the resize starts don't count. */
+export class ResizeStop {
+  private still: Item[] = [];
+  private ignore = new Set<string>();
+  constructor(private project: Project, private id: string) {
+    const self = project.nodes[id] as Part;
+    for (const n of Object.values(project.nodes)) {
+      if (n.id === id || !isMatter(n) || !shown(project, n)) continue;
+      const geom = partGeometry(project, n) as BVHGeom, m = worldMatrix(project, n.id), box = geom.boundingBox!.clone();
+      this.still.push({ id: n.id, geom, m, inv: m.clone().invert(), box: box.clone().applyMatrix4(m), thin: thinnest(n, box) });
+    }
+    for (const b of this.overlapping(self.shape, self.position)) this.ignore.add(b);
+  }
+  /** the parts the resized part would sink into (more than SKIN) */
+  private overlapping(shape: Part['shape'], position: Vec3): string[] {
+    const n = { ...(this.project.nodes[this.id] as Part), shape, position };
+    const geom = getGeometry(shape, n.shell) as BVHGeom, box = geom.boundingBox!.clone();
+    const m = worldMatrix({ ...this.project, nodes: { ...this.project.nodes, [this.id]: n } }, this.id);
+    const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), k = (v: number) => Math.max(0.2, 1 - (2 * SKIN) / Math.max(v, 1e-6));
+    const shrunk = m.clone().multiply(new THREE.Matrix4().makeTranslation(c)).multiply(new THREE.Matrix4().makeScale(k(s.x), k(s.y), k(s.z))).multiply(new THREE.Matrix4().makeTranslation(c.clone().negate()));
+    const wbox = box.clone().applyMatrix4(m), out: string[] = [], t = new THREE.Matrix4();
+    for (const b of this.still) if (wbox.intersectsBox(b.box) && b.geom.boundsTree.intersectsGeometry(geom, t.copy(shrunk).premultiply(b.inv))) out.push(b.id);
+    return out;
+  }
+  /** null if it fits, else the part it would sink into */
+  blockedBy(shape: Part['shape'], position: Vec3): string | null {
+    return this.overlapping(shape, position).find((b) => !this.ignore.has(b)) ?? null;
+  }
 }

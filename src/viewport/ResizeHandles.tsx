@@ -143,17 +143,19 @@ export function handlesFor(shape: Shape): HandleDef[] {
   return out;
 }
 
-export function ResizeHandles({ part, matrix, onStart, onChange }: {
+export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
   part: Part;
   matrix: THREE.Matrix4;
   onStart: () => void;
   onChange: (shape: Shape, position: Vec3) => void;
+  /** the part the new size would sink into (null = it fits); absent = no check */
+  blockedBy?: () => ((shape: Shape, position: Vec3) => string | null) | null;
 }) {
   const { camera, size, controls } = useThree();
   const defs = useMemo(() => handlesFor(part.shape), [part.shape]);
   const [hover, setHover] = useState<number | null>(null);
   const [readout, setReadout] = useState<{ text: string; at: THREE.Vector3 } | null>(null);
-  const drag = useRef<{ i: number; plane: THREE.Plane; start: THREE.Vector3; dirW: THREE.Vector3; shape: Shape; pos: Vec3 } | null>(null);
+  const drag = useRef<{ i: number; plane: THREE.Plane; start: THREE.Vector3; dirW: THREE.Vector3; shape: Shape; pos: Vec3; ok: number; check: ((shape: Shape, position: Vec3) => string | null) | null } | null>(null);
   const handleRefs = useRef<(THREE.Object3D | null)[]>([]);
 
   // screen-constant handle size
@@ -186,9 +188,9 @@ export function ResizeHandles({ part, matrix, onStart, onChange }: {
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, atW);
     const start = e.ray.intersectPlane(plane, new THREE.Vector3());
     if (!start) return;
-    drag.current = { i, plane, start, dirW, shape: part.shape, pos: part.position };
     setOrbit(false);
     onStart();
+    drag.current = { i, plane, start, dirW, shape: part.shape, pos: part.position, ok: 0, check: blockedBy?.() ?? null };
   };
 
   const move = (e: ThreeEvent<PointerEvent>) => {
@@ -199,14 +201,26 @@ export function ResizeHandles({ part, matrix, onStart, onChange }: {
     if (!hit) return;
     const snap = useStore.getState().view.snap;
     const step = snap > 0 ? (e.shiftKey ? snap * 5 : snap) : e.shiftKey ? 5 : 0.5;
-    const d = Math.round(hit.clone().sub(dr.start).dot(dr.dirW) / step) * step;
+    let d = Math.round(hit.clone().sub(dr.start).dot(dr.dirW) / step) * step;
     const def = defs[dr.i];
-    const { shape, shift } = def.apply(dr.shape, d, e.altKey);
     // shift the origin along the handle direction (part frame) → parent frame
     const R = rotationFromEulerDeg(part.rotation);
-    const pos = v3.add(dr.pos, m3.mulVec(R, v3.scale(def.dir as Vec3, shift)));
-    onChange(shape, pos.map((x) => Math.round(x * 100) / 100) as Vec3);
-    setReadout({ text: `${def.label} ${def.value(shape).toFixed(1)} mm`, at: hit });
+    const at = (dd: number) => { const { shape, shift } = def.apply(dr.shape, dd, e.altKey); return { shape, pos: v3.add(dr.pos, m3.mulVec(R, v3.scale(def.dir as Vec3, shift))).map((x) => Math.round(x * 100) / 100) as Vec3 }; };
+    // like dragging: it stops flush where it meets another part (⌘ / Ctrl held: no check)
+    let touching: string | null = null;
+    if (dr.check && !(e.metaKey || e.ctrlKey)) {
+      const c = at(d);
+      touching = dr.check(c.shape, c.pos);
+      if (touching) {
+        let lo = dr.ok, hi = d;
+        for (let k = 0; k < 24 && Math.abs(hi - lo) > 0.01; k++) { const mid = (lo + hi) / 2, q = at(mid); if (dr.check(q.shape, q.pos)) hi = mid; else lo = mid; }
+        d = Math.round(lo * 100) / 100;
+      }
+    }
+    dr.ok = d;
+    const { shape, pos } = at(d);
+    onChange(shape, pos);
+    setReadout({ text: `${def.label} ${def.value(shape).toFixed(1)} mm${touching ? ` · touches ${useStore.getState().project.nodes[touching]?.name ?? ''}` : ''}`, at: hit });
   };
 
   const end = (e: ThreeEvent<PointerEvent>) => {

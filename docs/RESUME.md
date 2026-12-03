@@ -1,7 +1,7 @@
 # Resume prompts (paste one into a new Claude Code session if a session stops)
 
 Kept current by the orchestrator (owner #151). Everything a new session needs is on `main`; these prompts only point
-at it. Last updated: 2026-12-03 (owner #156), `main` at `86d08f1` + this commit.
+at it. Last updated: 2026-12-03 evening (owner #172), `main` at `f75958d` + this commit.
 
 ## 1. Orchestrator (directs both tracks; builds nothing itself)
 ```
@@ -37,17 +37,14 @@ verbatim, keep HANDOFF.md §0 and your handoff's "Next step" current after every
 ```
 
 ## State at the last update
-- The owner's usage ran out on 2026-12-03 around 18:00 UTC; both cloud track sessions stopped there (nothing after
-  `86d08f1`). Fresh ones run on the owner's Mac in `~/Projects/Renaissance`, each in its own worktree.
-- Started 2026-12-03 by the orchestrator (O2), local on the owner's Mac, both in the SAME folder `~/Projects/Renaissance`
-  on `main` (no disk space for separate copies): tools track `local_4584e543-91de-401e-917b-9601a5c41be4` (step 0) and
-  engine track `local_9a12c8af-3eca-4062-b064-753586b72190` (step 2 first half). In a shared folder they commit only
-  their own files by path and do NOT use `scripts/ship.sh` (its `git add -A` would sweep the other's work); they push
-  with `git pull --rebase --autostash` and deploy with `scripts/deploy.sh`. Each ships, then stops.
-- **Priority (owner #152, #156): editing speed outside Play** = tools-track plan step 0 (a ~50-ball bearing built from
-  parts is "impossible" to move). Then the tools track stops and hands off.
-- Engine track: steps 0 and 1 (round 1) done; step 2 wind tunnel, **first half only** (held model, switches, wind,
-  readouts), then stop and hand off. Still queued: grab a loose line's end in Play; `ui-lines.cjs` "lines pull while
-  playing".
-- Tools track: steps 1 and 2 done; step 3 (placing contact stop, round parts on slanted faces, coplanar-faces false
-  alarm) waits until after step 0 and a later session.
+- 2026-12-03 evening, local on the owner's Mac, both tracks in the one folder `~/Projects/Renaissance` on `main` (disk
+  nearly full, no worktrees). In a shared folder: commit only your own files by path, do NOT use `scripts/ship.sh` (its
+  `git add -A` sweeps the other's work); push with `git pull --rebase --autostash`, deploy with `scripts/deploy.sh`.
+- **Priority (owner #152-#172): editing speed outside Play.** Tools step 0 shipped (`d10f8bc`), then inside/outside radius
+  and turned parts 5x quicker to drag (`f75958d`: Inlet Cone 1.1 s -> 0.22 s per mouse move; collision check 0.9 -> 0.3 s).
+  Still far from the ~30 ms target, plus a ~3 s freeze dragging the bearing group. Next: tools step 0c, a contact stop
+  that checks only parts actually close, and the hundreds of long grey edge lines in the owner's screenshot (#162).
+  The owner's file (Save with Cmd+S) is still wanted. Rule: speed never from rougher surfaces (printable).
+- Engine track: wind tunnel done in two halves (`2c6d89a`, `ac30419`; the second cut down and shipped untested at the
+  owner's word, #161). Play "still super slow" (#161) is the next engine step. Engine session stopped.
+- Queued (tools): measure tool between two edges (#166), clearance readout, step 3 gaps.

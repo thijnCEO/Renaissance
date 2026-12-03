@@ -1,4 +1,4 @@
-# Handoff: lines and springs, then the roll-out tail-sitter (2026-12-03, after session 9)
+# (superseded by 2026-12-03-tailsitter-parts.md) Handoff: lines and springs, then the roll-out tail-sitter (2026-12-03, after session 9)
 
 ## Frame
 Renaissance: an engineering modeller where things work only through physics, shapes, connections and materials

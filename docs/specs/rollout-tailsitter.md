@@ -65,9 +65,11 @@ owner: `docs/specs/rollout/illustration.html` (also https://claude.ai/artifact/F
 ship with `scripts/ship.sh "message"` (main → `deploy`). Log prompts, HANDOFF §0, CHANGELOG every step.
 
 ## Open questions
-- Payload: inside the swappable body module, or hung from the wing roots? (asked #128, not answered; assume inside,
-  recesses on the wing ring only, payload modules smooth tubes.)
-- Joint latch: spring latch or over-centre per joint? (assume spring latch + line tension.)
+- Answered (#131): payload sits inside the body, in the cut-out recesses, but is fixed to the wings (wing structure carries it).
+- Answered (#131): joint lock — build BOTH, a spring latch and an over-centre lock, and compare them in Play (hold in the lift
+  direction, release by line, what each costs in parts and weight).
+- Answered (#131): Play speed leftover — work out the air's flow solves in other threads (second background worker; the body
+  keeps its per-face push until its solve arrives).
 
 ## Plan (mark done here)
 0. Fetch; check `docs/SESSIONS.md` / `git log` — the components session (owner's Mac) may be building; one builder at a

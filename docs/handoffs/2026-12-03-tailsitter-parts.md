@@ -19,7 +19,9 @@ with spring-loaded covers. Plain language; measure first.
 - Line sections and stiff springs use Jolt's soft limit, which is implicit: loses energy on light parts (spring throw was 22 %
   short before the direct push). Lines don't trigger loop substeps (`watchLoops` watches devices only).
 - Not built: torsion and extension springs, winding many turns on a drum, knots, line/spring own weight in the motion.
-- Owner questions still open: payload in the module or hung from the wing roots; spring latch or over-centre per joint.
+- Owner answers (#131): payload inside the body in the cut-outs, fixed to the wings; build BOTH joint locks (spring latch and
+  over-centre) and compare; air flow solves in other threads (second worker, per-face push until a solve arrives) — see spec
+  §Open questions. Folded Humboldt drop+swing is the speed test for that (HANDOFF §0, session 9).
 - Another session (owner's Mac) may build: check `docs/SESSIONS.md` and `git log`; one builder at a time.
 
 ## Next step

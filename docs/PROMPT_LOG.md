@@ -930,3 +930,15 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-lines-springs.md first, then the parts of HANDOFF.md §0 and docs/specs/rollout-tailsitter.md it points to. Task: plan step 2, Lines (components step 4 in docs/specs/components.md), then step 3, Springs. […]
 
 **Interpretation:** build the plan's step 2 (lines) and then step 3 (springs), measured against known answers, for the owner's #128 ("What if we don't use servos but just lines. Tethers."). **Outcome so far:** lines done and shipped: pull-only, real stretch, grip or slide over round parts by friction, snap; 11 passing textbook tests; drawn in the app by clicks (⌥-click = over a round part), inspector, Play. Then springs done and shipped: compression coil springs, rate from wire and coils against a maker's catalogue, solid stop, set limit; 7 tests; browser-checked.
+
+### 131 (session 9, after the handoff)
+> Yeah just multiple threads
+>
+> And try both. Payload sits inside body with the cut offs but attached to wings
+>
+> Add this to new session
+>
+> And springs etc already in?
+
+**Interpretation:** (1) the folded Humboldt's mid-run air solves: do them in other threads (a second background worker; per-face push until a solve arrives). (2) "Try both": build both joint locks, the spring latch and the over-centre lock, and compare them in Play. (3) The payload sits inside the body, in the cut-out recesses, but is fixed to the wings (it rides on the wing structure, not on the body shell). (4) Put all of it into the next session. **Answer:** yes, lines and springs are in (session 10, deployed `5c33423`): Dyneema, paracord and wire rope over round parts, and coil springs from wire size and coils. Not yet: torsion and extension springs.
+

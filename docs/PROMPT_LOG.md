@@ -982,3 +982,8 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > same with lines btw. independently placed should be possible
 
 **Interpretation:** like gears as components: a line should be a thing of its own, placed on its own (loose ends, lying or hanging), and tied to parts afterwards, not only drawn from part to part.
+
+### 137 (session 10)
+> well theres 2 sessions going right now both with context to spare. pop it in there. but see which one is best
+
+**Interpretation:** give #136 (lines placed on their own) to the best-fitting running session. **Outcome:** the mechanisms showcase session (#134; fresh context, examples only, not on the tail-sitter's critical path; a draping loose line also fits a showcase) got it with spec `docs/specs/loose-lines.md` and session 10's line files. The roll-out session (12) was told who now owns the line engine.

@@ -207,6 +207,34 @@ describe('lines (thread, cord, rope, wire)', () => {
     expect(y(sim, 'w')).toBeLessThan((1000 - 300 - 20) / 1000 + 0.001);
   });
 
+  /** pull-pull: an MG996R's horn (arms 20 mm up and down) and a flap's horn 200 mm away (same arms) on a 608 bearing, joined
+   *  by two Dyneema lines, a little tight; the flap sticks out 60 mm with `kg` at its middle (gravity pulls it round) */
+  const pullPull = (kg: number, set: number) => {
+    const p = emptyProject();
+    part(p, { id: 'case', shape: { kind: 'box', width: 30, height: 30, depth: 10, fillet: 0 }, position: [0, 500, -12], anchored: true });
+    part(p, { id: 'horn', shape: { kind: 'box', width: 4, height: 44, depth: 3, fillet: 0 }, position: [0, 500, 0], massOverride: 0.003 });
+    part(p, { id: 'frame', shape: { kind: 'box', width: 30, height: 30, depth: 10, fillet: 0 }, position: [200, 500, -12], anchored: true });
+    part(p, { id: 'fhorn', shape: { kind: 'box', width: 4, height: 44, depth: 3, fillet: 0 }, position: [200, 500, 0], massOverride: 0.003 });
+    part(p, { id: 'flap', shape: { kind: 'box', width: 60, height: 4, depth: 3, fillet: 0 }, position: [232, 500, 0], massOverride: kg });
+    (p.joints ??= []).push({ id: 'f', a: 'fhorn', b: 'flap', kind: 'fused', point: [2, 0, 0] });
+    (p.devices ??= []).push({ id: 'servo', kind: 'servo', spec: 'mg996r', a: 'case', b: 'horn', point: [0, 0, 12], axis: [0, 0, 1], set, on: true },
+      { id: 'brg', kind: 'bearing', spec: '608-2rs', a: 'frame', b: 'fhorn', point: [0, 0, 12], axis: [0, 0, 1], set: 0, on: true });
+    for (const yy of [20, -20]) line(p, { spec: 'dyneema-2', a: { part: 'horn', point: [2, yy, 0] }, b: { part: 'fhorn', point: [-2, yy, 0] }, length: 195.8 });
+    return p;
+  };
+  it('pull-pull lines: the flap follows the servo’s horn turn for turn and holds against a load (control lines, measured for loop steps)', () => {
+    const turn = (sim: Simulation, id: string) => { const q = sim.partMatrix(id)!, up = new THREE.Vector3(0, 1, 0).transformDirection(q); return (Math.atan2(-up.x, up.y) * 180) / Math.PI; };
+    const sim = run(pullPull(0.1, 20), 1.5);
+    const h = turn(sim, 'horn'), f = turn(sim, 'fhorn');
+    // the lines hold the flap to the horn within 0.5° (measured 0.15°: the loop of servo, lines, flap and bearing is stiff at the
+    // normal step, no loop substeps needed). The servo itself sags 2.8° short of 20° here: a 3 g horn between the motor and a
+    // stiff line is more than the engine's solver pushes through in its passes; real servos have a heavy geared rotor behind
+    // the horn (not modelled yet: HANDOFF §0).
+    expect(Math.abs(h - 20)).toBeLessThan(3.5);
+    expect(Math.abs(f - h)).toBeLessThan(0.5);
+    expect(sim.lineReadings().every((r) => !r.broken && !r.slack)).toBe(true);
+  });
+
   it('a slack line is drawn as a hanging chain of its real length (catenary)', () => {
     const a = new THREE.Vector3(0, 0, 0), b = new THREE.Vector3(1, 0.2, 0), L = 1.4;
     const pts = hang(a, b, L, 400);

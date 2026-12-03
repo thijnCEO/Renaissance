@@ -2,6 +2,9 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (paused, owner #173–#175)
+- No change to the app. Tools track step 0c (a contact stop that scales to the model) paused before any change; the owner's report that the wind tunnel does nothing on his glider (#173) is logged for the engine track.
+
 ## [Unreleased] — 2026-12-03 (tools track: inside / outside radius, #158 / #159; faster with turned parts, #164–#170)
 - **Inside and outside radius, each on its own.** For a hollow tube, ring, hollow ball or capsule: the Inspector shows Outside radius and Inside radius. Widen the outside and the bore stays where it is (the wall gets thicker); open up the bore and the outside stays. In the Size tool, hold ⌥ on the radius handle to move only the outside, or drag the new Inside radius handle on the tube's rim. Mass, collisions, cuts and Play follow the real shape. The bore stops at parts inside it (the bearing's balls) like any resize.
 - **Dragging a turned hollow part is about 5× quicker** (the owner's Inlet Cone: 1.1 s → 0.22 s per mouse move, measured in Chrome). Why it was slow: its surface was made of long, very thin triangles, which make the "do these two parts cross?" test slow, and that test runs many times per move. The strips are now cut into shorter pieces (the same surface, equally smooth). The crossing test also first checks whether the parts can reach each other at all. Still too slow; the next step makes the contact stop scale to the model.

@@ -1269,3 +1269,31 @@ print. Faster checks must come from checking less (nearby parts only, a quick fi
 
 **Interpretation:** stop here, write the handoff, start a fresh tools-track session, and save #171 as a lasting rule
 (memory).
+
+### 173
+> AND WIND TUNNEL DOES ABSOLUTELY NOTHING LOL
+>
+> [screenshot: "tunnel glider" (11 g) playing in the wind tunnel at 32.73 s, wind 25 m/s, altitude 5 m, yaw free, camera
+> Side, Smoke on but still "Working out the smoke…" with no lines drawn; Air on the model: lift −0.00628 N, drag 0.479 N,
+> side force −0.00337 N; World tab: Airspeed 0 m/s, Wind in Play 25 m/s, "Flow around the model": dynamic pressure 0 Pa,
+> Mach 0, Reynolds 0]
+
+(To the tools-track session, during step 0c.)
+
+**Interpretation:** the wind tunnel looks dead on his glider: after 33 s the smoke is still "working out" (no lines), the
+glider gets almost no lift (−0.006 N, while 0.48 N of drag shows the air does reach it), and the World tab's flow numbers
+read 0 because they follow "Airspeed" (0), not "Wind in Play" (25). The tunnel is the engine track's (not this session's
+files); recorded here for it. Not fixed in this session.
+
+### 174
+> handoff of current state. prompt and changelog make sure we got everything deployed
+
+**Interpretation:** stop here: log the prompts, write down where step 0c stands, and check the live site has every
+shipped change. Checked: the deploy branch's last build is of `f75958d` (the last code commit; `af64173` after it is
+docs only), so everything shipped is live.
+
+### 175
+> forget this for a while. i want to just model things and simulate them with windtunnels etc. whats software for mac that does that? and is ai integrated. do /anthropic-skills:deep-research
+
+**Interpretation:** pause Renaissance work. Research existing Mac software for modelling parts and simulating them
+(wind tunnel / airflow, physics), and which have AI built in; a written report.

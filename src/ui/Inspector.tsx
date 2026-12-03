@@ -5,7 +5,7 @@ import { KStat } from './Why';
 import { ConnectionsSection, StrengthSection, MultiTools } from './Connections';
 import { ConnectMany, FitInside, KindChips, MaterialMany, SelectAlike, SizesMany } from './Many';
 import { ComponentSection } from './Components';
-import { LinesSection } from './Lines';
+import { LineInspector, LinesSection, useLinePick } from './Lines';
 import { SpringsSection, TorsionSection } from './Springs';
 import { SectionsSection } from './Sections';
 import { turnedLength, turnedRadius } from '../core/turned';
@@ -28,6 +28,8 @@ import { Icon } from './icons';
 export function Inspector() {
   const selection = useStore((s) => s.selection);
   const project = useStore((s) => s.project);
+  const line = useLinePick((s) => s.id);
+  if (selection.length === 0 && line && project.lines?.some((l) => l.id === line)) return <LineInspector id={line} />;
   if (selection.length === 0) return <NothingSelected />;
   if (selection.length > 1) return <MultiSelection ids={selection} />;
   const node = project.nodes[selection[0]];

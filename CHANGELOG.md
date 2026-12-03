@@ -2,6 +2,14 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (tools track: lines on their own, #136)
+- **A line can be put down on its own.** Components → a line → click the floor: it lies there loose, 500 mm. Or click a part first (tied there) and then the floor: its other end lies loose there.
+- **Drag a loose end** and the line follows like a real one: it keeps its length; with the other end tied, the tie stays and the end can't go further than the line is long. **Drop an end on a part** and it is tied there. A tied end can be **untied** (it stays where it lies).
+- **Click a line to pick it**: the panel shows it (its length, what it weighs, untie). Making a loose line shorter or longer moves its loose end.
+- **In Play** a line with a loose end has its own weight: it falls, drapes over what it lies on and hangs from its tie (checked: a cord laid over a peg ends up with its top on the peg and both ends on the floor; a line held out sideways from a hook swings down to hang its full 250 mm under it, never longer).
+- New example: **Lines on their own** (a cord loose over a peg, a line from a hook).
+- Not yet: grabbing a loose end with the hand in Play (asked of the engine track).
+
 ## [Unreleased] — 2026-12-03 (tools track: sections as their own things, #147–#149)
 - **Click a section to pick it.** With a part selected, click it once more: the section under the pointer is picked and tinted, and the Inspector shows it.
 - **Its own handles.** In the Size tool (V), a picked section shows only its own handles: drag the rim at one end to make that section a cone (a flared base), or drag either end to make it longer; the rest of the part moves along and the far end stays put. A square section has its X and Z sizes at each end. Mass, drawing and Play follow (checked: a 30 mm section going from Ø 20 to Ø 50 adds exactly the cone's metal).

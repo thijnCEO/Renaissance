@@ -47,7 +47,7 @@ export function ComponentList() {
           <section>
             <h3>Lines</h3>
             {Object.entries(LINES).filter(([, l]) => `${l.name} line rope cord thread wire`.toLowerCase().includes(q.trim().toLowerCase())).map(([k, l]) => (
-              <button key={k} className="component" title="Then click where it is tied, ⌥-click round parts it goes over, and click where it is tied at the other end" onClick={() => { close(); startLine(k); }}>
+              <button key={k} className="component" title="Then click the floor to lay it down loose, or click where it is tied, ⌥-click round parts it goes over, and click where the other end is tied (or the floor: that end lies loose)" onClick={() => { close(); startLine(k); }}>
                 <strong>{l.name}</strong>
                 <span>Pulls, never pushes; goes over pulleys and pins; snaps at its breaking load.</span>
                 <small>Ø {l.diameter * 1000} mm · breaks at {Math.round(l.breaking)} N · {Math.round(l.kgPerM * 10000) / 10} g/m</small>

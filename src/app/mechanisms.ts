@@ -12,6 +12,7 @@ import { m3, type Vec3 } from '../core/math';
 import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Project } from '../core/model';
 import { findContact } from '../viewport/contacts';
 import { pathLength } from '../sim/linePath';
+import { pathLen, straight } from '../core/looseLine';
 
 type P2 = [number, number];
 const D = Math.PI / 180;
@@ -493,6 +494,29 @@ MECHANISM_CARDS['Mechanisms: pulleys, 1.2 kg pulling 2 kg'] = pulleys;
 MECHANISM_CARDS['Mechanisms: over-centre lock, released'] = MECHANISM_CARDS['Mechanisms: over-centre lock'];
 
 /** The examples list entries, in learning order. */
+// ─── Loose lines (owner #136) ────────────────────────────────────────────────────────────────────────────────────────
+
+/** Lines that are things of their own: a paracord laid loose across a peg (in Play it drapes over it, its ends falling to
+ *  the floor either side), and a Dyneema line tied to a hook at one end, held out sideways (in Play it swings down and
+ *  hangs straight under the hook, swinging like a hanging chain: about 2π√(2L / 3g) = 0.82 s a swing for its 250 mm). */
+export function looseLinesExample(): Project {
+  const p = emptyProject();
+  part(p, { id: 'floor', name: 'Floor', materialId: 'birch-ply', anchored: true, shape: { kind: 'box', width: 900, height: 20, depth: 400, fillet: 0 }, position: [0, -10, 0] });
+  part(p, { id: 'stand', name: 'Peg stand', materialId: 'birch-ply', anchored: true, shape: { kind: 'box', width: 20, height: 144.5, depth: 20, fillet: 0 }, position: [-150, 72.75, -60.5] });
+  // the peg stands out from the stand behind it (0.5 mm apart: both are fixed, so nothing has to join them)
+  part(p, { id: 'peg', name: 'Peg Ø10 (steel)', materialId: 'ss-304', anchored: true, shape: { kind: 'cylinder', radius: 5, length: 100 }, position: [-150, 150, 0], rotation: [90, 0, 0] });
+  part(p, { id: 'post', name: 'Hook post', materialId: 'birch-ply', anchored: true, shape: { kind: 'box', width: 20, height: 329.5, depth: 20, fillet: 0 }, position: [180, 165.25, 0] });
+  part(p, { id: 'arm', name: 'Hook arm', materialId: 'birch-ply', anchored: true, shape: { kind: 'box', width: 79.5, height: 15, depth: 20, fillet: 0 }, position: [230.25, 322.5, 0] });
+  const loose = (point: Vec3) => ({ part: '', point, free: true as const });
+  // the paracord: 400 mm, lying straight across the top of the peg (its 2 mm radius above it)
+  const cord = straight([-350, 157, 0], [1, 0, 0], 400);
+  (p.lines ??= []).push({ id: 'cord', name: 'Paracord, loose over the peg', spec: 'paracord-550', a: loose(cord[0]), b: loose(cord[cord.length - 1]), lay: cord, length: pathLen(cord) });
+  // the Dyneema: tied under the hook arm's end, held out 250 mm sideways
+  const hang = straight([251, 315, 0], [1, 0, 0], 250);
+  p.lines.push({ id: 'hung', name: 'Dyneema, tied at one end', spec: 'dyneema-2', a: { part: 'arm', point: worldToLocal(p.nodes, 'arm', [250, 315, 0]) }, b: loose(hang[hang.length - 1]), lay: hang, length: 1 + pathLen(hang) });
+  return finish(p, 'Lines on their own: over a peg, from a hook');
+}
+
 export const MECHANISM_EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'mech-lever', label: 'Mechanisms: lever (seesaw on a pin)', build: () => leverExample() },
   { id: 'mech-lever-tip', label: 'Mechanisms: lever, 0.6 kg on the long side', build: () => leverExample({ right: 0.6 }) },
@@ -506,6 +530,7 @@ export const MECHANISM_EXAMPLES: { id: string; label: string; build: () => Proje
   { id: 'mech-ratchet', label: 'Mechanisms: ratchet and pawl', build: () => ratchetExample() },
   { id: 'mech-over-centre', label: 'Mechanisms: over-centre lock', build: () => overCentreLockExample() },
   { id: 'mech-over-centre-released', label: 'Mechanisms: over-centre lock, released', build: () => overCentreLockExample({ release: true }) },
+  { id: 'loose-lines', label: 'Lines on their own: a cord loose over a peg, a line from a hook (Play: it drapes, it swings)', build: () => looseLinesExample() },
   { id: 'mech-snap', label: 'Mechanisms: over-centre spring (snap, “energy reversal”?)', build: () => snapExample() },
   { id: 'mech-snap-none', label: 'Mechanisms: switch arm with no spring', build: () => snapExample({ start: 5, spring: false }) },
 ];

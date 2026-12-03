@@ -84,7 +84,7 @@ finished step with `scripts/ship.sh "message"`.
    from: face-on, a line across a round face halves it into two half-circles. Its angle can be turned (typed or
    dragged), and it snaps where other parts begin and end. Each section keeps working with cuts, warps, mass, collisions
    and air.
-2. **Loose lines in the app (#136).** Place a line on its own (lying or hanging), tie or untie each end to a part
+2. **Done (tools track, 2026-12-03), except grabbing a loose end in Play (engine track: a grab for a chain's end bead).** **Loose lines in the app (#136).** Place a line on its own (lying or hanging), tie or untie each end to a part
    afterwards, grab a loose end in Play with the hand. Plus a showcase entry.
 3. **Gaps:** contact stop while placing; round parts flush on slanted faces; the coplanar-faces false alarm in the
    collision check.

@@ -439,7 +439,7 @@ function Scene() {
       {!playing && <SectionLines />}
       {!playing && <Place meshes={partMeshes} />}
       {!playing && <BrokenLines explodeMap={explodeMap} />}
-      <LinesDrawn playing={playing} />
+      <LinesDrawn playing={playing} meshes={partMeshes} />
       <SpringsDrawn playing={playing} />
       {import.meta.env.DEV && <DevCamera />}
       {(view.connections || view.structure) && !playing && <JointMarkers explodeMap={explodeMap} />}

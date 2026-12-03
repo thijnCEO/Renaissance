@@ -13,11 +13,14 @@ other sessions. Don't touch the tools track's files.
 - `docs/PROMPT_LOG.md` #130, #139 (the owner's words on speed and the wind tunnel)
 
 ## Open
-- A Play crash on the owner's tube-in-tube build (#149; spec plan step 0): not reproduced in Node; needs his file.
-- Play is "very slow" on complex builds (#139), the owner's top priority. Not measured on his Mac since sessions 9 and 11.
-- 3 line-engine faults + the light-drum bug block holding the drone's wings out.
+- Plan step 0 (crash, #149): **done** (a page left open across a deploy lost its files; deploys now keep 10 builds).
+- Plan step 1 (Play speed, #139): **round 1 done** (HANDOFF §0 "Engine track"). Waiting on the owner's numbers from his
+  Mac: he opens the app with `#speed` and sends the copied lines; record them in HANDOFF §0 and the spec. Left for a
+  round 2: the folded Humboldt's loop small steps, the roll-out's per-step line springs, the helpers' load.
+- 3 line-engine faults + the light-drum bug block holding the drone's wings out (plan step 3).
 - Never built: structures in Play, separation/flutter, ducts, heat (spec §Facts).
 
 ## Next step
-Add your row to `docs/SESSIONS.md` (engine track). Then `npm install && npm test`; ask the owner for the crash file (plan step 0); while waiting, profile Play on
-the folded Humboldt and the roll-out drone (plan step 1).
+Plan step 2, the wind tunnel (#139; spec step 2 and `docs/PROMPT_LOG.md` #139). Altitude default (said to the owner,
+no answer yet): air from the standard atmosphere at that height; gravity from the World tab. If HANDOFF §0 "Engine
+track" lists a half-done wind-tunnel piece, continue that first (it is committed, switched off until usable).

@@ -249,7 +249,19 @@ const SMOOTH_DEG = 15;
 const SAMPLES = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]];
 
 /** Distance from point P to triangle t[o..o+9] (Ericson, Real-Time Collision Detection §5.1.5). */
+/** Work left for the simplifying under way (point-to-triangle checks), see `withinWork`. */
+let workLeft = Infinity;
+const TOO_DETAILED = new Error('too detailed');
+/** Run `f` with at most `checks` point-to-triangle checks of simplifying; null if it needed more. Why: simplifying is
+ *  quadratic on big detailed surfaces (each merge re-checks every corner it swallowed) — a 49-part airframe took 378 M checks
+ *  (24 s) and came out with too many panels anyway. A count, not a time, so the outcome is the same on every computer. */
+export function withinWork<T>(checks: number, f: () => T): T | null {
+  const was = workLeft;
+  workLeft = checks;
+  try { return f(); } catch (e) { if (e === TOO_DETAILED) return null; throw e; } finally { workLeft = was; }
+}
 function pointTriangle(px: number, py: number, pz: number, t: Float64Array, o: number): number {
+  if (--workLeft < 0) throw TOO_DETAILED;
   const ax = t[o], ay = t[o + 1], az = t[o + 2];
   const abx = t[o + 3] - ax, aby = t[o + 4] - ay, abz = t[o + 5] - az;
   const acx = t[o + 6] - ax, acy = t[o + 7] - ay, acz = t[o + 8] - az;

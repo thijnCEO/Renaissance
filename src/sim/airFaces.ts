@@ -10,7 +10,7 @@ import { BodyFlow } from '../core/flow';
 import { partGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
 import { matterParts, unionSkin, cutResult } from '../core/cuts';
-import { decimate, evenPanels } from '../core/decimate';
+import { decimate, evenPanels, withinWork } from '../core/decimate';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree?: MeshBVH };
 
@@ -206,6 +206,12 @@ export function flowLength(project: Project): number {
 export const PANEL_SIMPLIFY = 5e-4;
 /** Coarser faces with their corners: the panels of the coupled flow (an N×N solve per wake layout). */
 export const PANEL_OPTIONS: FaceOptions = { edgeFraction: 1 / 6, maxFaces: 700, keepVerts: true, budget: 1200, simplify: PANEL_SIMPLIFY };
+/** Most simplifying work (point-to-triangle checks, core/decimate.ts withinWork) one body's panels may take: ≈ 5 s on a
+ *  laptop. Above it the body keeps the per-face push only, as with too many panels. Measured (session 9): the most any test's
+ *  body needs is 58 M; the Humboldt's 49-part airframe needs 378 M (24 s) and then has 5 900 panels, too many to solve. */
+export const PANEL_WORK = 80e6;
+const panelsOf = (project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4) =>
+  withinWork(PANEL_WORK, () => facesOf(project, parts, toFrame, PANEL_OPTIONS)) ?? 'too detailed to simplify into panels in reasonable time';
 
 /** The air model of one set of parts moving as one (faces for the per-face push, panels for the coupled flow). */
 export function flowOf(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {
@@ -224,7 +230,8 @@ export function flowOf(project: Project, parts: Part[], toFrame: (p: Part) => TH
 }
 const bodyFlows = new Map<string, BodyFlow>();
 function makeFlow(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {
-  return new BodyFlow(facesOf(project, parts, toFrame), facesOf(project, parts, toFrame, PANEL_OPTIONS));
+  // the panels are made only when the coupled flow is first needed (BodyFlow.mesh)
+  return new BodyFlow(facesOf(project, parts, toFrame), () => panelsOf(project, parts, toFrame));
 }
 
 const flowCache = new WeakMap<Project, BodyFlow>();
@@ -233,7 +240,7 @@ export function modelFlow(project: Project): BodyFlow {
   let f = flowCache.get(project);
   if (!f) {
     const toM = new THREE.Matrix4().makeScale(1e-3, 1e-3, 1e-3);
-    f = new BodyFlow(modelFaces(project), facesOf(project, matterParts(project), (p) => toM.clone().multiply(worldMatrix(project, p.id)), PANEL_OPTIONS));
+    f = new BodyFlow(modelFaces(project), panelsOf(project, matterParts(project), (p) => toM.clone().multiply(worldMatrix(project, p.id))));
     flowCache.set(project, f);
   }
   return f;

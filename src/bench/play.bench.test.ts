@@ -43,7 +43,7 @@ const profile = (label: string, p: Project, simulated = 1, air = true) => {
   const cols = scene.bodies.reduce((n, b) => n + b.colliders.length, 0);
   console.log(`\n${label}: ${scene.bodies.length} bodies, ${cols} colliders, ${scene.devices.length} devices; ${(total / simulated / 1000).toFixed(2)} s computing per simulated s; ${(steps / simulated).toFixed(0)} engine steps per s`);
   for (const [k, v] of Object.entries(t)) console.log(`  ${k.padEnd(20)} ${(v / simulated).toFixed(0).padStart(6)} ms/s  ${((100 * v) / total).toFixed(0)} %`);
-  for (const [id, f] of sim.flows) console.log(`  air ${id}: faces ${f.faces.count}, solves ${f.solves} (${f.solveMs.toFixed(0)} ms)${f.coupledOff ? ', coupled off: ' + f.coupledOff : ''}`);
+  for (const [id, f] of sim.flows) console.log(`  air ${id}: faces ${f.faces.count}, panels made in ${f.buildMs.toFixed(0)} ms, solves ${f.solves} (${f.solveMs.toFixed(0)} ms)${f.coupledOff ? ', coupled off: ' + f.coupledOff : ''}`);
   console.log('  colliders per body:', scene.bodies.map((b) => `${b.id}:${b.colliders.length}`).join(' '));
   sim.dispose();
 };
@@ -51,7 +51,7 @@ const profile = (label: string, p: Project, simulated = 1, air = true) => {
 run('play speed', () => {
   it('Humboldt folded, bench, jet engine', async () => {
     await initCuts(); await initPhysics();
-    profile('Humboldt folded', humboldtExample({ wings: 'folded', cargo: false }), 0.5);
+    profile('Humboldt folded', humboldtExample({ wings: 'folded', cargo: false }), 2);
     profile('Humboldt folded, no air', humboldtExample({ wings: 'folded', cargo: false }), 0.5, false);
     profile('Humboldt out (locked, servos off), 2 beers', humboldtExample(), 1);
     profile('129-part bench (bladed rotor)', bladedRotorExample(), 1);

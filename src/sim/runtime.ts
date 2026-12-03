@@ -91,7 +91,8 @@ export const LOOP_GAP_MM = 0.12, LOOP_CALM_MM = 0.1, LOOP_CALM_S = 0.1;
 export const AIR_EVERY = 8;
 /** Where the coupled flow could change the push by less than this fraction of a body's weight, only the simple per-face push is
  *  worked out (BodyFlow.load). Why 1 %: the two air models then differ by at most 0.1 m/s² of acceleration, invisible in Play;
- *  measured, a 4 g crank swung by a servo otherwise ran 19 solves (0.4 s each) for pushes of 0.00005 N. */
+ *  measured, a 4 g crank swung by a servo otherwise ran 19 solves (0.4 s each) for pushes of 0.00005 N. (Tried in session 9:
+ *  the force through a part's pins as the yardstick instead of its weight — no measured gain on the Humboldt, dropped.) */
 export const NEGLIGIBLE_AIR = 0.01;
 
 type BodyID = InstanceType<JoltModule['BodyID']>;
@@ -417,27 +418,31 @@ export class Simulation {
   /** Build a moving body's air model now (it is otherwise built at the first step that needs it). */
   prepareAir(bodyId: string) {
     const b = this.scene.bodies.find((x) => x.id === bodyId);
-    if (b?.makeFlow && !b.anchored && !this.flows.has(bodyId)) this.flows.set(bodyId, b.makeFlow());
+    if (!b?.makeFlow || b.anchored || this.flows.has(bodyId)) return;
+    this.flows.set(bodyId, b.makeFlow());
+    // its first air load now: where the wind already matters at the start, that builds its panels and solves its flow here,
+    // before the clock starts (BodyFlow builds panels only when first needed)
+    if (this.air) this.airOf(b);
   }
   private updateAir() {
+    for (const b of this.scene.bodies) if (b.makeFlow && !b.anchored) this.airOf(b);
+  }
+  private airOf(b: SimBody) {
     const air = this.air!;
-    for (const b of this.scene.bodies) {
-      if (!b.makeFlow || b.anchored) continue;
-      let flow = this.flows.get(b.id);
-      if (!flow) this.flows.set(b.id, (flow = b.makeFlow()));
-      const id = this.bodies.get(b.id)!;
-      const r = this.bi.GetRotation(id), lv = this.bi.GetLinearVelocity(id), av = this.bi.GetAngularVelocity(id);
-      // the air's frame: the body's, turned to its first part's axes (SimBody.airFrame)
-      const turn = b.airFrame ? new THREE.Quaternion(...b.airFrame) : new THREE.Quaternion();
-      const qi = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()).multiply(turn).invert();
-      const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
-      // differences below 1 % of the body's weight cannot visibly change how it moves (NEGLIGIBLE_AIR)
-      const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0], { negligible: NEGLIGIBLE_AIR * b.mass * 9.80665 });
-      // kept in the body's own frame: between updates the body may turn (a rotor at 400 rpm turns 10° in
-      // 1/240 s), and the push turns with it
-      const back = (v: Vec3) => new THREE.Vector3(...v).applyQuaternion(turn).toArray() as Vec3;
-      this.airLoads.set(b.id, { F: back(load.F), M: back(load.M) });
-    }
+    let flow = this.flows.get(b.id);
+    if (!flow) this.flows.set(b.id, (flow = b.makeFlow!()));
+    const id = this.bodies.get(b.id)!;
+    const r = this.bi.GetRotation(id), lv = this.bi.GetLinearVelocity(id), av = this.bi.GetAngularVelocity(id);
+    // the air's frame: the body's, turned to its first part's axes (SimBody.airFrame)
+    const turn = b.airFrame ? new THREE.Quaternion(...b.airFrame) : new THREE.Quaternion();
+    const qi = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()).multiply(turn).invert();
+    const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
+    // differences below 1 % of the body's weight cannot visibly change how it moves (NEGLIGIBLE_AIR)
+    const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0], { negligible: NEGLIGIBLE_AIR * b.mass * 9.80665 });
+    // kept in the body's own frame: between updates the body may turn (a rotor at 400 rpm turns 10° in
+    // 1/240 s), and the push turns with it
+    const back = (v: Vec3) => new THREE.Vector3(...v).applyQuaternion(turn).toArray() as Vec3;
+    this.airLoads.set(b.id, { F: back(load.F), M: back(load.M) });
   }
   private applyAir() {
     for (const [bid, l] of this.airLoads) {

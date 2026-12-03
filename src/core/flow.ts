@@ -80,21 +80,41 @@ export interface FlowReport extends AirLoad {
   attached: Float64Array;
 }
 
+/** a body's panels, or why it has none (too detailed) */
+type Panels = (Faces & { v?: Float64Array }) | string | null | undefined;
 export class BodyFlow {
-  private mesh: PanelMesh | null = null;
+  private _mesh: PanelMesh | null = null;
   private verts: Float64Array | null = null;
+  /** panels not built yet: they are built the first time the coupled flow can matter (see `mesh`) */
+  private pending: (() => Panels) | null = null;
   private cache = new Map<string, PanelSolution | null>();
   /** solves rejected as unphysical (MU_BOUND) */
   rejected = 0;
   private layouts = new Map<string, Layout>();
+  private _off: string | null = null;
   /** why the coupled flow is off for this body (null = on) */
-  coupledOff: string | null = null;
+  get coupledOff(): string | null { void this.mesh; return this._off; }
   /** time spent solving wake layouts, ms (for the record) */
   solveMs = 0;
   solves = 0;
+  /** time spent making the panels, ms (for the record) */
+  buildMs = 0;
 
-  /** @param faces fine faces (per-face push, friction); @param panels coarser faces with corners (coupled flow) */
-  constructor(readonly faces: Faces, panels?: (Faces & { v?: Float64Array }) | null) {
+  /** @param faces fine faces (per-face push, friction); @param panels coarser faces with corners (coupled flow), or how to
+   *  make them: then they are made only when first needed. Why: simplifying a big airframe into panels took 23 s at the
+   *  start of Play (session 9), mostly for bodies that never move fast enough for the coupled flow to matter, or whose
+   *  panels were then too many and thrown away. */
+  constructor(readonly faces: Faces, panels?: Panels | (() => Panels)) {
+    if (typeof panels === 'function') this.pending = panels;
+    else this.build(panels);
+  }
+  /** The coupled flow's panels (built now if they weren't yet). */
+  get mesh(): PanelMesh | null {
+    if (this.pending) { const f = this.pending, t = performance.now(); this.pending = null; this.build(f()); this.buildMs = performance.now() - t; }
+    return this._mesh;
+  }
+  private build(panels: Panels) {
+    if (typeof panels === 'string') { this._off = panels; return; }
     if (panels?.v && panels.count >= 4) {
       // slivers and needles (from cutting and re-triangulating) carry almost no area, but their normals are
       // numerically noisy (fake sharp edges) and they make the solve ill-conditioned: leave them out
@@ -115,9 +135,9 @@ export class BodyFlow {
       const keep = [...panels.a.keys()].filter((i) => panels.a[i] > mean * SLIVER && maxAngleCos(i) > NEEDLE_COS);
       const v = new Float64Array(keep.length * 9), part = new Int32Array(keep.length);
       keep.forEach((i, k) => { v.set(panels.v!.subarray(9 * i, 9 * i + 9), 9 * k); part[k] = panels.part[i]; });
-      if (keep.length > MAX_PANELS) { this.coupledOff = `${keep.length} panels — more than ${MAX_PANELS}, too slow to solve here`; return; }
+      if (keep.length > MAX_PANELS) { this._off = `${keep.length} panels — more than ${MAX_PANELS}, too slow to solve here`; return; }
       const pm = panelMesh(v, part);
-      this.mesh = pm.mesh; this.verts = pm.verts;
+      this._mesh = pm.mesh; this.verts = pm.verts;
     }
   }
 
@@ -165,6 +185,7 @@ export class BodyFlow {
 
   /** Air load (body frame): wind, travel velocity and spin as in core/air.ts airLoad. */
   private area = -1;
+  private reach = 0;
   /** @param opts.negligible a force (N) too small to change how this body moves (Play: 1 % of its weight, NEGLIGIBLE_AIR). When the
    *  coupled flow cannot change the push by more than that (≈ 4 q × area, COUPLED_MAX_CP), only the per-face push is
    *  worked out. Why: a slow part (a crank creeping at 0.1 m/s) turns its air direction through many bins, each a solve
@@ -176,17 +197,23 @@ export class BodyFlow {
     // must have `origin` = 0 (Play: frame at the centre of mass); the readouts have no spin.
     const Q: Vec3 = [wind[0] - vel[0], wind[1] - vel[1], wind[2] - vel[2]];
     const U = Math.hypot(...Q);
-    let m = this.mesh;
-    if (m && opts.negligible) {
-      if (this.area < 0) this.area = this.faces.a.reduce((x, y) => x + y, 0);
+    let skip = false;
+    if (opts.negligible) {
+      if (this.area < 0) {
+        this.area = this.faces.a.reduce((x, y) => x + y, 0);
+        const c = this.faces.c, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < c.length; i++) { lo[i % 3] = Math.min(lo[i % 3], c[i]); hi[i % 3] = Math.max(hi[i % 3], c[i]); }
+        this.reach = c.length ? Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 : 0;
+      }
       // fastest air any face meets: the arriving air plus the rim's own speed (|ω| × the body's half size)
-      const Um = U + Math.hypot(...omega) * m.size / 2;
-      if (COUPLED_MAX_CP * 0.5 * air.rho * Um * Um * this.area < opts.negligible) m = null;
+      const Um = U + Math.hypot(...omega) * this.reach;
+      skip = COUPLED_MAX_CP * 0.5 * air.rho * Um * Um * this.area < opts.negligible;
     }
+    const m = skip || !(air.rho > 0 && U > 1e-3) ? null : this.mesh;
     let bin: ReturnType<BodyFlow['bin']> | null = null;
     // how attached the air is at every panel and face: from the nearest thin trailing edge of the same part
     let panelAtt: Float64Array | null = null, faceAtt: Float64Array | null = null;
-    if (m && air.rho > 0 && U > 1e-3) {
+    if (m) {
       const d: Vec3 = [Q[0] / U, Q[1] / U, Q[2] / U];
       const spin: Vec3 = [omega[0] / U, omega[1] / U, omega[2] / U];
       bin = this.bin(d, spin);

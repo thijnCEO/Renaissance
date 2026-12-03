@@ -1,7 +1,7 @@
 // Push / pull handles: drag a face, rim or tip of the selected part to resize
 // it directly. The opposite face stays put (⌥ = symmetric, ⇧ = 5 mm snap).
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Html, Line } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
@@ -173,6 +173,8 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
   });
 
   const setOrbit = (enabled: boolean) => { if (controls) (controls as unknown as { enabled: boolean }).enabled = enabled; };
+  // gone mid-drag (another tool picked, Esc): give the camera back
+  useEffect(() => () => { if (controls) (controls as unknown as { enabled: boolean }).enabled = true; }, [controls]);
   const rotW = new THREE.Matrix3().setFromMatrix4(matrix);
 
   const begin = (i: number) => (e: ThreeEvent<PointerEvent>) => {

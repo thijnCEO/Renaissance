@@ -1026,3 +1026,8 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > also when placing an eleemnt i can select where to place it without it spawning at 000
 
 **Interpretation:** adding a part (Box, Cylinder, …, a component) should let you click where it goes (on the floor or on another part's face), instead of it appearing at the origin. Queued after Play speed.
+
+### 144 (mechanisms session)
+> also sometimes when i press g and i exit out of it i cant move my mouse
+
+**Outcome:** reproduced in the browser (start a handle drag, press G mid-drag, Esc, release: the view no longer turns). Drags turn camera orbit off and only their own mouse-up turned it back on; a handle that vanished mid-drag never did. Fixed: any release, Esc or the window losing focus gives the camera back, and handles give it back when they disappear. Check: `docs/bench/ui-orbit-back.cjs`.

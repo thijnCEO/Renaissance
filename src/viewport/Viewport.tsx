@@ -127,9 +127,15 @@ function HandController() {
       plane = new THREE.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new THREE.Vector3()).negate(), point);
       setOrbit(false);
     };
+    // Safety net (owner: "sometimes when i press g and i exit out of it i cant move my mouse"): every drag that turns the camera
+    // off turns it back on at its own mouse-up, but a handle that vanishes mid-drag (G/R/V swaps them, Esc) or a release
+    // outside it never got there. Any release, Esc, or the window losing focus turns the camera back on.
+    const restore = () => setTimeout(() => { if (!isHolding()) setOrbit(true); }, 0);
+    const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') restore(); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointerup', restore); window.addEventListener('pointercancel', restore); window.addEventListener('blur', restore); window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointerup', restore); window.removeEventListener('pointercancel', restore); window.removeEventListener('blur', restore); window.removeEventListener('keydown', esc); };
   }, [camera, gl, controls]);
   useFrame(() => {
     const h = handInfo();

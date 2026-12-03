@@ -4,6 +4,7 @@ All notable changes to Renaissance. Newest first. Dates are 2026.
 
 ## [Unreleased] — 2026-12-03 (mechanisms session, later)
 - **Exploded view on selected groups only** (#140): select one or more groups, then B or the explode slider: only their contents spread apart; the rest stays put. With nothing selected it explodes the whole model as before.
+- **Fixed: the view could get stuck** after pressing G (or R, V, Esc) in the middle of dragging a handle: the mouse no longer turned the view. Now any release of the mouse, Esc, or switching away from the window gives the view back.
 - **Resizing stops where parts touch** (#141), as dragging does: pull a face or a radius handle into another part and it stops flush; the readout says what it touches. Parts it already sat in don't block it. Hold ⌘ (Ctrl) to resize through.
 - Measured for the Play speed work (#139): the air's flow solves take 91–98 % of the time when parts move, mostly building the wake behind slowly turning parts; the physics step itself is the rest. A larger physics step for everything is not an option: at half the steps 8 known answers fail (a hinge pin goes through its knuckle, the tail-sitter's lock opens).
 

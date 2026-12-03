@@ -2,7 +2,7 @@
 // armillary rings with degree ticks for rotating — labelled with the aircraft
 // names (roll / yaw / pitch) so the meaning of each ring is obvious.
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html, Line } from '@react-three/drei';
@@ -69,6 +69,8 @@ export function ArmillaryGizmo({
   });
 
   const setOrbit = (enabled: boolean) => { if (controls) (controls as unknown as { enabled: boolean }).enabled = enabled; };
+  // gone mid-drag (another tool picked, Esc): give the camera back
+  useEffect(() => () => { if (controls) (controls as unknown as { enabled: boolean }).enabled = true; }, [controls]);
 
   const begin = (h: Handle) => (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;

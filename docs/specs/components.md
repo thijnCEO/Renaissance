@@ -97,7 +97,7 @@ engine, not physics. Fix this before building a flywheel gyroscope or anything t
      meshes** (parallel axes, centre distance within the tooth depth, same module), checked each step, limited by what the
      teeth can carry (Lewis formula). Pulled apart = it stops driving. Say so in the inspector.
    - A helper that puts a gear at the right distance from another ("Mesh with…").
-4. **Thread, rope, line.** A `Line` from point to point on parts, with a material: diameter, g/m, stretch stiffness,
+4. ~~**Thread, rope, line.**~~ **done** for Dyneema, paracord 550, 1 mm wire rope (session 10, `sim/lines.ts`, HANDOFF §0); cotton/polyester thread and nylon line not sourced yet; winding many turns on a drum and knots not yet. A `Line` from point to point on parts, with a material: diameter, g/m, stretch stiffness,
    breaking load. Plays as a chain of short segments: pulls, never pushes; sags; wraps over pulleys and drums by contact;
    snaps at its breaking load. Materials: cotton thread, polyester thread, nylon line, paracord 550, Dyneema, steel wire.
    - Known answers: hanging chain shape; stretch = F·L/(E·A); capstan T₂ = T₁·e^(μθ); pendulum period; breaks at the load.

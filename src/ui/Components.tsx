@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { create } from 'zustand';
 import { useStore } from '../app/store';
 import { CATALOG, componentById, specOf, type Category, type Component } from '../components/catalog';
-import { GYROS, ROTARY, gyroSettings, type RotarySpec } from '../components/specs';
+import { GYROS, LINES, ROTARY, gyroSettings, type RotarySpec } from '../components/specs';
+import { startLine } from './Lines';
 import { descendantParts, type Device, type Group } from '../core/model';
 import { drive, usePlay } from '../sim/controller';
 import { NumberField, Section, Toggle } from './fields';
@@ -40,6 +41,18 @@ export function ComponentList() {
             </section>
           );
         })}
+        {Object.entries(LINES).some(([, l]) => `${l.name} line rope cord thread wire`.toLowerCase().includes(q.trim().toLowerCase())) && (
+          <section>
+            <h3>Lines</h3>
+            {Object.entries(LINES).filter(([, l]) => `${l.name} line rope cord thread wire`.toLowerCase().includes(q.trim().toLowerCase())).map(([k, l]) => (
+              <button key={k} className="component" title="Then click where it is tied, ⌥-click round parts it goes over, and click where it is tied at the other end" onClick={() => { close(); startLine(k); }}>
+                <strong>{l.name}</strong>
+                <span>Pulls, never pushes; goes over pulleys and pins; snaps at its breaking load.</span>
+                <small>Ø {l.diameter * 1000} mm · breaks at {Math.round(l.breaking)} N · {Math.round(l.kgPerM * 10000) / 10} g/m</small>
+              </button>
+            ))}
+          </section>
+        )}
         {!CATALOG.some(hit) && <p className="hint small pad">Nothing by that name yet.</p>}
         <p className="hint small pad">Real products with their real size, weight and data-sheet strength. What they manage to move follows from physics: too heavy a load and they stall, as the real one would.</p>
       </div>

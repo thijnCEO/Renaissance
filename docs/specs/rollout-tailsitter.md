@@ -77,7 +77,7 @@ ship with `scripts/ship.sh "message"` (main → `deploy`). Log prompts, HANDOFF 
    (a separate small Jolt system, or Jolt soft constraint settings) instead of the whole world; fewer colliders per fused
    airframe (merge convex pieces of one rigid body, skip pieces no other body can reach); air updated less often while
    slow. Target: Humboldt ≥ 0.5× real time in the built site, the bench ≥ 1×. Ask the owner to run `docs/bench`.
-2. **Lines** (components step 4, as written there): Dyneema first (barely stretches), pulls never pushes, over pulleys by
+2. ~~**Lines**~~ **done** (session 10; HANDOFF §0). (components step 4, as written there): Dyneema first (barely stretches), pulls never pushes, over pulleys by
    contact, snaps at breaking load; known answers in that step.
 3. **Springs**: a real compression/torsion spring part (wire Ø, coil Ø, turns, material → rate k = G d⁴ / 8 D³ n),
    preload, solid length; known answer: rate and period of a mass on it vs the formula and a maker's catalogue spring.

@@ -3,6 +3,7 @@ import type { Project } from '../core/model';
 import type { AirProps, AirLoad } from '../core/air';
 import type { Vec3 } from '../core/math';
 import type { DriveReading } from './runtime';
+import type { LineReading } from './lines';
 
 export type ToWorker =
   /** build the world and get ready to play; `run` numbers this Play, so late answers of an older one are ignored */
@@ -28,6 +29,6 @@ export type FromWorker =
   | { t: 'progress'; run: number; text: string }
   | { t: 'ready'; run: number; info: ReadyInfo; poses: Float32Array }
   /** poses: 7 numbers per body (position mm, quaternion); `did` = simulated seconds done, `ms` = the time it took */
-  | { t: 'poses'; run: number; poses: Float32Array; time: number; did: number; ms: number; hand: { from: Vec3; force: number } | null; drives: DriveReading[] }
+  | { t: 'poses'; run: number; poses: Float32Array; time: number; did: number; ms: number; hand: { from: Vec3; force: number } | null; drives: DriveReading[]; lines: LineReading[] }
   | { t: 'error'; run: number; message: string }
   | { t: 'airResult'; key: string; load: Pick<AirLoad, 'F' | 'M'> | null };

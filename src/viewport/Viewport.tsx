@@ -23,6 +23,8 @@ import { isCut } from '../core/cuts';
 import { holdInPlace } from '../core/edit';
 import { worldMatrix } from './interference';
 import { BrokenLines, settleAlone, useBroken } from './BrokenLines';
+import { LinesDrawn } from './LinesDrawn';
+import { lineClick } from '../ui/Lines';
 import { CloseUp, Fly } from './Fly';
 import { SectionLines, lineHeight, useSplitHover } from './SectionLines';
 import { placeLine } from '../ui/Sections';
@@ -244,6 +246,8 @@ const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, ro
           e.stopPropagation();
           if (playing) return;
           const p = st().project.nodes[id];
+          // drawing a line: this click ties it or takes it over a round part (ui/Lines.tsx)
+          if (lineClick(id, e.point.clone(), e.altKey)) return;
           if (st().warpPick === id && e.face && p?.type === 'part') {
             // place a warp point here (core/warp.ts); it snaps to corners and edge middles
             const { warp, snapped } = warpAt(st().project, p, e.point.clone(), e.face.normal.clone());
@@ -416,6 +420,7 @@ function Scene() {
       {!playing && <WarpHandle />}
       {!playing && <SectionLines />}
       {!playing && <BrokenLines explodeMap={explodeMap} />}
+      <LinesDrawn playing={playing} />
       {import.meta.env.DEV && <DevCamera />}
       {(view.connections || view.structure) && !playing && <JointMarkers explodeMap={explodeMap} />}
 

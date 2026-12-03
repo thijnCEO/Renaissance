@@ -7,6 +7,7 @@ import { emptyProject, ROOT, type Part, type Project, type Line } from '../core/
 import { LINES } from '../components/specs';
 import { hang, DAMPING_RATIO } from './lines';
 import * as THREE from 'three';
+import { linesExample } from '../app/examples';
 
 beforeAll(async () => { await initPhysics(); });
 const g = 9.80665;
@@ -165,6 +166,15 @@ describe('lines (thread, cord, rope, wire)', () => {
     expect(Math.abs(x(sim, 'w')) * 1000).toBeLessThan(2);
     expect((Math.max(...ys) - Math.min(...ys)) * 1000).toBeLessThan(0.1);
     expect(Math.abs(sim.lineReadings()[0].tension - 2 * g) / (2 * g)).toBeLessThan(0.02);
+  });
+
+  it('the example plays as it should: the post holds 1.2 kg against 1 kg, the block shares 2 kg between its sides', () => {
+    const sim = run(linesExample(), 1.5);
+    const r = Object.fromEntries(sim.lineReadings().map((l) => [l.id, l]));
+    expect(r['over-post'].broken).toBe(false);
+    expect(Math.abs(r['over-post'].sections[1] - 1.2 * g) / (1.2 * g)).toBeLessThan(0.03);
+    for (const T of r.block.sections) expect(Math.abs(T - g) / g).toBeLessThan(0.03);
+    expect(r.pendulum.tension).toBeGreaterThan(9);
   });
 
   it('a slack line is drawn as a hanging chain of its real length (catenary)', () => {

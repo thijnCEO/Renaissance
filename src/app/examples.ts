@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { m3 } from '../core/math';
 import { componentById, insertComponent } from '../components/catalog';
 import { findContact } from '../viewport/contacts';
+import { pathLength as pathLengthOf } from '../sim/linePath';
 import { emptyProject, ROOT, worldToLocal, worldTransform, type Part, type Project } from '../core/model';
 
 const part = (p: Project, x: Partial<Part> & Pick<Part, 'id' | 'name' | 'shape'>) => {
@@ -632,7 +633,33 @@ export function componentsExample(): Project {
   return p;
 }
 
+/** Lines (sim/lines.ts): a weight swinging on Dyneema, two weights on paracord over a fixed steel post (friction holds the
+ *  heavier one: capstan), and a pulley wheel hanging in a loop of Dyneema (a 2:1 block: half its weight in each side). */
+export function linesExample(): Project {
+  const p = emptyProject();
+  p.name = 'Lines: pendulum, post, pulley block';
+  part(p, { id: 'beam', name: 'Beam', shape: { kind: 'box', width: 900, height: 40, depth: 60, fillet: 0 }, position: [0, 1220, 0], anchored: true, materialId: 'spruce' });
+  // pendulum: 1 kg on 600 mm, let go 20° out
+  const L = 600, a = (20 * Math.PI) / 180;
+  part(p, { id: 'bob', name: 'Bob 1 kg', shape: { kind: 'sphere', radius: 31 }, position: [-300 + (L + 31) * Math.sin(a), 1200 - (L + 31) * Math.cos(a), 0], materialId: 'ss-304', massOverride: 1 });
+  (p.lines ??= []).push({ id: 'pendulum', name: 'Pendulum line', spec: 'dyneema-2', a: { part: 'beam', point: [-300, -20, 0] }, b: { part: 'bob', point: [-31 * Math.sin(a), 31 * Math.cos(a), 0] }, length: L });
+  // a steel post sticking out of the beam's side, paracord over it, 1 kg and 1.2 kg (holds: e^(0.3 π) = 2.6)
+  part(p, { id: 'post', name: 'Steel post Ø 20', shape: { kind: 'cylinder', radius: 10, length: 80 }, position: [100, 1150, 70], rotation: [90, 0, 0], anchored: true, materialId: 'ss-304' });
+  part(p, { id: 'w1', name: 'Weight 1 kg', shape: { kind: 'cylinder', radius: 25, length: 64 }, position: [88, 800, 70], materialId: 'ss-304', massOverride: 1 });
+  part(p, { id: 'w2', name: 'Weight 1.2 kg', shape: { kind: 'cylinder', radius: 25, length: 77 }, position: [112, 800, 70], materialId: 'ss-304', massOverride: 1.2 });
+  p.lines.push({ id: 'over-post', name: 'Paracord over the post', spec: 'paracord-550', a: { part: 'w1', point: [0, 32, 0] }, b: { part: 'w2', point: [0, 38.5, 0] }, over: [{ part: 'post', point: [0, 0, 0], axis: [0, 1, 0], radius: 12, side: -1 }], length: 0 });
+  // a 2 kg pulley wheel hanging in a loop of Dyneema tied to the beam either side
+  part(p, { id: 'wheel', name: 'Pulley wheel 2 kg', shape: { kind: 'cylinder', radius: 30, length: 20 }, position: [330, 800, 0], rotation: [90, 0, 0], materialId: 'ss-304', massOverride: 2 });
+  p.lines.push({ id: 'block', name: 'Pulley block line', spec: 'dyneema-2', a: { part: 'beam', point: [299, -20, 0] }, b: { part: 'beam', point: [361, -20, 0] }, over: [{ part: 'wheel', point: [0, 0, 0], axis: [0, 1, 0], radius: 31, side: 1 }], length: 0 });
+  part(p, { id: 'floor', name: 'Floor', shape: { kind: 'box', width: 1200, height: 20, depth: 500, fillet: 0 }, position: [0, -10, 0], anchored: true, materialId: 'birch-ply' });
+  // just tight: each line as long as its path
+  for (const l of p.lines) if (!l.length) l.length = pathLengthOf(p, l);
+  p.environment.airspeed = 0;
+  return p;
+}
+
 export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
+  { id: 'lines', label: 'Lines: pendulum, post, pulley block', build: () => linesExample() },
   { id: 'components', label: 'Servo arm, motor and gyro chips (real components)', build: () => componentsExample() },
   { id: 'pin-hinge', label: 'Pin hinge, built from parts', build: () => pinHingeExample() },
   { id: 'pin-hinge-no-stoppers', label: 'Pin hinge, no stoppers, axis tilted 60°', build: () => pinHingeExample({ stoppers: false, axisSlopeDeg: 60, stopPost: false }) },

@@ -81,6 +81,18 @@ export const activeSim = () => view;
 export const newSimWorker = () => new Worker(new URL('./simWorker.ts', import.meta.url), { type: 'module' });
 const send = (m: ToWorker) => worker?.postMessage(m);
 
+/** Why the physics thread stopped when it gave no reason. Found for #149: a thread that can't load says nothing, and it
+ *  can't load when the app was updated while this page was open (the page asks for its own build's files; deploys used to
+ *  remove them). Then the page's own address serves a different build than this page's scripts. */
+async function whyStopped(): Promise<string> {
+  const mine = [...document.querySelectorAll<HTMLScriptElement>('script[type="module"][src]')].map((x) => new URL(x.src, location.href).pathname);
+  try {
+    const html = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+    if (mine.length && !mine.every((p) => html.includes(p))) return 'Play could not start: the app was updated while this page was open. Reload the page (⌘R); your model comes back.';
+  } catch { /* offline: can't tell */ }
+  return 'The physics stopped without giving a reason. Reload the page (⌘R; your model comes back) and press Play again; if it happens again, save the model (⌘S) and send it.';
+}
+
 function fail(message: string) {
   worker?.terminate(); worker = null; view = null; busy = false;
   usePlay.setState({ status: 'stopped', preparing: null, error: message });
@@ -121,7 +133,7 @@ export async function play() {
     // kept for the next Play: its engines are loaded and it remembers the air of shapes it has seen
     try { worker = newSimWorker(); } catch (e) { fail((e as Error).message); return; }
     worker.onmessage = (e: MessageEvent<FromWorker>) => listen(e.data);
-    worker.onerror = (e) => fail(e.message || 'The physics stopped unexpectedly.');
+    worker.onerror = (e) => { if (e.message) fail(e.message); else void whyStopped().then(fail); };
   }
   run++; busy = false;
   const g = (kernel.tryGet('world', 'g') as number | undefined) ?? 9.80665;

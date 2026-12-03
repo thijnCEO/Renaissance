@@ -115,3 +115,22 @@ describe('space', () => {
     expect(k.get('world', 'g') as number).toBeCloseTo(7.33, 1);
   });
 });
+
+describe('Inspector mass counts holes and cuts (orchestrator #150)', () => {
+  it('a 40 × 10 × 40 mm aluminium plate with a 6 mm hole drilled through weighs π·3²·10 mm³ less, in the kernel too', () => {
+    const p = emptyProject();
+    const add = (part: Partial<Part> & Pick<Part, 'id' | 'shape'>) => {
+      p.nodes[part.id] = { name: part.id, type: 'part', parentId: null, position: [0, 0, 0], rotation: [0, 0, 0], visible: true, shell: { hollow: false, wall: 1, openEnds: false }, materialId: 'al-6061-t6', massOverride: null, ...part } as Part;
+      p.children[ROOT].push(part.id);
+    };
+    add({ id: 'plate', shape: { kind: 'box', width: 40, height: 10, depth: 40, fillet: 0 } });
+    add({ id: 'drill', shape: { kind: 'cylinder', radius: 3, length: 14 }, cutFrom: ['plate'] });
+    const k = buildKernel(p);
+    const al = lookup('al-6061-t6')!;
+    const exact = (40 * 10 * 40 - Math.PI * 9 * 10) * 1e-9 * al.density; // kg
+    expect(Math.abs((k.get('plate', 'm') as number) - exact) / exact).toBeLessThan(2e-4);
+    const ref = totalMassProps(p, computeAllParts(p, lookup));
+    expect(k.get('model', 'M')).toBeCloseTo(ref.mass, 12);
+    expect(ref.mass).toBeCloseTo(exact, 5);
+  });
+});

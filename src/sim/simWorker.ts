@@ -40,6 +40,11 @@ const later = (ms: number) => {
   if (ms > 0) setTimeout(() => { scheduled = false; loop(); }, ms); else wake.port2.postMessage(0);
 };
 function loop() {
+  // runs outside the message queue: an error here must still reach the page with its reason (a thread that dies says
+  // only "stopped unexpectedly", owner #149)
+  try { step(); } catch (err) { running = false; post({ t: 'error', run, message: (err as Error).message ?? String(err) }); }
+}
+function step() {
   if (!running || !sim) return;
   const now = performance.now();
   owed = Math.min(owed + ((now - last) / 1000) * speed, MAX_OWED); last = now;

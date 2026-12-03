@@ -59,6 +59,11 @@ and a note in `docs/SESSIONS.md` before changing a shared type.
    it. Not reproduced in Node with 7 tube-in-tube variants (clear, touching, overlapping, inner bigger, closed ends,
    sectioned `turned` tubes). So it is browser/worker-side: get the owner's file (⌘S) or steps, reproduce in the built
    site (`docs/bench/smoke.mjs` pattern), fix, and show the real reason in the message instead of "unexpectedly".
+   **Done:** cause = the page was open across a deploy; `scripts/deploy.sh` deleted the old build's files, so Play's
+   background thread (an old file name) could not load. Repro `docs/bench/play-stale.cjs`. Fixed: deploys keep the
+   last 10 builds' files; if a thread still can't start, the message says why (page older than the site → reload, model
+   comes back); errors inside the free-running loop and the air helpers now arrive with their reason. The tube-in-tube
+   itself plays (6 variants, 6 play/reset cycles in the built site).
 1. **Play speed on complex builds.** Profile the Humboldt (folded), the roll-out drone, the jet engine and a 100+ part
    build (`docs/bench`): time in the Jolt step vs contacts vs air vs lines/springs vs drawing vs worker messages. Fix
    the biggest cost, measure again, repeat. Show "running at N× real time" in the Play bar. Ask the owner to run the

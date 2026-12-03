@@ -6,7 +6,7 @@ import { LAWS, type Ctx } from './laws';
 import type { Project } from '../core/model';
 import { allMaterials } from '../app/store';
 import { loadPath } from '../core/structure';
-import { shapeProps } from '../core/shapes';
+import { partGeomProps } from '../core/massProperties';
 import { isCut } from '../core/cuts';
 import { flowLength } from '../sim/airFaces';
 
@@ -73,7 +73,7 @@ export function buildKernel(project: Project): Kernel<Ctx> {
   const quickMass = (id: string) => {
     const n = project.nodes[id];
     if (n?.type !== 'part') return 0;
-    return n.massOverride ?? shapeProps(n.shape, n.shell).volume * (lookup.get(n.materialId)?.density ?? 0);
+    return n.massOverride ?? partGeomProps(project, n).volume * (lookup.get(n.materialId)?.density ?? 0);
   };
   const path = loadPath(project, quickMass);
   entities.set('world', { scope: 'world', ctx: { project, path } });

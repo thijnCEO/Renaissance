@@ -4,7 +4,7 @@
 import type { Law, Reader } from './kernel';
 import type { Part, Project } from '../core/model';
 import type { Material } from '../core/materials';
-import { shapeProps } from '../core/shapes';
+import { partGeomProps } from '../core/massProperties';
 import { hasFaces, modelAirLoad } from '../sim/airReadout';
 import { atmosphere as isa, geopotential } from '../core/atmosphere';
 import { worldTransform } from '../core/model';
@@ -172,10 +172,10 @@ const reynoldsLaw: L = {
 
 const geometry: L = {
   id: 'geometry', name: 'Exact volume from shape', domain: 'Geometry', scope: 'part',
-  formula: 'V = ∭ dV  (closed-form per shape)', explain: 'The amount of material in the part, integrated exactly from its shape — hollow walls, rounded edges and airfoil sections included.',
+  formula: 'V = ∭ dV  (closed-form per shape)', explain: 'The amount of material in the part, integrated exactly from its shape — hollow walls, rounded edges and airfoil sections included, minus what holes and cuts take away, and measured on the final solid where pushes, pulls or changed sections reshaped it.',
   concept: 'volume', confidence: 'exact', toggleable: false,
   produces: [{ key: 'V0', label: 'Material volume (at 20 °C)', unit: 'm³' }],
-  run: (c, r) => { r(c.part!.id, 'shape'); return { V0: shapeProps(c.part!.shape, c.part!.shell).volume }; },
+  run: (c, r) => { r(c.part!.id, 'shape'); return { V0: partGeomProps(c.project, c.part!).volume }; },
 };
 const ambientEquilibrium: L = {
   id: 'ambient-equilibrium', name: 'Parts settle to the surrounding temperature', domain: 'Thermal', scope: 'part',
@@ -306,7 +306,7 @@ const massDistribution: L = {
   produces: [{ key: 'com', label: 'Centre of mass', unit: 'm' }, { key: 'J', label: 'Mass spread (second moment)', unit: 'kg·m²' }],
   run: (c, r) => {
     const part = c.part!;
-    const g = shapeProps(part.shape, part.shell);
+    const g = partGeomProps(c.project, part);
     const m = num(r(part.id, 'm'));
     r(part.id, 'placement');
     if (g.volume <= 0) return { com: [0, 0, 0], J: m3.zero() };

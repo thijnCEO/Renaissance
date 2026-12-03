@@ -85,7 +85,8 @@ export class SolvePool implements FlowSolver {
     this.helpers = Array.from({ length: this.n }, (_, i) => {
       const w = this.make();
       w.onmessage = (e: MessageEvent<HelperReply>) => this.reply(i, e.data);
-      w.onerror = () => this.fail();
+      // handled here (work goes on in the Play thread): not passed on, or the page would think Play itself stopped
+      w.onerror = (e?: Event) => { e?.preventDefault?.(); this.fail(); };
       return { w, busy: 0, has: new Set<number>() };
     });
   }

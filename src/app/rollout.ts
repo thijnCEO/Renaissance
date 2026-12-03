@@ -241,24 +241,18 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
     }
     // ── the roll-out line (a "tendon" over the top skin): pulled, it straightens the chain of pieces, as the tendon on the
     // back of a finger straightens a curled finger. At each joint it runs over a SHEAVE: a curved guide on the inboard
-    // piece, centred on the joint's pin (line 25 mm from the root pin, 23.5 from the middle one). Why: then it always pulls at that lever,
-    // whatever the joint's angle. (Tried first: small rollers on posts beside the joints. Folded, the line then ran almost
-    // across the pin, pulled at no lever, and the outer joint sagged open while the root closed.) The sheave stands in a
-    // notch cut in the outboard piece's top skin, 7 mm wide, clear of the stop faces. Between the sheaves 3 mm rollers on
-    // posts (segment 1 and 2 middles) keep the line off the curved skin when stowed; the line is tied to a post at segment
-    // 2's tip.
+    // piece, centred on the joint's pin (line 25 mm from the root pin, 23.5 from the middle one). Why: then it always pulls at
+    // that lever, whatever the joint's angle. (Tried first: small rollers on posts beside the joints. Folded, the line then
+    // ran almost across the pin, pulled with no lever, and the outer joint sagged open.) The sheave stands in a notch cut in
+    // the outboard piece's top skin, 7 mm wide, clear of the stop faces. The line is tied to a post at segment 2's tip, 15 mm
+    // above the pins, so out it bends ≈ 7° over the middle sheave. Why: with a smaller bend (rollers between, tried) the
+    // line's model, which always wraps a guide and can't lift off one, flipped round a guide it barely touched as the wing
+    // arrived, and the run broke down. Stowed, the two sheaves alone keep the line 79 mm from the body's axis, clear of the
+    // wrapped skin (69.5 mm).
     if (line) {
-      const xs = XL - 4 * side, rg = 3;
-      // the line's height above the pins at each guide, tip to root: 20 (anchor), 22, 23.5, 24.5, 25. Why rising: a taut line
-      // only bears on a guide that stands above the straight line between its neighbours (an arch); level guides leave some
-      // untouched (tried: the line then missed the sheaves)
-      const roller = (id: string, name: string, k: number, zc: number, yg: number) => {
-        post(`${id}Post`, `${name} post (PLA)`, pieces[k], (z) => segTop(P0[0] + (k - 1) * c, z), zc, 4, yg, xs - XW - 3, xs - XW + 3);
-        part(p, { id, name: `${name} (PLA roller)`, shape: { kind: 'cylinder', radius: rg, length: 6 }, position: at(zc, yg, xs), rotation: [0, 0, 90] });
-        fuse(`${id}Post`, id, at(zc, yg - rg + 0.5, xs));
-        rides.set(id, k);
-        return { part: id, point: [0, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number], radius: rg + 1, side: side as 1 | -1 };
-      };
+      // a taut line only bears on a guide that stands above the straight line between its neighbours (an arch), so the
+      // heights rise from the tip: 15 (anchor), 23.5 (middle sheave), 25 (root sheave)
+      const xs = XL - 4 * side;
       const sheave = (k: number, RL: number) => {
         const RS = RL - 1;
         // joint k's pin at (zj, y0): an annular sector, radius 12…RS, from 25° (outboard, just above the outboard skin) over
@@ -277,14 +271,9 @@ export function rolloutExample(o: RolloutOptions = {}): Project {
         // the line's circle: on the pin, radius RS + half the line, in the sheave's own frame (axis −X, as the rollers')
         return { part: id, point: worldToLocal(p.nodes, id, at(zj, y0, xs)), axis: dirToLocal(id, [-1, 0, 0]), radius: RL, side: side as 1 | -1 };
       };
-      const over = [
-        roller(`gTip${S}`, `Roll-out line roller ${nm}, segment 2 middle`, 2, P0[0] + 1.5 * c, y0 + 18),
-        sheave(1, 23.5),
-        roller(`gSeg${S}`, `Roll-out line roller ${nm}, segment 1 middle`, 1, P0[0] + 0.5 * c, y0 + 20.5),
-        sheave(0, 25),
-      ];
-      post(`anchor${S}`, `Roll-out line anchor ${nm} (PLA)`, pieces[2], (z) => segTop(P0[0] + c, z), P0[0] + 2 * c - 5, 4, y0 + 20, xs - XW - 3, xs - XW + 3);
-      lines.push({ id: `rollLine${S}`, name: `Roll-out line ${nm}`, spec: 'dyneema-2', a: { part: `anchor${S}`, point: worldToLocal(p.nodes, `anchor${S}`, at(P0[0] + 2 * c - 5, y0 + 20, xs)) }, b: { part: `drum${S}`, point: [0, 0, 0] }, over, drum: { part: `drum${S}`, point: [0, 0, 0], axis: [0, 1, 0], radius: RD, side: side as 1 | -1 } });
+      const over = [sheave(1, 23.5), sheave(0, 25)];
+      post(`anchor${S}`, `Roll-out line anchor ${nm} (PLA)`, pieces[2], (z) => segTop(P0[0] + c, z), P0[0] + 2 * c - 5, 4, y0 + 15, xs - XW - 3, xs - XW + 3);
+      lines.push({ id: `rollLine${S}`, name: `Roll-out line ${nm}`, spec: 'dyneema-2', a: { part: `anchor${S}`, point: worldToLocal(p.nodes, `anchor${S}`, at(P0[0] + 2 * c - 5, y0 + 15, xs)) }, b: { part: `drum${S}`, point: [0, 0, 0] }, over, drum: { part: `drum${S}`, point: [0, 0, 0], axis: [0, 1, 0], radius: RD, side: side as 1 | -1 } });
     }
     // stowed: everything outboard of the root pin turns 60° down about it, then everything outboard of the middle pin
     // another 60° about that pin (now at the ring's side, level with the body's centre): the segments lie on the ring

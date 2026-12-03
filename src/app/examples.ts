@@ -702,7 +702,7 @@ export const EXAMPLES: { id: string; label: string; build: () => Project }[] = [
   { id: 'turbine', label: 'Turbine from parts, 8 m/s wind', build: () => turbineExample() },
   { id: 'rollout-latch', label: 'Roll-out tail-sitter — curved wing segments out, spring latches (Play: they hold up their own weight)', build: () => rolloutExample({ lock: 'latch' }) },
   { id: 'rollout-overcentre', label: 'Roll-out tail-sitter — curved wing segments out, over-centre locks (crank, rod, keeper spring)', build: () => rolloutExample({ lock: 'overcentre' }) },
-  { id: 'rollout-stowed', label: 'Roll-out tail-sitter — wings stowed, roll-out lines on two winches (turn the winches on to wind in; not stable to the end yet)', build: () => rolloutExample({ lock: 'latch', wings: 'stowed', line: true }) },
+  { id: 'rollout-stowed', label: 'Roll-out tail-sitter — wings stowed, roll-out lines on two winches (turn both winches on to roll out; switch them off when the wings are out)', build: () => rolloutExample({ lock: 'latch', wings: 'stowed', line: true }) },
   { id: 'rollout-none', label: 'Roll-out tail-sitter — no locks (Play: the wings fold down round the body under their own weight)', build: () => rolloutExample({ lock: 'none' }) },
   { id: 'humboldt', label: 'The Humboldt — diamond-wing drone, wings out and locked over centre (servos off), 2 beers (World → Lift & drag)', build: () => humboldtExample() },
   { id: 'humboldt-folded', label: 'The Humboldt — wings folded (Play: the servos swing them out until the linkage locks)', build: () => humboldtExample({ wings: 'folded' }) },

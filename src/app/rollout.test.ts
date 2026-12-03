@@ -87,18 +87,29 @@ describe('roll-out tail-sitter from parts (#122–#131)', () => {
     for (let i = 0; i < 2; i++) expect(Math.abs(st[i] - out[i] - (25 + 23.5) * (Math.PI / 3))).toBeLessThan(1.5);
   });
 
-  it("winding in starts to roll both wings out (winch at 30 % for 0.6 s: each side's joints turned > 20° in all, line wound > 8 mm)", { timeout: 300000 }, () => {
+  // A flight controller winds in and stops each winch when its wing is out (both joints within 2° of shut). Holding the
+  // wing with the winch afterwards chatters (line slack/taut, the drum's rotor bouncing) and in the end breaks down: real
+  // designs let the joint locks hold it (5c) and slack the line.
+  it('the winches roll both wings fully out: winding at 30 %, each side shut within 1 s, line wound ≈ 50.7 mm (= levers × 60°)', { timeout: 300000 }, () => {
     const scene = buildSimScene(rolloutExample({ wings: 'stowed', line: true }));
     const sim = new Simulation(scene, { gravity: 9.80665, ground: true });
     const B = (id: string) => scene.bodyOfPart.get(id)!;
     const ang = (a: string, b: string) => (new THREE.Euler().setFromQuaternion(sim.bodyRotation(B(a)).clone().invert().multiply(sim.bodyRotation(B(b))), 'XYZ').x * 180) / Math.PI;
     sim.drive('winchR', 0.3, true); sim.drive('winchL', 0.3, true);
-    for (let i = 0; i < 60; i++) sim.advance(0.01);
-    const R = ang('fitR', 'segR1') + ang('segR1', 'segR2'), Lf = -ang('fitL', 'segL1') - ang('segL1', 'segL2'), w = sim.lineReadings().map((l) => l.wound);
-    log(`winch 0.6 s: joints turned (sum) right ${R.toFixed(1)}°, left ${Lf.toFixed(1)}°, wound ${w.map((x) => x.toFixed(1)).join(' / ')} mm`);
+    const at: Record<string, number> = {}, wound: Record<string, number> = {};
+    let most = 0;
+    for (let i = 0; i < 1000 && Object.keys(at).length < 2; i++) {
+      sim.advance(0.001);
+      const j = { R: [ang('fitR', 'segR1'), ang('segR1', 'segR2')], L: [-ang('fitL', 'segL1'), -ang('segL1', 'segL2')] };
+      const lines = sim.lineReadings();
+      most = Math.max(most, ...lines.map((l) => l.tension));
+      for (const [k, S] of (['R', 'L'] as const).entries()) if (!(S in at) && j[S].every((x) => x < -58)) { at[S] = (i + 1) / 1000; wound[S] = lines[k].wound; sim.drive(`winch${S}`, 0, false); }
+    }
+    const broken = sim.lineReadings().some((l) => l.broken);
+    log(`roll-out: right out at ${at.R?.toFixed(3)} s (wound ${wound.R?.toFixed(1)} mm), left at ${at.L?.toFixed(3)} s (${wound.L?.toFixed(1)} mm), highest line pull ${most.toFixed(1)} N`);
     sim.dispose();
-    expect(R).toBeLessThan(-20); expect(Lf).toBeLessThan(-20);
-    for (const x of w) expect(x).toBeGreaterThan(8);
+    for (const S of ['R', 'L']) { expect(at[S]).toBeLessThan(1); expect(Math.abs(wound[S] - 50.7)).toBeLessThan(2); }
+    expect(broken).toBe(false);
   });
 
   it('lift presses the joints shut: 5 N up on each wing, no lock, every joint within 1° of shut', { timeout: 120000 }, () => {

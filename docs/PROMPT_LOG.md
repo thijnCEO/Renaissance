@@ -924,5 +924,4 @@ Session 5b was started from the handoff (`docs/handoffs/2026-12-02-session5b-tur
 **Outcome:** handoff `docs/handoffs/2026-12-03-rollout-tailsitter.md`, spec `docs/specs/rollout-tailsitter.md` (Play speed first, then lines, springs, the tail-sitter from parts).
 
 ### Session 9 start (cloud, no new prompt)
-Works on #130 ("Play is also incredibly slow still on complex builds") through the handoff's plan step 1. **Outcome so far:** measured first; the air's flow solves for small slow parts were 84–96 % of Play's time; skipped where they can't matter (< 1 % of a part's weight). Humboldt 33.8 → 5.6 s computing per simulated second.
-
+Works on #130 ("Play is also incredibly slow still on complex builds") through the handoff's plan step 1. **Outcome so far:** measured first; the air's flow solves for small slow parts were 84–96 % of Play's time; skipped where they can't matter (< 1 % of a part's weight). Humboldt 33.8 → 5.6 s computing per simulated second. Then: linkage loops use small steps only while loaded (pins measured opening); the Humboldt at rest runs faster than real time (0.62 s computing per simulated s).

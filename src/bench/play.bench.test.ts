@@ -53,6 +53,7 @@ run('play speed', () => {
     await initCuts(); await initPhysics();
     profile('Humboldt folded', humboldtExample({ wings: 'folded', cargo: false }), 0.5);
     profile('Humboldt folded, no air', humboldtExample({ wings: 'folded', cargo: false }), 0.5, false);
+    profile('Humboldt out (locked, servos off), 2 beers', humboldtExample(), 1);
     profile('129-part bench (bladed rotor)', bladedRotorExample(), 1);
     profile('Jet engine', jetEngineExample(), 1);
   }, 600000);

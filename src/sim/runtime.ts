@@ -70,11 +70,19 @@ export const MAX_SPIN_RAD_S = 4200;
 /** Farthest a body may turn in one step, rad. A gyroscope (steel wheel held at one end) at 800 rad/s, against the textbook:
  *  0.42 rad per step: it loses a third of its speed and wanders off; 0.1 rad: its round walk is right to 1 % (session 7). */
 export const MAX_TURN = 0.11;
-/** Small steps per step while bearings, motors or servos close a loop (a linkage: crank, rod, rocker and frame). Each pin is
- *  solved on its own, so in a loop they fight each other and give way. Measured on the Humboldt's over-centre lock (servo off,
- *  a steady push on wing 2): at the normal step its servo shaft slid 2.7 mm and it folded under 3 N; 4 small steps held 15 N
- *  but not 20; 8 held 20 N within 1° — and ran faster than 4 (less shaking). 255 solver passes instead held only 3 N. */
+/** Small steps per step while bearings, motors or servos close a loop (a linkage: crank, rod, rocker and frame) AND that loop is
+ *  loaded. Each pin is solved on its own, so in a loaded loop they fight each other and give way. Measured on the Humboldt's
+ *  over-centre lock (servo off, 20 N pushing each wing 2 aft): its pins open 10.8 mm and it folds 68° at the normal step;
+ *  2 small steps: 6.2 mm, 64°; 4: 1.6 mm, 5°; 8: 0.14 mm, 1°. 255 solver passes instead held only 3 N. */
 export const LOOP_FINER = 8;
+/** When a loop pin opens wider than LOOP_GAP_MM (the gap between where its two bodies hold it), the steps are split into
+ *  LOOP_FINER at once; once every pin has stayed within LOOP_CALM_MM for LOOP_CALM_S, coarser again (÷2). Measured on the
+ *  Humboldt (session 9): resting on the ground under its own weight its pins sit 0.08–0.095 mm apart at the normal step and
+ *  0.03–0.06 at 8 small steps (the solver's steady give, not growing), while a loop that gives way keeps opening (10.8 mm under
+ *  20 N). So an idle or lightly loaded linkage runs at the normal step (the fixed 8 made every Humboldt step 8 × dearer), and
+ *  the lock under 20 N folds 1.9° at worst and settles at 0.8° (fixed 8: 1.0°). Going up step by step (×2) let it fold 2.7°;
+ *  starting at 0.2 mm, 2.6°. */
+export const LOOP_GAP_MM = 0.12, LOOP_CALM_MM = 0.1, LOOP_CALM_S = 0.1;
 
 /** Air forces are worked out every AIR_EVERY physics steps (1/240 s) and held in between. Why: air
  *  changes how a body moves over tens of milliseconds at the quickest (a light sheet settling to its
@@ -88,7 +96,7 @@ export const NEGLIGIBLE_AIR = 0.01;
 
 type BodyID = InstanceType<JoltModule['BodyID']>;
 
-interface Drive { d: SimDevice; hinge: InstanceType<JoltModule['HingeConstraint']>; set: number; on: boolean; volts?: number; /** rad turned since the start */ turned: number; last: number; torque: number; speed: number; /** s standing still at full power */ stalled: number }
+interface Drive { d: SimDevice; hinge: InstanceType<JoltModule['HingeConstraint']>; /** the pin's point in each body's own frame (m), for loops: how far the pin has opened */ pa: THREE.Vector3; pb: THREE.Vector3; inLoop: boolean; set: number; on: boolean; volts?: number; /** rad turned since the start */ turned: number; last: number; torque: number; speed: number; /** s standing still at full power */ stalled: number }
 /** rpm and degrees of the shaft relative to its housing; torque it gives (N·m), current (A); a bearing's load (N);
  *  a gyro chip's output about its X, Y, Z (°/s) and whether it is at the end of its range */
 export interface DriveReading { id: string; rpm: number; angle: number; torque: number; load: number; amps: number; stalled: boolean; rates?: Vec3; saturated?: boolean }
@@ -173,7 +181,8 @@ export class Simulation {
     this.warnings.push(...scene.warnings);
     for (const b of scene.bodies) this.bodies.set(b.id, this.addBody(b));
     for (const d of scene.devices) this.addDevice(d);
-    this.loopFiner = hasLoop(scene.devices) ? LOOP_FINER : 1;
+    for (const x of this.drives.values()) x.inLoop = inLoop(scene.devices, x.d);
+    this.loops = [...this.drives.values()].some((x) => x.inLoop);
   }
 
   private addBody(b: SimBody): BodyID {
@@ -278,7 +287,10 @@ export class Simulation {
     h.mNumVelocityStepsOverride = VELOCITY_STEPS; h.mNumPositionStepsOverride = POSITION_STEPS;
     const c = Jm.castObject(h.Create(this.body(d.bodyA), this.body(d.bodyB)), Jm.HingeConstraint);
     this.jolt.GetPhysicsSystem().AddConstraint(c);
-    this.drives.set(d.id, { d, hinge: c, set: d.device.on ? d.device.set : d.device.kind === 'servo' ? d.device.set : 0, on: d.device.on, volts: d.device.volts, turned: 0, last: 0, torque: 0, speed: 0, stalled: 0 });
+    const com = (id: string) => new THREE.Vector3(...this.scene.bodies.find((b) => b.id === id)!.com);
+    // bodies start unturned at their centre of mass, so a world point minus that centre is the point in the body's frame
+    const pw = new THREE.Vector3(...P);
+    this.drives.set(d.id, { d, hinge: c, pa: pw.clone().sub(com(d.bodyA)), pb: pw.clone().sub(com(d.bodyB)), inLoop: false, set: d.device.on ? d.device.set : d.device.kind === 'servo' ? d.device.set : 0, on: d.device.on, volts: d.device.volts, turned: 0, last: 0, torque: 0, speed: 0, stalled: 0 });
   }
   /** Change what a motor or servo is told (see Device.set), or switch it on or off. */
   drive(id: string, set: number, on: boolean) { const x = this.drives.get(id); if (x) { x.set = set; x.on = on; } }
@@ -319,6 +331,17 @@ export class Simulation {
   private axisNow(x: Drive): THREE.Vector3 {
     const r = this.bi.GetRotation(this.bodies.get(x.d.bodyA)!);
     return this.av.set(...x.d.axis).normalize().applyQuaternion(this.aq.set(r.GetX(), r.GetY(), r.GetZ(), r.GetW()));
+  }
+  /** How far the pins in a closed loop have come apart right now: the largest gap, mm, between where each body holds its pin. */
+  loopGap(): number {
+    let g = 0;
+    for (const x of this.drives.values()) {
+      if (!x.inLoop) continue;
+      const a = this.pose(x.d.bodyA), b = this.pose(x.d.bodyB);
+      const A = x.pa.clone().applyQuaternion(a.q).add(a.t), B = x.pb.clone().applyQuaternion(b.q).add(b.t);
+      g = Math.max(g, A.distanceTo(B) * 1000);
+    }
+    return g;
   }
   /** What every motor, servo and bearing is doing right now. */
   driveReadings(): DriveReading[] {
@@ -459,6 +482,7 @@ export class Simulation {
         }
       }
       if (this.finer === 1) this.lastDt = this.step;
+      if (this.loops) this.watchLoops();
       this.acc -= this.step;
       this.time += this.step;
     }
@@ -467,6 +491,20 @@ export class Simulation {
   private finer = 1;
   private lastDt = 0;
   private loopFiner = 1;
+  private loops = false;
+  private calm = 0;
+  /** Split the steps finer while a loaded loop's pins open, coarser once they have stayed closed (LOOP_GAP_MM). */
+  private watchLoops() {
+    const g = this.loopGap();
+    if (g > LOOP_GAP_MM) {
+      this.calm = 0;
+      if (this.loopFiner < LOOP_FINER) { this.loopFiner = LOOP_FINER; this.finer = Math.max(this.finer, this.loopFiner); }
+    } else if (g < LOOP_CALM_MM && this.loopFiner > 1) {
+      if ((this.calm += this.step) >= LOOP_CALM_S) { this.loopFiner /= 2; this.calm = 0; this.finer = this.finerSteps(); }
+    } else this.calm = 0;
+  }
+  /** Small steps per step right now (1 = the normal step). */
+  get substeps() { return this.finer; }
   private finerSteps(): number {
     let w = 0;
     for (const b of this.scene.bodies) if (!b.anchored) { const a = this.bi.GetAngularVelocity(this.bodies.get(b.id)!); w = Math.max(w, Math.hypot(a.GetX(), a.GetY(), a.GetZ())); }
@@ -573,6 +611,19 @@ export class Simulation {
     J!.destroy(this.jolt);
     J!.destroy(this.listener);
   }
+}
+
+/** Is this device part of a closed loop: are its two bodies still joined through the other devices without it? */
+export function inLoop(devices: SimDevice[], d: SimDevice): boolean {
+  if (d.device.kind === 'gyro' || d.bodyA === d.bodyB) return false;
+  const up = new Map<string, string>();
+  const root = (b: string): string => { let r = b; while (up.has(r)) r = up.get(r)!; return r; };
+  for (const x of devices) {
+    if (x === d || x.device.kind === 'gyro') continue;
+    const a = root(x.bodyA), b = root(x.bodyB);
+    if (a !== b) up.set(a, b);
+  }
+  return root(d.bodyA) === root(d.bodyB);
 }
 
 /** Do turning devices (bearings, motors, servos) join bodies into a closed loop? Bodies are points, devices lines between them:

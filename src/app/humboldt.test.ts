@@ -80,7 +80,11 @@ describe('The Humboldt (#105, #106)', () => {
     // 20 N: about 5 × the drag on a wing 2 at 40 m/s
     const x = play({ wings: 'out' });
     expect(x.scene.devices.filter((d) => d.device.kind === 'servo').every((d) => !d.device.on)).toBe(true);
+    // unloaded, the loop's pins stay shut and Play runs at its normal step; loaded, it splits its steps finer (LOOP_GAP_MM)
+    for (let i = 0; i < 25; i++) x.sim.advance(0.002);
+    expect(x.sim.substeps).toBe(1);
     const worst = shove(x, 20, 0.4);
+    expect(x.sim.substeps).toBeGreaterThan(1);
     if (REPORT) console.log(`locked, servo off, 20 N for 0.4 s: left ${x.left().toFixed(2)}°, right ${x.right().toFixed(2)}°, worst ${worst.toFixed(2)}°`);
     expect(worst).toBeGreaterThan(-3);
     x.sim.dispose();

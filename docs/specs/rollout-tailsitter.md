@@ -74,7 +74,7 @@ ship with `scripts/ship.sh "message"` (main → `deploy`). Log prompts, HANDOFF 
 ## Plan (mark done here)
 0. Fetch; check `docs/SESSIONS.md` / `git log` — the components session (owner's Mac) may be building; one builder at a
    time. Push the Humboldt commit if it isn't on `origin/main` yet (`b190279`).
-1. **Play speed, measured first.** (session 9: air + loop substeps done, see HANDOFF §0; one-off air solves left) Profile Play on (a) the Humboldt folded, (b) the 129-part bench, (c) the jet engine:
+1. **Play speed, measured first.** (session 9: air + loop substeps done; session 11: panels and flow solves in helper threads, folded Humboldt 4.4× — HANDOFF §0) Profile Play on (a) the Humboldt folded, (b) the 129-part bench, (c) the jet engine:
    time in Jolt step vs contacts vs air vs drives vs worker messaging. Candidates: substep only the bodies in a device loop
    (a separate small Jolt system, or Jolt soft constraint settings) instead of the whole world; fewer colliders per fused
    airframe (merge convex pieces of one rigid body, skip pieces no other body can reach); air updated less often while

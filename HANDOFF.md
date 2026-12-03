@@ -1,13 +1,19 @@
 # Renaissance — Handoff
 
 > Keep this file current: update it (and CHANGELOG.md) after every meaningful change.
-> Last updated: session 9, in progress (2026-12-03). Repo: https://github.com/thijnCEO/Renaissance. State: green (221 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
+> Last updated: session 11, in progress (2026-12-03). Repo: https://github.com/thijnCEO/Renaissance. State: green (251 tests, build OK). Physics engine: Jolt. Air: layer 2 v2 (coupled flow where attached + per-face where broken away).
 
 ## 0. Work in progress right now — READ FIRST
 
 **Who did what:** `docs/SESSIONS.md` (session ledger — add your row when you start). `main` = latest; session 2 worked on `claude/inspiring-sagan-e9zyf6` and merged into `main` after each step.
 
-**Session 10 (cloud, in progress, on `main`).** Handoff `docs/handoffs/2026-12-03-lines-springs.md`; plan step 2 lines, then step 3 springs.
+**Session 11 (cloud, in progress, on `main`).** Handoff `docs/handoffs/2026-12-03-tailsitter-parts.md`; owner #131.
+- **Done: the air's slow work in other threads.** `core/flow.ts` `FlowSolver` + `setFlowSolver`; `BodyFlow.load(..., { async })`: a solve not done yet is sent away (`waiting` per bin key) and the body gets the full per-face push until it is back (`solution` → undefined); panels likewise (`meshSoon`, `PanelJob` = project + part ids + frames, built with `airFaces.panelsFor`). `panelSet` (sliver/needle filter + `panelMesh`) split out of `BodyFlow.build`. `sim/solvePool.ts` `SolvePool`: 2–4 helpers (`helperCount` = cores − 2, 1..4), started on the first job, least-busy first, a body's panels sent once per helper (helper keeps 24, `lost` → resend), helper error → everything worked out in place again. `sim/solveWorker.ts` = the helper. Installed in `simWorker.ts`; Node/tests have no solver (sync, same answers). `runtime.ts` `airOf(b, async)`: async in `updateAir`, sync in `prepareAir`. Tests `src/sim/solvePool.test.ts` (5, fake threads that copy every message).
+  - Measured, built site, container Chromium (4 cores, software drawing; `docs/bench/play-air.mjs`): folded Humboldt, 41 s wall: 0.71 → 3.13 simulated s (0.017× → 0.076×), first 2 simulated s never → 28.8 s; stalls gone (before: 0.63 s for 10 s). Panels alone were ≈ 11 s of the stall (airframe 5.2 s, wing 2s 1.7/2.5 s, rods 0.9 s). Wings swing out and lock (servo at 49.4° of 51°, screenshot checked). Smoke OK (18 examples).
+  - Watch: answers in the app now depend on timing (a solve lands a few steps later on a slower machine); tests stay deterministic. Remaining limit in the container is the engine itself (Node, solves never back: 0.7–2 s per simulated s).
+- **Next:** plan step 4, tail-sitter from parts with both locks (spring latch, over-centre).
+
+**Session 10 (cloud, ended, on `main`).** Handoff `docs/handoffs/2026-12-03-lines-springs.md`; plan step 2 lines, then step 3 springs.
 - **Done: line engine.** `core/model.ts` `Line` {spec, a, b, over: LineWrap[] (round part: centre, axis, radius, side), length mm}; `Project.lines`; `simScene` `SimLine`; data `components/specs.ts` `LINES` (dyneema-2, paracord-550, steel-7x7-1; sources + notes); `sim/lines.ts` `LineRun`; `runtime.ts` `stepLines`/`afterLines`, `lineReadings()`.
   - How: the line is split at each wrap into sections. Tangent points round each wrap are found each step; line carried round by a turning part moves between sections (`markMids`/`shareOut`). **Gripping** sections become a Jolt `DistanceConstraint` (min 0, max = rest span, limit spring k = EA/s, ζ 0.02) made fresh each step at the current touching points and removed after; tension = −λ/h. Why: my own impulse solver couldn't see the bearing holding a 27 g pulley wheel and left 0.25 mm extra stretch (error ≈ T h² / m); inside Jolt it is exact. **Sliding** wraps (start: one side > e^(μs θ) × the other; stop: slip < 10 mm/s) join their sections into one row solved in `lines.ts` with the tension ratio e^(μk θ) (soft-step implicit spring), applied as impulses before the step.
   - Tests `src/sim/lines.test.ts` (10): stretch F·L/EA, pendulum period, slack free fall, gentle vs snatch snapping, capstan hold + slide acceleration, Atwood over a 608-bearing pulley (no slip by the bearing's angle), 2:1 block, 5 g arm calm, catenary drawing.

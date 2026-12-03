@@ -7,10 +7,18 @@ import { buildSimScene } from './simScene';
 import { Simulation, initPhysics } from './runtime';
 import { modelFlow } from './airFaces';
 import type { FromWorker, ToWorker } from './protocol';
+import { setFlowSolver } from '../core/flow';
+import { SolvePool } from './solvePool';
 import manifoldWasm from 'manifold-3d/manifold.wasm?url';
 import joltWasm from 'jolt-physics/jolt-physics.wasm.wasm?url';
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as { postMessage: (m: unknown, t: Transferable[]) => void }).postMessage(m, transfer);
+
+// flow solves run in helper threads (sim/solvePool.ts), so the physics never waits for one; where this browser can't
+// start a thread from a thread, they run here as before
+try {
+  if (typeof Worker !== 'undefined') setFlowSolver((new SolvePool(() => new Worker(new URL('./solveWorker.ts', import.meta.url), { type: 'module' }))));
+} catch { setFlowSolver(null); }
 
 let sim: Simulation | null = null;
 let run = 0;

@@ -573,9 +573,10 @@ export class Simulation {
     if (this.air) this.airOf(b);
   }
   private updateAir() {
-    for (const b of this.scene.bodies) if (b.makeFlow && !b.anchored) this.airOf(b);
+    for (const b of this.scene.bodies) if (b.makeFlow && !b.anchored) this.airOf(b, true);
   }
-  private airOf(b: SimBody) {
+  /** @param async new flow solves may be worked out in other threads (BodyFlow.load); not while preparing */
+  private airOf(b: SimBody, async = false) {
     const air = this.air!;
     let flow = this.flows.get(b.id);
     if (!flow) this.flows.set(b.id, (flow = b.makeFlow!()));
@@ -586,7 +587,7 @@ export class Simulation {
     const qi = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()).multiply(turn).invert();
     const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
     // differences below 1 % of the body's weight cannot visibly change how it moves (NEGLIGIBLE_AIR)
-    const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0], { negligible: NEGLIGIBLE_AIR * b.mass * 9.80665 });
+    const load = flow.load(air, toBody(...air.wind), toBody(lv.GetX() / K, lv.GetY() / K, lv.GetZ() / K), toBody(av.GetX(), av.GetY(), av.GetZ()), [0, 0, 0], { negligible: NEGLIGIBLE_AIR * b.mass * 9.80665, async });
     // kept in the body's own frame: between updates the body may turn (a rotor at 400 rpm turns 10° in
     // 1/240 s), and the push turns with it
     const back = (v: Vec3) => new THREE.Vector3(...v).applyQuaternion(turn).toArray() as Vec3;

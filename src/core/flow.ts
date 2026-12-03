@@ -47,6 +47,21 @@ export const MU_BOUND = 50;
  *  differs from the per-face push by at most ≈ 4 q × area. Used to skip the expensive solve when that cannot matter. */
 export const COUPLED_MAX_CP = 4;
 
+/** Works out a flow solve somewhere else (Play: other threads) and calls `done` with the answer later. Set by the Play
+ *  worker (`setFlowSolver`); without one (tests, readouts) every solve runs on the spot. Why: one solve takes 0.4–2.5 s;
+ *  done in the physics thread it stops the whole world while a part first moves (session 9: the folded Humboldt's crank,
+ *  rod and arms needed 15–24 solves each in their first 2 s). Meanwhile the body keeps the per-face push. */
+export interface FlowSolver {
+  solve(m: PanelMesh, verts: Float64Array, dir: Vec3, spin: Spin, layout: ReturnType<typeof trailingEdges>, done: (s: PanelSolution | null, ms: number) => void): void;
+  /** make a body's panels elsewhere too (optional) */
+  panels?(job: PanelJob, done: (p: PanelSet | string | null) => void): void;
+}
+/** What a helper thread needs to make a body's panels itself: the model, the body's parts and each part's frame. */
+export interface PanelJob { project: unknown; parts: string[]; frames: number[][] }
+export interface PanelSet { mesh: PanelMesh; verts: Float64Array }
+let solver: FlowSolver | null = null;
+export function setFlowSolver(s: FlowSolver | null) { solver = s; }
+
 type Wake = ReturnType<typeof trailingEdges>['wakes'][number];
 interface Layout {
   key: string; dir: Vec3; spin: Spin; layout: ReturnType<typeof trailingEdges>;
@@ -81,7 +96,34 @@ export interface FlowReport extends AirLoad {
 }
 
 /** a body's panels, or why it has none (too detailed) */
-type Panels = (Faces & { v?: Float64Array }) | string | null | undefined;
+export type Panels = (Faces & { v?: Float64Array }) | string | null | undefined;
+
+/** Faces with corners → the coupled flow's panels (slivers and needles left out), or why there are none. */
+export function panelSet(panels: Panels): PanelSet | string | null {
+  if (typeof panels === 'string') return panels;
+  if (!(panels?.v && panels.count >= 4)) return null;
+  // slivers and needles (from cutting and re-triangulating) carry almost no area, but their normals are
+  // numerically noisy (fake sharp edges) and they make the solve ill-conditioned: leave them out
+  const mean = panels.a.reduce((x, y) => x + y, 0) / panels.count;
+  const pv = panels.v;
+  // a needle has its three corners almost on one line: one angle near 180° (a long thin strip has ~90°)
+  const maxAngleCos = (i: number) => {
+    const o = 9 * i;
+    let worst = 1;
+    for (let k = 0; k < 9; k += 3) {
+      const j = (k + 3) % 9, l = (k + 6) % 9;
+      const ux = pv[o + j] - pv[o + k], uy = pv[o + j + 1] - pv[o + k + 1], uz = pv[o + j + 2] - pv[o + k + 2];
+      const wx = pv[o + l] - pv[o + k], wy = pv[o + l + 1] - pv[o + k + 1], wz = pv[o + l + 2] - pv[o + k + 2];
+      worst = Math.min(worst, (ux * wx + uy * wy + uz * wz) / (Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz) || 1));
+    }
+    return worst;
+  };
+  const keep = [...panels.a.keys()].filter((i) => panels.a[i] > mean * SLIVER && maxAngleCos(i) > NEEDLE_COS);
+  const v = new Float64Array(keep.length * 9), part = new Int32Array(keep.length);
+  keep.forEach((i, k) => { v.set(pv.subarray(9 * i, 9 * i + 9), 9 * k); part[k] = panels.part[i]; });
+  if (keep.length > MAX_PANELS) return `${keep.length} panels — more than ${MAX_PANELS}, too slow to solve here`;
+  return panelMesh(v, part);
+}
 export class BodyFlow {
   private _mesh: PanelMesh | null = null;
   private verts: Float64Array | null = null;
@@ -103,8 +145,9 @@ export class BodyFlow {
   /** @param faces fine faces (per-face push, friction); @param panels coarser faces with corners (coupled flow), or how to
    *  make them: then they are made only when first needed. Why: simplifying a big airframe into panels took 23 s at the
    *  start of Play (session 9), mostly for bodies that never move fast enough for the coupled flow to matter, or whose
-   *  panels were then too many and thrown away. */
-  constructor(readonly faces: Faces, panels?: Panels | (() => Panels)) {
+   *  panels were then too many and thrown away.
+   *  @param remote what another thread needs to make the same panels (see FlowSolver.panels) */
+  constructor(readonly faces: Faces, panels?: Panels | (() => Panels), private remote?: PanelJob) {
     if (typeof panels === 'function') this.pending = panels;
     else this.build(panels);
   }
@@ -113,32 +156,28 @@ export class BodyFlow {
     if (this.pending) { const f = this.pending, t = performance.now(); this.pending = null; this.build(f()); this.buildMs = performance.now() - t; }
     return this._mesh;
   }
-  private build(panels: Panels) {
-    if (typeof panels === 'string') { this._off = panels; return; }
-    if (panels?.v && panels.count >= 4) {
-      // slivers and needles (from cutting and re-triangulating) carry almost no area, but their normals are
-      // numerically noisy (fake sharp edges) and they make the solve ill-conditioned: leave them out
-      const mean = panels.a.reduce((x, y) => x + y, 0) / panels.count;
-      const pv = panels.v;
-      // a needle has its three corners almost on one line: one angle near 180° (a long thin strip has ~90°)
-      const maxAngleCos = (i: number) => {
-        const o = 9 * i;
-        let worst = 1;
-        for (let k = 0; k < 9; k += 3) {
-          const j = (k + 3) % 9, l = (k + 6) % 9;
-          const ux = pv[o + j] - pv[o + k], uy = pv[o + j + 1] - pv[o + k + 1], uz = pv[o + j + 2] - pv[o + k + 2];
-          const wx = pv[o + l] - pv[o + k], wy = pv[o + l + 1] - pv[o + k + 1], wz = pv[o + l + 2] - pv[o + k + 2];
-          worst = Math.min(worst, (ux * wx + uy * wy + uz * wz) / (Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz) || 1));
-        }
-        return worst;
-      };
-      const keep = [...panels.a.keys()].filter((i) => panels.a[i] > mean * SLIVER && maxAngleCos(i) > NEEDLE_COS);
-      const v = new Float64Array(keep.length * 9), part = new Int32Array(keep.length);
-      keep.forEach((i, k) => { v.set(panels.v!.subarray(9 * i, 9 * i + 9), 9 * k); part[k] = panels.part[i]; });
-      if (keep.length > MAX_PANELS) { this._off = `${keep.length} panels — more than ${MAX_PANELS}, too slow to solve here`; return; }
-      const pm = panelMesh(v, part);
-      this._mesh = pm.mesh; this.verts = pm.verts;
+  private build(panels: Panels | PanelSet) {
+    const b = panels && typeof panels === 'object' && 'mesh' in panels ? panels : panelSet(panels as Panels);
+    if (typeof b === 'string') this._off = b;
+    else if (b) { this._mesh = b.mesh; this.verts = b.verts; }
+  }
+  /** being built in another thread */
+  private building = false;
+  /** The panels if they are there; otherwise (with a solver that builds them elsewhere) asks for them and returns null: the
+   *  body keeps the per-face push until they arrive. Why: simplifying a part into panels took 0.9–5 s each when the folded
+   *  Humboldt's linkage first moved (session 11), stopping the whole world in the physics thread. */
+  private meshSoon(): PanelMesh | null {
+    if (!this.pending || !solver?.panels || !this.remote) return this.mesh;
+    if (!this.building) {
+      this.building = true;
+      const t = performance.now();
+      solver.panels(this.remote, (p) => {
+        this.building = false;
+        if (!this.pending) return;   // built here meanwhile
+        this.pending = null; this.build(p); this.buildMs = performance.now() - t;
+      });
     }
+    return null;
   }
 
   /** Wind direction and spin are binned: one wake layout (cheap) and one solve (expensive, only when
@@ -169,8 +208,26 @@ export class BodyFlow {
     }
     return l;
   }
-  private solution(b: ReturnType<BodyFlow['bin']>): PanelSolution | null {
+  /** solves sent to another thread and not back yet (bin keys) */
+  private waiting = new Set<string>();
+  /** solves that came back from another thread */
+  solvedElsewhere = 0;
+  /** @returns undefined while the solve is being worked out in another thread */
+  private solution(b: ReturnType<BodyFlow['bin']>, async = false): PanelSolution | null | undefined {
     let s = this.cache.get(b.key);
+    if (s === undefined && async && solver) {
+      if (this.waiting.has(b.key)) return undefined;
+      this.waiting.add(b.key);
+      const m = this.mesh!;
+      solver.solve(m, this.verts!, b.dir, b.spin, b.layout, (r, ms) => {
+        this.waiting.delete(b.key);
+        this.solveMs += ms; this.solves++; this.solvedElsewhere++;
+        if (r && !physical(r, m)) { r = null; this.rejected++; }
+        if (this.cache.size > 400) this.cache.delete(this.cache.keys().next().value!);
+        this.cache.set(b.key, r);
+      });
+      return undefined;
+    }
     if (s === undefined) {
       const t0 = performance.now();
       s = solvePanels(this.mesh!, this.verts!, b.dir, undefined, b.layout, b.spin);
@@ -189,8 +246,10 @@ export class BodyFlow {
   /** @param opts.negligible a force (N) too small to change how this body moves (Play: 1 % of its weight, NEGLIGIBLE_AIR). When the
    *  coupled flow cannot change the push by more than that (≈ 4 q × area, COUPLED_MAX_CP), only the per-face push is
    *  worked out. Why: a slow part (a crank creeping at 0.1 m/s) turns its air direction through many bins, each a solve
-   *  of up to 1.5 s, for forces of micronewtons (measured: 84–96 % of Play's time, src/bench/play.bench.test.ts). */
-  load(air: AirProps, wind: Vec3, vel: Vec3, omega: Vec3, origin: Vec3, opts: { perPart?: boolean; negligible?: number } = {}): FlowReport {
+   *  of up to 1.5 s, for forces of micronewtons (measured: 84–96 % of Play's time, src/bench/play.bench.test.ts).
+   *  @param opts.async a solve not worked out yet is sent to another thread (setFlowSolver, if any); until it is back the body
+   *  gets the per-face push (as broken-away air). */
+  load(air: AirProps, wind: Vec3, vel: Vec3, omega: Vec3, origin: Vec3, opts: { perPart?: boolean; negligible?: number; async?: boolean } = {}): FlowReport {
     const nParts = this.faces.parts.length;
     const attached = new Float64Array(nParts);
     // air arriving at the body (at `origin`). Spin is measured about the frame's zero, so a spinning body
@@ -209,7 +268,7 @@ export class BodyFlow {
       const Um = U + Math.hypot(...omega) * this.reach;
       skip = COUPLED_MAX_CP * 0.5 * air.rho * Um * Um * this.area < opts.negligible;
     }
-    const m = skip || !(air.rho > 0 && U > 1e-3) ? null : this.mesh;
+    const m = skip || !(air.rho > 0 && U > 1e-3) ? null : opts.async ? this.meshSoon() : this.mesh;
     let bin: ReturnType<BodyFlow['bin']> | null = null;
     // how attached the air is at every panel and face: from the nearest thin trailing edge of the same part
     let panelAtt: Float64Array | null = null, faceAtt: Float64Array | null = null;
@@ -250,9 +309,9 @@ export class BodyFlow {
     const base = airLoad(this.faces, air, wind, vel, omega, origin, { perPart: opts.perPart, faceScale: scale });
     const out: FlowReport = { ...base, attached };
     if (!bin || !m || !panelAtt) return out;
-    const sol = this.solution(bin);
+    const sol = this.solution(bin, opts.async);
     if (!sol) {
-      // unphysical solve: per-face push at full strength (as if broken away)
+      // unphysical solve, or not back from another thread yet: per-face push at full strength (as if broken away)
       return { ...airLoad(this.faces, air, wind, vel, omega, origin, { perPart: opts.perPart }), attached: new Float64Array(nParts) };
     }
     // attached flow: potential-flow pressure on every panel (Q∞ at r = Q + r × ω)

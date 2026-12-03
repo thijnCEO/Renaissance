@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
 import type { Project, Part } from '../core/model';
 import type { Faces } from '../core/air';
-import { BodyFlow } from '../core/flow';
+import { BodyFlow, panelSet, type PanelJob } from '../core/flow';
 import { partGeometry } from '../viewport/geometry';
 import { worldMatrix } from '../viewport/interference';
 import { matterParts, unionSkin, cutResult } from '../core/cuts';
@@ -230,8 +230,15 @@ export function flowOf(project: Project, parts: Part[], toFrame: (p: Part) => TH
 }
 const bodyFlows = new Map<string, BodyFlow>();
 function makeFlow(project: Project, parts: Part[], toFrame: (p: Part) => THREE.Matrix4): BodyFlow {
-  // the panels are made only when the coupled flow is first needed (BodyFlow.mesh)
-  return new BodyFlow(facesOf(project, parts, toFrame), () => panelsOf(project, parts, toFrame));
+  // the panels are made only when the coupled flow is first needed (BodyFlow.mesh), in Play in a helper thread (panelsFor)
+  const job: PanelJob = { project, parts: parts.map((p) => p.id), frames: parts.map((p) => toFrame(p).elements.slice()) };
+  return new BodyFlow(facesOf(project, parts, toFrame), () => panelsOf(project, parts, toFrame), job);
+}
+/** A body's panels made from what another thread sent (BodyFlow's PanelJob): the same as made in Play's own thread. */
+export function panelsFor(job: PanelJob) {
+  const project = job.project as Project, parts = job.parts.map((id) => project.nodes[id] as Part);
+  const frames = new Map(parts.map((p, i) => [p.id, new THREE.Matrix4().fromArray(job.frames[i])]));
+  return panelSet(panelsOf(project, parts, (p) => frames.get(p.id)!.clone()));
 }
 
 const flowCache = new WeakMap<Project, BodyFlow>();

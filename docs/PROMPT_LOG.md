@@ -942,3 +942,8 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 
 **Interpretation:** (1) the folded Humboldt's mid-run air solves: do them in other threads (a second background worker; per-face push until a solve arrives). (2) "Try both": build both joint locks, the spring latch and the over-centre lock, and compare them in Play. (3) The payload sits inside the body, in the cut-out recesses, but is fixed to the wings (it rides on the wing structure, not on the body shell). (4) Put all of it into the next session. **Answer:** yes, lines and springs are in (session 10, deployed `5c33423`): Dyneema, paracord and wire rope over round parts, and coil springs from wire size and coils. Not yet: torsion and extension springs.
 
+
+### Session 11 start (cloud, scheduled task, no new owner prompt)
+> Continue Renaissance (branch main). Read docs/handoffs/2026-12-03-tailsitter-parts.md first, then docs/specs/rollout-tailsitter.md §Open questions and §Plan, and HANDOFF.md §0 (sessions 9 and 10). […] Task order: 1) air solves in threads (measure, ship); 2) plan step 4, the tail-sitter from parts with both locks; then step 5 (roll-out by line). […]
+
+**Interpretation:** do #131 in order: (1) the air's slow work in other threads, measured on the folded Humboldt in the built site before and after; (2) the tail-sitter from parts with both joint locks; (3) roll-out by line. **Outcome so far:** (1) done: flow solves and panel-making run in 2–4 helper threads; the physics never waits. Built site (same container, before → after): folded Humboldt 0.71 → 3.13 simulated s in 41 s, no more 10 s stalls; it still swings out and locks.

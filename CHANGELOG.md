@@ -2,6 +2,11 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (session 11)
+- **Play no longer stops while the air works things out.** The slow parts of the air — turning a part's surface into panels (up to 5 s) and working out the flow round it for a new direction (about half a second) — now run in 2 to 4 helper threads beside Play. Play keeps going; until the answer is back, that part gets the simpler per-face push (the air hitting each face). Measured on the built site with the Humboldt dropping and swinging its wings out: 4.4 × more simulated time in the same 41 s, and the 10-second freezes are gone. All tests give the same answers (they still work everything out on the spot).
+  - Why? The helpers use the computer's other cores, which sat idle before. On a 4-core machine that is 2 helpers, on 6 or more cores 4.
+  - New speed check: `docs/bench/play-air.mjs`.
+
 ## [Unreleased] — 2026-12-03 (session 10)
 - **Coil springs.** Components (⇧N) → Springs: two real catalogue springs to start (Century Spring 71491CS and 1503CS, music wire). Click where one end sits, then the other. Change the wire, its thickness, the coil size, the number of coils or the free length and the rate follows the textbook law k = G·d⁴ / (8·D³·n) — thicker wire is much stiffer, wider coils much softer. It pushes while squashed, never pulls, and stops dead when every coil touches (solid). The inspector shows its rate (next to the catalogue's), where it goes solid, the push above which the wire would take a permanent set, and its push while playing. New example: "Springs: bouncing block, thrown puck".
   - Checked (7 tests): formula vs catalogue rate within 5 % (71491CS: 3.84 vs 3.85 N/mm); a 1 kg weight squashes it by weight ÷ rate and it pushes back exactly the weight; it bounces at 2π√(m/k); 8 kg squashes it solid and it stops there; squashed 8 mm it throws a 50 g weight up ½ k x² / m g; a 5 g part on it stays still.

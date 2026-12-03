@@ -1,0 +1,74 @@
+# Engine track: Play speed, wind tunnel, the roll-out drone, structures, air and heat
+
+This is the larger of the owner's two sessions (#145). It owns the physics engine and everything that runs in Play. The
+smaller session (`docs/specs/tools-track.md`) owns building tools and UI. Nothing else builds at the same time.
+
+## Request (verbatim; the full prompts are in `docs/PROMPT_LOG.md`)
+> lets continue with renaissance. a lot was going on. i want max 2 new handoff sessions. one for larger, one for smaller. (#145)
+
+> can we get started on a wind tunnel simulation. where the creation stays in one place but i can give controls to control
+> surfaces (not directly, i can give controls to rotors, servos, anything that produces powers. and also a setting to reset
+> them or keep them at a certain angle. wind tunnel makes it stay in the same place but the altitude can change, the roll
+> pitch and yaw can change. with camera locked on different angles. and wind being visible. for this though we still need
+> to optimize play A LOT. since its very slow. thats your new priority (#139)
+
+> Well no I want you to build the app. […] I want to build it. Play is also incredibly slow still on complex builds (#130)
+
+> and for bending and snapping take into considereation the screws, maybe any support beams, whatever. effectiveness of glue, etc. (#70)
+
+> And what about heat? Radiator style for example. Air takes heat for example. What if there's a hole. […] Butterfly effect. (#58)
+
+## Facts (found already, with where)
+- Play speed so far: air skips slow parts, loop substeps only while loaded, panels made when first needed, flow solves
+  in 2–4 helper threads (sessions 9, 11; HANDOFF §0 "Session 11", `src/bench/play.bench.test.ts`, `docs/bench/play-*.mjs`).
+  The owner still calls complex builds "very slow" (#139). Nobody has measured Play on the owner's own Mac since then.
+- Roll-out drone (`src/app/rollout.ts`, spec `docs/specs/rollout-tailsitter.md` §Plan): steps 1–4 and 5a/5b are done.
+  Both wings roll out in 0.74 s on two winches. HANDOFF §0 "Session 12" has every measurement.
+- Open line-engine faults (HANDOFF §0, mechanisms block): (1) a guide the line barely touches flips the line;
+  (2) 14–16 kN "broken" readings when the wings arrive; (3) holding a stiff line on a reversing drum chatters
+  0 ↔ 111 N, and the joint is then driven 65° through its stop. A breakdown is never physics.
+- Loose lines, engine done (`src/sim/chain.ts`, 19fc089). The UI belongs to the tools track.
+- Never built: structures in Play (bend/snap, #69/#70), boundary-layer separation (stall and flutter from the
+  flow, #59), ducts/one flow across bodies (#71/#72), bearing rattle (a rotor loses 1000 → 113 rpm with no air),
+  the wind-tunnel lens, heat layer 3 (#58). The full list with details is in `docs/handoffs/2026-12-02-full-plan.md` items 1–8.
+- Components still to do (`docs/specs/components.md` §Plan): gears 3 (the showcase has a gear pair only),
+  propellers/rotors 5, pumps 6, spark plugs 7.
+
+## Decisions
+- Order follows the owner's latest words: speed first (#139 "new priority"), then the wind tunnel he asked for, then
+  finish the drone he is building, then the physics that was promised and never built.
+- Measure before claiming; every number has a known answer (data sheet or textbook); check in a real browser.
+
+## Files (this track owns them; the tools track doesn't edit them)
+`src/sim/**`, `src/core/{air,flow,panel,decimate}.ts`, `src/components/**`, `src/kernel/**`, `src/app/rollout*.ts`,
+`src/app/humboldt*.ts`, `src/bench/**`, Play rendering (`viewport/LinesDrawn.tsx` Play part, `SpringsDrawn.tsx`).
+Shared files (`core/model.ts` types, `app/store.ts`, `App.tsx`, `app/examples.ts`): small commits, `git pull --rebase`,
+and a note in `docs/SESSIONS.md` before changing a shared type.
+
+## Build, test, deploy
+`npm install && npm test`; browser checks in `docs/bench/`; ship each finished step with `scripts/ship.sh "message"`
+(tests, typecheck, push `main`, deploy branch for Hostinger).
+
+## Open questions (ask the owner only when you reach them)
+- Wind tunnel: should "altitude" change the air density only, or also gravity? (Default: density, temperature and
+  pressure from the standard atmosphere; gravity follows the World tab.)
+
+## Plan (mark done here)
+1. **Play speed on complex builds.** Profile the Humboldt (folded), the roll-out drone, the jet engine and a 100+ part
+   build (`docs/bench`): time in the Jolt step vs contacts vs air vs lines/springs vs drawing vs worker messages. Fix
+   the biggest cost, measure again, repeat. Show "running at N× real time" in the Play bar. Ask the owner to run the
+   bench on his Mac (give him one command) and record his numbers.
+2. **Wind tunnel (#139).** The model is held at one point. It can be free to roll, pitch and yaw, each switchable, with
+   altitude set. Wind blows past at a set speed and is drawn (streamlines or smoke from the real flow). The owner drives
+   only things that make force: servos, motors, rotors, winches. Each gets a control with "reset" and "hold at angle";
+   surfaces move only through them. The camera locks to front, side, top and chase views. Readouts: lift, drag,
+   moments, attitude, each with a Why?.
+3. **Line engine faults** (Facts) and the light-drum bug, then roll-out steps 5c–5e, 6, 7 (`docs/specs/rollout-tailsitter.md`).
+4. **Structures in Play (#69/#70):** parts bend and snap. Frame solve per rigid group; bolts (size × count: shear,
+   pull-out), glue (lap-shear strength × real bonded area), braces carry load by stiffness. Acceptance: the
+   10 kg ball on a Ø6 rod bends and snaps; a brace makes it hold; M3 vs M6 at published loads; an overspeeding turbine
+   throws a blade.
+5. **Air:** separation (stall from the flow, a tilted falling sheet flutters, #59), bearing rattle, ducts and one flow
+   across bodies (#71/#72).
+6. **Heat (#58):** research spikes, then layer 3 (`docs/plan.md` 7.5b).
+7. **Components:** gears (trains of 3+), propellers/rotors, pumps, spark plugs (`docs/specs/components.md`).

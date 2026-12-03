@@ -21,8 +21,12 @@
 | 12 | https://claude.ai/code/session_01FP3CYWSYLhHupbLyrYQgm9 | Builder | `main` | `755a403` → (in progress) | Plan step 5, roll-out by line: (5a) stowed pose + fold springs per joint; (5b) roll-out lines over pin-centred sheaves on two winches: both wings fully out in 0.74 s. |
 | 13 | https://claude.ai/code/session_01FP3CYTAoiA2Krno3FgYgne | Builder | `main` | `9217c42` → (in progress) | #134 mechanisms showcase: 10 mechanisms from parts with cards in Learn, each measured (lever, pulleys, gears −0.5000, two-bar arm, four-bar, slider-crank, cam, ratchet, over-centre lock, snap). Then #136 loose lines (line engine handed over by session 10). |
 | 14 | https://claude.ai/code/session_01FP3CYVjGtib8cRe3XVswrx | Builder (placing) | `main` | `f402c86` → shipped | #143: new parts and components placed where you click (ghost flush on a face or on the floor, ⇧ for more, Esc, grid snap). |
+| — | https://claude.ai/code/session_01NDoRcvBBCMRMjFGvjWm7Sk | Orchestrator (owner #145) | `main` | this commit | Read prompts #49–#144, HANDOFF §0 and the ledger; folded everything open into two tracks (owner: max two sessions, one larger, one smaller): engine track and tools track (specs + handoffs in `docs/`). Started both. |
+| E | (engine track, add link) | Builder, larger | `main` | — | `docs/handoffs/2026-12-03-engine-track.md` |
+| T | (tools track, add link) | Builder, smaller | `main` | — | `docs/handoffs/2026-12-03-tools-track.md` |
 
 ## Rules for the next agent
 - Add your row first, with your session link from your commit trailer, role and branch.
 - If your branch isn't `main`, merge it into `main` when a step is finished and green. The owner asked for `main` to stay current (prompt #42). Note the merge in your row.
 - Never rewrite another session's commits.
+- **From #145: only the engine track and the tools track build.** Don't start other sessions; split work by the file lists in their specs.

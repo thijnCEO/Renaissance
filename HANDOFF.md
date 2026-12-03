@@ -5,6 +5,8 @@
 
 ## 0. Work in progress right now — READ FIRST
 
+**Two tracks from here (owner #145, 2026-12-03): exactly two sessions.** Larger = **engine track** (`docs/handoffs/2026-12-03-engine-track.md`, spec `docs/specs/engine-track.md`): Play speed → wind tunnel (#139) → line-engine faults and the roll-out drone → structures in Play → air → heat → components. Smaller = **tools track** (`docs/handoffs/2026-12-03-tools-track.md`, spec `docs/specs/tools-track.md`): section lines in any direction (#113/#142) → loose lines in the app (#136) → tool gaps → clearance readout → pull-out / loop cuts → showcase gaps. Each owns its files (listed in the specs). Neither starts other sessions. The blocks below are the history they build on.
+
 **Who did what:** `docs/SESSIONS.md` (session ledger — add your row when you start). `main` = latest; session 2 worked on `claude/inspiring-sagan-e9zyf6` and merged into `main` after each step.
 
 **Placing session (cloud, done, on `main`; owner #143, sent by the mechanisms session).**

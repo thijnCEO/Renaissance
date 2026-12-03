@@ -1032,3 +1032,19 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > also sometimes when i press g and i exit out of it i cant move my mouse
 
 **Outcome:** reproduced in the browser (start a handle drag, press G mid-drag, Esc, release: the view no longer turns). Drags turn camera orbit off and only their own mouse-up turned it back on; a handle that vanished mid-drag never did. Fixed: any release, Esc or the window losing focus gives the camera back, and handles give it back when they disappear. Check: `docs/bench/ui-orbit-back.cjs`.
+
+## Orchestration (2026-12-03)
+
+### 145
+> lets continue with renaissance.
+>
+> a lot was going on. i want max 2 new handoff sessions. one for larger, one for smaller.
+>
+> [8 links to earlier Claude Code sessions]
+>
+> the last orchestrator WAS TERRIBLE. didnt listen, got things wrong, started useless esssions. please be better
+
+### 146
+> properly read the recent messages. also my prompts. what it did, what it tried, etc.
+
+**Interpretation:** stop the sprawl. Read what really happened (the session links can't be opened from here: they need a signed-in browser, 403; so the record is this log #49–#144, `HANDOFF.md` §0, `docs/SESSIONS.md`, the handoffs and the commits), then fold *everything* still open into exactly two sessions: one larger, one smaller. **Outcome:** engine track (larger: Play speed first, as #139 asked → wind tunnel #139 → line-engine faults + roll-out drone → structures in Play #69/#70 → air separation/ducts → heat #58 → remaining components) and tools track (smaller: section lines any direction #113/#142, asked twice and never built → loose lines in the app #136 → placing/checker gaps → clearance readout → pull-out/loop cuts → showcase gaps). Specs `docs/specs/engine-track.md`, `docs/specs/tools-track.md`; handoffs in `docs/handoffs/2026-12-03-*-track.md`; each track owns its files, neither starts sessions.

@@ -1,7 +1,7 @@
 # Resume prompts (paste one into a new Claude Code session if a session stops)
 
 Kept current by the orchestrator (owner #151). Everything a new session needs is on `main`; these prompts only point
-at it. Last updated: 2026-12-03 evening (owner #172), `main` at `f75958d` + this commit.
+at it. Last updated: 2026-12-03 late (owner #175, paused), `main` at `a95d8db` + this commit.
 
 ## 1. Orchestrator (directs both tracks; builds nothing itself)
 ```
@@ -37,14 +37,19 @@ verbatim, keep HANDOFF.md §0 and your handoff's "Next step" current after every
 ```
 
 ## State at the last update
-- 2026-12-03 evening, local on the owner's Mac, both tracks in the one folder `~/Projects/Renaissance` on `main` (disk
-  nearly full, no worktrees). In a shared folder: commit only your own files by path, do NOT use `scripts/ship.sh` (its
-  `git add -A` sweeps the other's work); push with `git pull --rebase --autostash`, deploy with `scripts/deploy.sh`.
-- **Priority (owner #152-#172): editing speed outside Play.** Tools step 0 shipped (`d10f8bc`), then inside/outside radius
-  and turned parts 5x quicker to drag (`f75958d`: Inlet Cone 1.1 s -> 0.22 s per mouse move; collision check 0.9 -> 0.3 s).
-  Still far from the ~30 ms target, plus a ~3 s freeze dragging the bearing group. Next: tools step 0c, a contact stop
-  that checks only parts actually close, and the hundreds of long grey edge lines in the owner's screenshot (#162).
-  The owner's file (Save with Cmd+S) is still wanted. Rule: speed never from rougher surfaces (printable).
-- Engine track: wind tunnel done in two halves (`2c6d89a`, `ac30419`; the second cut down and shipped untested at the
-  owner's word, #161). Play "still super slow" (#161) is the next engine step. Engine session stopped.
+- **PAUSED by the owner (#175, 2026-12-03 late):** "forget this for a while"; he is looking at existing Mac software for
+  modelling and wind-tunnel simulation instead. No session is building. Resume only when he asks.
+- Everything shipped is live: the deploy branch's last build is `f75958d` (checked by the tools track, #174).
+- Shared-folder rule still applies if two tracks run in `~/Projects/Renaissance` on `main` (disk nearly full, no
+  worktrees): commit only your own files by path, never `scripts/ship.sh` (`git add -A`); push with
+  `git pull --rebase --autostash`, deploy with `scripts/deploy.sh`.
+- **On resume, first:**
+  1. Engine track: the wind tunnel looks dead on the owner's glider (#173, screenshot in PROMPT_LOG): smoke stuck on
+     "Working out the smoke..." after 33 s, lift -0.006 N at 25 m/s while drag 0.48 N, and the World tab's flow numbers
+     read 0 because they follow "Airspeed", not "Wind in Play". The tunnel's second half shipped untested (#161).
+     Also Play "still super slow" (#161).
+  2. Tools track step 0c (not started): a contact stop that checks only parts actually close; the hundreds of long grey
+     edge lines (#162). Now: Inlet Cone 0.22 s per mouse move (target ~0.03 s), ~3 s freeze dragging the bearing group.
+     Notes in `docs/handoffs/2026-12-03-tools-track.md`. The owner's file (Cmd+S) is still wanted. Rule: speed never from
+     rougher surfaces.
 - Queued (tools): measure tool between two edges (#166), clearance readout, step 3 gaps.

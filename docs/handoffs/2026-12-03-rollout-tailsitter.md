@@ -1,3 +1,5 @@
+> Superseded by `docs/handoffs/2026-12-03-lines-springs.md` (step 1 done in session 9).
+
 # Handoff: Play speed, lines and springs, then the roll-out tail-sitter (2026-12-03)
 
 ## Frame

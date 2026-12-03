@@ -27,7 +27,7 @@ lines from the body. Plain language; measure first; tests advance in short calls
   as the joint shuts. Release lines from the body to pawl tail / crank.
 - Then step 5's control surfaces (pull-pull over hinge-axis pulleys, ±0.5° while rolling out), step 6 covers, step 7 payload
   (inside the body in the recesses, fixed to the wings — owner #131).
-- Not checked: a guard in `buildSimScene` for shapes with negative size (crashed Jolt).
+- Done by session 10 (`4cfb8b4`): zero/negative-size parts left out of Play with a warning.
 - Session 10 may still be building (lines/springs files); split by files, `git pull --rebase` before pushing.
 
 ## Next step

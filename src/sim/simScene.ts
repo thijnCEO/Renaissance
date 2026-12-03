@@ -99,6 +99,8 @@ export interface SimLine {
   id: string; name: string; spec: string; length: number;
   ends: [{ body: string; p: Vec3 }, { body: string; p: Vec3 }];
   wraps: { body: string; c: Vec3; axis: Vec3; r: number; side: 1 | -1 }[];
+  /** end b wound on a turning round part (a winch drum) */
+  drum?: { body: string; c: Vec3; axis: Vec3; r: number; side: 1 | -1 };
 }
 
 /** A compression spring between bodies: its seats in each body's own frame at the start (m), rate (N/m), free and solid
@@ -463,7 +465,9 @@ export function buildSimScene(project: Project): SimScene {
     const a = local(l.a.part, l.a.point), b = local(l.b.part, l.b.point);
     const wraps = (l.over ?? []).map((o) => { const c = local(o.part, o.point); return c && { body: c.body, c: c.p, axis: m3.mulVec(worldTransform(project.nodes, o.part).R, o.axis), r: o.radius / 1000, side: o.side }; });
     if (!a || !b || wraps.some((w) => !w)) { warnings.push(`${l.name ?? 'A line'} is tied to a part that isn’t there: left out.`); continue; }
-    lines.push({ id: l.id, name: l.name ?? 'Line', spec: l.spec, length: l.length / 1000, ends: [{ body: a.body, p: a.p }, { body: b.body, p: b.p }], wraps: wraps as SimLine['wraps'] });
+    const dc = l.drum && local(l.drum.part, l.drum.point);
+    const drum = l.drum && dc ? { body: dc.body, c: dc.p, axis: m3.mulVec(worldTransform(project.nodes, l.drum.part).R, l.drum.axis), r: l.drum.radius / 1000, side: l.drum.side } : undefined;
+    lines.push({ id: l.id, name: l.name ?? 'Line', spec: l.spec, length: l.length / 1000, ends: [{ body: a.body, p: a.p }, { body: b.body, p: b.p }], wraps: wraps as SimLine['wraps'], ...(drum ? { drum } : {}) });
   }
   const springs: SimSpring[] = [];
   for (const sp of project.springs ?? []) {

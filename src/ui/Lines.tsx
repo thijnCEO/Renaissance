@@ -29,7 +29,7 @@ const isRound = (p: Project, id: string) => { const n = p.nodes[id]; return n?.t
 
 /** A click on a part while drawing (world point, mm). First click: end a. ⌥-click on a round part: the line goes over it,
  *  on the side clicked. Any other click: end b, and the line is made, just tight. */
-export function lineClick(partId: string, world: THREE.Vector3, over: boolean): boolean {
+export function lineClick(partId: string, world: THREE.Vector3, over: boolean, shiftKey = false): boolean {
   const { spec, line } = useLineDraft.getState();
   if (!spec) return false;
   const st = useStore.getState(), p = st.project, name = p.nodes[partId]?.name ?? 'part';
@@ -50,7 +50,21 @@ export function lineClick(partId: string, world: THREE.Vector3, over: boolean): 
     const side: 1 | -1 = n.clone().cross(world.clone().sub(C)).dot(C.clone().sub(prev)) >= 0 ? 1 : -1;
     const wrap: LineWrap = { part: partId, point: [0, local.y, 0], axis: [0, 1, 0], radius: r, side };
     useLineDraft.setState({ line: { ...line, over: [...(line.over ?? []), wrap] } });
-    st.setNotice(`Goes over ${name}. ⌥-click more round parts, or click where it is tied at the other end.`);
+    st.setNotice(`Goes over ${name}. ⌥-click more round parts, click where it is tied at the other end, or ⇧-click a round part to wind its end on it (a winch drum).`);
+    return true;
+  }
+  // ⇧-click on a round part: the end is wound on it (a winch drum, a servo's pulley); turning it winds the line in or out
+  if (shiftKey && isRound(p, partId)) {
+    const m = worldMatrix(p, partId), local = world.clone().applyMatrix4(m.clone().invert());
+    const r = Math.hypot(local.x, local.z) + (LINES[spec].diameter * 1000) / 2;
+    const C = new THREE.Vector3(0, local.y, 0).applyMatrix4(m), n = new THREE.Vector3(0, 1, 0).transformDirection(m);
+    const prev = pathPoints(p, line).at(-1)!;
+    const side: 1 | -1 = n.clone().cross(world.clone().sub(C)).dot(C.clone().sub(prev)) >= 0 ? 1 : -1;
+    const wound: Line = { ...line, b: { part: partId, point: [0, local.y, 0] }, drum: { part: partId, point: [0, local.y, 0], axis: [0, 1, 0], radius: r, side } };
+    wound.length = Math.round(pathLength(p, wound) * 10) / 10;
+    st.commit((q) => { (q.lines ??= []).push(wound); });
+    stopLine();
+    st.setNotice(`${LINES[spec].name} wound on ${name}, ${g3(wound.length)} mm off the drum. Turn ${name} (a motor, a servo) the way the line goes round it to wind it in.`);
     return true;
   }
   const done: Line = { ...line, b: end };
@@ -76,7 +90,7 @@ export function LinesSection({ partId }: { partId: string }) {
         const s = LINES[l.spec], path = pathLength(project, l), r = readings.find((x) => x.id === l.id), name = (id: string) => project.nodes[id]?.name ?? '?';
         return (
           <div key={l.id} className="line-entry">
-            <p className="hint small"><strong>{s?.name ?? l.spec}</strong>: {name(l.a.part)}{(l.over ?? []).map((w) => ` → over ${name(w.part)}`).join('')} → {name(l.b.part)}</p>
+            <p className="hint small"><strong>{s?.name ?? l.spec}</strong>: {name(l.a.part)}{(l.over ?? []).map((w) => ` → over ${name(w.part)}`).join('')} → {l.drum ? `wound on ${name(l.b.part)}` : name(l.b.part)}</p>
             <label className="field" title="Which real line">
               <span className="field-label">Line</span>
               <select value={l.spec} onChange={(e) => set(l.id, { spec: e.target.value })}>{Object.entries(LINES).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select>
@@ -88,7 +102,7 @@ export function LinesSection({ partId }: { partId: string }) {
             {s && <div className="stat" title="How much a pull of 10 N stretches this length: 10 N × length ÷ EA"><span>Stretch per 10 N</span><strong>{g3((10 * l.length) / s.EA)} mm</strong></div>}
             {playing && r && (
               <div className="stat" title={r.sections.length > 1 ? `Pull in each stretch between round parts: ${r.sections.map((t) => g3(t)).join(' · ')} N` : undefined}>
-                <span>Pull now</span><strong>{r.broken ? `snapped at ${g3(r.brokeAt)} N` : r.slack ? 'slack' : `${g3(r.tension)} N · stretched ${g3(r.stretch)} mm`}</strong>
+                <span>Pull now</span><strong>{r.broken ? `snapped at ${g3(r.brokeAt)} N` : r.slack ? 'slack' : `${g3(r.tension)} N · stretched ${g3(r.stretch)} mm`}{l.drum ? ` · ${r.wound >= 0 ? 'wound in' : 'paid out'} ${g3(Math.abs(r.wound))} mm` : ''}</strong>
               </div>
             )}
             {s && <p className="hint small">{s.note} Numbers from: {s.source.map((x, i) => <span key={x.url}>{i ? ', ' : ''}<a href={x.url} target="_blank" rel="noreferrer">{x.label}</a></span>)}</p>}

@@ -249,7 +249,7 @@ const PartMesh = memo(function PartMesh({ id, geometry, matrix, color, metal, ro
           if (playing) return;
           const p = st().project.nodes[id];
           // drawing a line: this click ties it or takes it over a round part (ui/Lines.tsx)
-          if (lineClick(id, e.point.clone(), e.altKey)) return;
+          if (lineClick(id, e.point.clone(), e.altKey, e.shiftKey)) return;
           if (springClick(id, e.point.clone())) return;
           if (torsionClick(id, e.point.clone())) return;
           if (st().warpPick === id && e.face && p?.type === 'part') {

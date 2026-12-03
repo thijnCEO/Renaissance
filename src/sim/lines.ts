@@ -29,7 +29,7 @@ const SLIP_SPEED = 0.01;
 interface Section { s: number; /** tension impulse this step, N·s */ lam: number; tension: number; len: number }
 interface Wrap { body: string; c: THREE.Vector3; axis: THREE.Vector3; r: number; side: 1 | -1; tin: THREE.Vector3; tout: THREE.Vector3; theta: number; /** the line's material at the wrap's middle, in the body's own frame (for grip) */ mid: THREE.Vector3 | null; /** sliding toward section i+1 (+1) or i (−1), or gripping (0) */ slide: number; /** world centre and axis this step (for drawing) */ C?: THREE.Vector3; n?: THREE.Vector3 }
 
-export interface LineReading { id: string; name: string; tension: number; /** each section's tension, N, from end a to end b */ sections: number[]; broken: boolean; brokeAt: number; /** path for drawing: world mm, straight pieces and arcs as points */ path: Vec3[]; slack: boolean; length: number; stretch: number }
+export interface LineReading { id: string; name: string; tension: number; /** each section's tension, N, from end a to end b */ sections: number[]; broken: boolean; brokeAt: number; /** path for drawing: world mm, straight pieces and arcs as points */ path: Vec3[]; slack: boolean; length: number; stretch: number; /** line wound onto a drum since the start, mm */ wound: number }
 
 export class LineRun {
   readonly spec: LineSpec;
@@ -38,12 +38,19 @@ export class LineRun {
   broken = false;
   brokeAt = 0;
   private ends: { body: string; p: THREE.Vector3 }[];
+  /** end b wound on a turning round part (a winch drum): where the line meets it, and that point on the drum (own frame) */
+  readonly drum: { body: string; c: THREE.Vector3; axis: THREE.Vector3; r: number; side: 1 | -1; tin: THREE.Vector3; mark: THREE.Vector3 | null } | null;
+  /** line wound onto the drum since the start, m (negative: paid out) */
+  wound = 0;
   private pts: { a: THREE.Vector3; b: THREE.Vector3; ba: string; bb: string }[] = [];
   constructor(readonly l: SimLine) {
     this.spec = LINES[l.spec];
     this.ends = l.ends.map((e) => ({ body: e.body, p: new THREE.Vector3(...e.p) }));
     this.wraps = l.wraps.map((w) => ({ body: w.body, c: new THREE.Vector3(...w.c), axis: new THREE.Vector3(...w.axis).normalize(), r: w.r, side: w.side, tin: new THREE.Vector3(), tout: new THREE.Vector3(), theta: 0, mid: null, slide: 0 }));
     this.sec = Array.from({ length: this.wraps.length + 1 }, () => ({ s: 0, lam: 0, tension: 0, len: 0 }));
+    const d = l.drum;
+    this.drum = d ? { body: d.body, c: new THREE.Vector3(...d.c), axis: new THREE.Vector3(...d.axis).normalize(), r: d.r, side: d.side, tin: new THREE.Vector3(), mark: null } : null;
+    if (d) this.ends[1] = { body: d.body, p: new THREE.Vector3(...d.c) };
   }
   bodies(): string[] { return [...new Set([...this.ends.map((e) => e.body), ...this.wraps.map((w) => w.body)])]; }
 
@@ -52,12 +59,17 @@ export class LineRun {
     const A = this.endWorld(0, B), Z = this.endWorld(1, B);
     const W = this.wraps.map((w) => { const b = B(w.body); return { C: w.c.clone().applyQuaternion(b.q).add(b.x), n: w.axis.clone().applyQuaternion(b.q) }; });
     this.wraps.forEach((w, i) => { w.tin.copy(W[i].C); w.tout.copy(W[i].C); });
-    for (let it = 0; it < 4; it++)
+    // wound on a drum: the line ends where it first touches the drum
+    const D = this.drum && (() => { const b = B(this.drum!.body); return { C: this.drum!.c.clone().applyQuaternion(b.q).add(b.x), n: this.drum!.axis.clone().applyQuaternion(b.q) }; })();
+    for (let it = 0; it < 4; it++) {
+      if (D && this.drum) { Z.copy(tangent(this.wraps.length ? this.wraps[this.wraps.length - 1].tout : A, D.C, D.n, this.drum.r, this.drum.side, true)); this.drum.tin.copy(Z); }
       this.wraps.forEach((w, i) => {
         const prev = i ? this.wraps[i - 1].tout : A, next = i < this.wraps.length - 1 ? this.wraps[i + 1].tin : Z;
         w.tin.copy(tangent(prev, W[i].C, W[i].n, w.r, w.side, true));
         w.tout.copy(tangent(next, W[i].C, W[i].n, w.r, w.side, false));
       });
+    }
+    if (D && this.drum) { Z.copy(tangent(this.wraps.length ? this.wraps[this.wraps.length - 1].tout : A, D.C, D.n, this.drum.r, this.drum.side, true)); this.drum.tin.copy(Z); }
     this.wraps.forEach((w, i) => { w.theta = arc(w.tin, w.tout, W[i].C, W[i].n, w.side); w.C = W[i].C; w.n = W[i].n; });
     // sections: span plus half of each wrap's arc at its ends
     this.pts = [];
@@ -80,6 +92,7 @@ export class LineRun {
   }
   /** Where each wrap's middle is on its part now, so the next step can tell how much line the part's turning carried across. */
   private markMids(B: (id: string) => LineBody) {
+    if (this.drum) { const b = B(this.drum.body); this.drum.mark = this.drum.tin.clone().sub(b.x).applyQuaternion(b.q.clone().invert()); }
     this.wraps.forEach((w) => {
       const b = B(w.body), C = w.c.clone().applyQuaternion(b.q).add(b.x), n = w.axis.clone().applyQuaternion(b.q);
       const u = w.tin.clone().sub(C); u.sub(n.clone().multiplyScalar(n.dot(u))).normalize();
@@ -92,6 +105,16 @@ export class LineRun {
    *  side then pulls harder than e^(μ_static·θ) times the other, it slides until the ratio is e^(μ_kinetic·θ). */
   shareOut(B: (id: string) => LineBody) {
     const EA = this.spec.EA;
+    // a drum turning the way the line goes round it winds line on (the last stretch gets shorter); the other way pays it out
+    const dr = this.drum;
+    if (dr?.mark) {
+      const b = B(dr.body), C = dr.c.clone().applyQuaternion(b.q).add(b.x), n = dr.axis.clone().applyQuaternion(b.q);
+      const was = dr.mark.clone().applyQuaternion(b.q).add(b.x).sub(C), now = dr.tin.clone().sub(C);
+      was.addScaledVector(n, -n.dot(was)).normalize(); now.addScaledVector(n, -n.dot(now)).normalize();
+      const d = Math.atan2(now.clone().cross(was).dot(n), now.dot(was)) * dr.side, last = this.sec[this.sec.length - 1];
+      const take = Math.min(d * dr.r, last.s - 1e-3);
+      last.s -= take; this.wound += take;
+    }
     this.wraps.forEach((w, i) => {
       const b = B(w.body), C = w.c.clone().applyQuaternion(b.q).add(b.x), n = w.axis.clone().applyQuaternion(b.q);
       if (w.mid) {
@@ -206,7 +229,7 @@ export class LineRun {
       if (w?.C && w.n) { const n = Math.max(2, Math.ceil(w.theta / 0.2)), u = w.tin.clone().sub(w.C); for (let i = 1; i < n; i++) path.push(mm(u.clone().applyAxisAngle(w.n, (w.side * w.theta * i) / n).add(w.C))); }
     });
     const rest = this.sec.reduce((a, s) => a + s.s, 0), len = this.sec.reduce((a, s) => a + s.len, 0);
-    return { id: this.l.id, name: this.l.name, tension: this.broken ? 0 : Math.max(...this.sec.map((s) => s.tension)), sections: this.sec.map((s) => (this.broken ? 0 : s.tension)), broken: this.broken, brokeAt: this.brokeAt, path, slack, length: rest * 1000, stretch: Math.max(0, len - rest) * 1000 };
+    return { id: this.l.id, name: this.l.name, tension: this.broken ? 0 : Math.max(...this.sec.map((s) => s.tension)), sections: this.sec.map((s) => (this.broken ? 0 : s.tension)), broken: this.broken, brokeAt: this.brokeAt, path, slack, length: rest * 1000, stretch: Math.max(0, len - rest) * 1000, wound: this.wound * 1000 };
   }
 }
 

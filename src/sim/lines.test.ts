@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { buildSimScene } from './simScene';
 import { Simulation, initPhysics } from './runtime';
 import { emptyProject, ROOT, type Part, type Project, type Line } from '../core/model';
-import { LINES } from '../components/specs';
+import { LINES, ROTARY } from '../components/specs';
 import { hang, DAMPING_RATIO } from './lines';
 import * as THREE from 'three';
 import { linesExample } from '../app/examples';
@@ -175,6 +175,36 @@ describe('lines (thread, cord, rope, wire)', () => {
     expect(Math.abs(r['over-post'].sections[1] - 1.2 * g) / (1.2 * g)).toBeLessThan(0.03);
     for (const T of r.block.sections) expect(Math.abs(T - g) / g).toBeLessThan(0.03);
     expect(r.pendulum.tension).toBeGreaterThan(9);
+  });
+
+  /** a 20 mm drum on a Pololu 47:1 gearmotor (axis Z), a weight hanging from it on Dyneema wound on the drum */
+  const winch = (kg: number) => {
+    const p = emptyProject();
+    part(p, { id: 'frame', shape: { kind: 'box', width: 40, height: 40, depth: 10, fillet: 0 }, position: [0, 1000, -12], anchored: true });
+    // 200 g (a drum with flanges, or a flywheel on it). Why not a bare 8.5 g drum: our motors carry no rotor inertia yet (a real
+    // 47:1 gearmotor's rotor, sped up 47×, feels far heavier than the drum), and on so light a drum the torque line, looked up
+    // once per step, leaves it at 108 rpm instead of 188 (session 10, HANDOFF §0). With 200 g it is exact.
+    part(p, { id: 'drum', shape: { kind: 'cylinder', radius: 10, length: 10 }, position: [0, 1000, 0], rotation: [90, 0, 0], materialId: 'al-6061-t6', massOverride: 0.2 });
+    (p.devices ??= []).push({ id: 'motor', kind: 'motor', spec: 'pololu-25d-47', a: 'frame', b: 'drum', point: [0, 0, 12], axis: [0, 0, 1], set: 1, on: true });
+    ball(p, 'w', [11, 1000 - 300 - 20, 0], kg);
+    line(p, { spec: 'dyneema-2', a: { part: 'w', point: [0, 20, 0] }, b: { part: 'drum', point: [0, 0, 0] }, drum: { part: 'drum', point: [0, 0, 0], axis: [0, 1, 0], radius: 11, side: 1 }, length: 300 });
+    return p;
+  };
+  it('a gearmotor winds the line on a drum and lifts the weight at the speed its torque line allows: v = r ω_free (1 − m g r / T_stall)', () => {
+    const s = ROTARY['pololu-25d-47'], r = 0.011, m = 2;
+    const v = r * s.free * (1 - (m * g * r) / s.stall);
+    const y0 = 1000 - 300 - 20;
+    const sim = run(winch(m), 1);
+    const rise = (y(sim, 'w') - y0 / 1000);
+    expect(Math.abs(sim.lineReadings()[0].wound / 1000 - rise)).toBeLessThan(0.002);
+    // it takes a few hundredths of a second to get up to speed: the steady speed over the last half second
+    const a = y(sim, 'w'); for (let i = 0; i < 120; i++) sim.advance(1 / 240);
+    const v2 = (y(sim, 'w') - a) / 0.5;
+    expect(Math.abs(v2 - v) / v).toBeLessThan(0.05);
+  });
+  it('too heavy for the motor (stalls below m g r): the weight doesn’t go up', () => {
+    const sim = run(winch(15), 1);
+    expect(y(sim, 'w')).toBeLessThan((1000 - 300 - 20) / 1000 + 0.001);
   });
 
   it('a slack line is drawn as a hanging chain of its real length (catenary)', () => {

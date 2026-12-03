@@ -106,6 +106,9 @@ export interface Line {
   a: LineEnd;
   b: LineEnd;
   over?: LineWrap[];
+  /** end b is wound on this round part (a winch drum or a servo's pulley): turning it winds the line in or pays it out. Then
+   *  b.part is that part and `length` counts only the line off the drum. */
+  drum?: LineWrap;
   /** its length when not pulled (mm). Shorter than the path = it starts pulled tight; longer = it hangs slack. */
   length: number;
 }

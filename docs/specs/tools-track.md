@@ -81,9 +81,22 @@ finished step with `scripts/ship.sh "message"`.
      `kernel/` while this runs).
    - **When this step is shipped: stop and hand off** (owner #156: other goals can end halfway; his usage is short).
 - **Step 1, done so far (tools track, 2026-12-03):** section lines in any direction (#113/#142): placing from the view, [ ] turn, typed angle, drag handles, on every shape, each section's length / sizes across / delete / saw off, real solid (`core/sectionsAny.ts`, `core/cuts.ts`). Then (same day): sections as their own things (#147/#148): pick by clicking (tinted), its own handles (each end's radius / sizes alone → cone or taper, its length), its own hollow / wall / open or closed ends shown in the side view; guides while resizing (#149) from the other parts' real surfaces and ends, snap + guide line + "meets X" / gap, ⌘ free; gizmo and size labels of reshaped parts. Dragging one end of a section makes a step to its neighbour (they stay one fused part); the whole-part handle at a line still moves both. **Step 1 done** except handles on a picked section of an any-direction set (panel fields only). Next: step 2.
-0b. **NEXT, the owner's priority (#158, #159): inside and outside radius, each on its own**, for round parts (tubes,
+0b. **Done (tools track, local, 2026-12-03; HANDOFF §0 "second round").** Inside and outside radius, each on its own (#158, #159), for round parts (tubes,
    rings, hollow cylinders and cones, …): widen the outside and the bore stays (the wall thickens), or the other way
    round. Typed in the Inspector and dragged with the handles; mass, collisions, cuts and Play follow the real shape.
+0c. **NEXT (owner #164, #165, #169, #170, #171): editing fast with the owner's real build, by a smart contact stop.**
+   - Case: his build (Nose Dome, Body A, the turned hollow Inlet Cone Ø360 × 780.5 mm wall 4, Inlet Frame, Nose Dome Prop,
+     the ball bearing group). Bench: `TURNED=1 node docs/bench/bearing.mjs '<built site>#bench'` (prints each drag's
+     long tasks). Now: cone drag 220 ms per move; target ≈ 30 ms per move and per frame.
+   - The cost is `viewport/contactStop.ts` `ContactStop`: sub-steps of 0.8 × the thinnest wall plus a binary search, a
+     full exact crossing test (`crossing.ts surfacesCross`) per nearby pair each time. Make it scale (#170): measure the
+     real gap between the moving part and each neighbour once (closest-point distance), skip every sub-step that can't
+     close that gap, check only parts that can be reached this move, size steps by the parts' own scale. Answers must
+     stay exact (stop at first contact, never pass through a thin wall).
+   - **Never by fewer facets (#171):** balls, cones and sections stay smooth for printing. A coarse copy may only be a
+     first look; the exact smooth surface decides and is what is shown and exported.
+   - Also: first select of the bearing group 0.76 s; select ball 0.14 s; collision check 0.4 s.
+   - Waiting on the owner: his project file (⌘S) to copy and measure (#167; copy only, never delete his).
 1. **Sections as their own things (#88, #147, #148) + section lines in any direction (#113, #142), for every shape.**
    Once a part is split, each section behaves like a thing of its own while the part stays one object (one body, one
    material, fused):
@@ -107,7 +120,7 @@ finished step with `scripts/ship.sh "message"`.
    afterwards, grab a loose end in Play with the hand. Plus a showcase entry.
 3. **Gaps:** contact stop while placing; round parts flush on slanted faces; the coplanar-faces false alarm in the
    collision check.
-4. **Clearance readout:** the radial gap of a pin in a hole and the gap between two selected parts, as a dimension, with a Why?.
+4. **Clearance readout:** the radial gap of a pin in a hole and the gap between two selected parts, as a dimension, with a Why?. Plus a **measure tool between two edges** (#166): pick two edges, show the distance as a dimension line.
 5. **Pull-out tool / "drill here":** draw a point, line or circle on a face, drag it out into a fused new solid or in
    for a hole or groove. Then **loop cuts** on tubes, dragged into a hump with a curve control (#12).
 6. **Showcase gaps:** a gear train, Geneva / Scotch yoke, a loose-line entry; ask the owner about "energy reversal".

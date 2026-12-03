@@ -88,10 +88,10 @@ export function extend(axis: 0 | 1 | 2, mm: number) {
   const defs = handlesFor(n.shape);
   const h = defs.find((d) => d.dir[axis] === 1) ?? defs.find((d) => d.dir[axis] !== 0);
   if (!h) return;
-  const { shape, shift } = h.apply(n.shape, mm * h.dir[axis], false);
+  const { shape, shift, wall } = h.apply(n.shape, mm * h.dir[axis], false, n.shell.wall);
   const R = rotationFromEulerDeg(n.rotation);
   const pos = v3.add(n.position, m3.mulVec(R, v3.scale(h.dir as Vec3, shift)));
-  commit((p) => { const t = p.nodes[id]; if (t.type === 'part') { t.shape = shape; t.position = pos; } });
+  commit((p) => { const t = p.nodes[id]; if (t.type === 'part') { t.shape = shape; t.position = pos; if (wall !== undefined) t.shell = { ...t.shell, wall }; } });
 }
 
 /** adding a shape: click where it goes (owner #143) */

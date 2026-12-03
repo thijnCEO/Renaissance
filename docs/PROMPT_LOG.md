@@ -1202,3 +1202,70 @@ the tools track's `LinesDrawn.tsx` (asked them first; no answer in time, so the 
 after tools track step 0 (`d10f8bc`). Editing speed is the tools track's (its files); forwarded there with the
 screenshot. The long horizontal lines across the view are unexplained (not the tunnel's smoke: it is drawn only while
 playing in the tunnel) and may be part of the cost.
+
+### 163
+> and this will be on temp hostinger domain right
+
+(To the tools-track session, after step 0 shipped.)
+
+**Interpretation:** is the deploy live on his temporary Hostinger address? `scripts/deploy.sh` pushes the built site to the
+deploy branch Hostinger serves; the domain itself isn't recorded in the repo, and Hostinger may need to pull the branch.
+
+### 164
+> ball bearing is still incredibly slow to move
+
+### 165
+> its even slow with the fucking inlet cone
+>
+> [screenshot: Inlet Cone selected: turned with sections, hollow, open ends, Ø360, length 780.5, wall 4; list: Nose Dome,
+> Body A 30.63 kg, Inlet Cone 5.458 kg, Inlet Frame, Nose Dome Prop, Ball Bearing Nose group 1.755 kg]
+
+**Interpretation (164–165):** his real build is still slow after step 0; the turned hollow cone alone is enough. Found:
+a turned part's surface was long thin sliver triangles (one per strip, the full section length), so every exact
+"do these cross?" test during a drag took 5–8 ms and ran dozens of times per mouse move (contact stop). Measured in
+Chrome: 1.12 s per move. Fixed in part (long strips cut into shorter pieces, same surface; crossing tests skip parts
+that can't reach each other): 0.22 s per move. Still far from the ~30 ms target.
+
+### 166
+> also want a measurement tool somwehre that takes a line between 2 edges.
+
+**Interpretation:** a measure tool: pick two edges, see the distance between them as a dimension line. Queued with the
+clearance readout (spec step 4).
+
+### 167
+> well duplicate my project. its untitled. but dont delete it. and take a good deep look at the core engine lol
+
+**Interpretation:** make a copy of his current untitled project (never delete or overwrite the original) to measure his
+exact build. Reading his browser storage was refused by the permission check; asked him to save it with ⌘S and share the
+file. Not received yet.
+
+### 168
+> yeah but what is a step? and how does blender etc do it? do research. they have such complex shapes people build and you can just drag em around
+
+**Interpretation:** explain "a step" (one mouse move during a drag = one recompute) and how others stay fast. Research:
+Blender checks no collisions while you drag at all; CAD programs (SolidWorks, Creo, Solid Edge) make collision detection
+while dragging an option, limited to the parts you choose.
+
+### 169
+> alright make a check collisions check please. and even then it needs to run faster.
+
+**Interpretation:** a visible switch for the contact stop (on/off) so he can drag freely; and the checks themselves must
+still get faster. Done: the toolbar button now reads "Stop at contact: on/off".
+
+### 170
+> or just put tolerance higher for collision. or see what scale im working on. we need a smart, efficient system.
+
+**Interpretation:** the contact stop should scale its effort to the model (how big the parts are, how far they are from
+each other) instead of doing the same fine search everywhere. Not built yet; for the next tools-track session.
+
+### 171
+> but even then we do need to be able to have smooth surfaces on balls and cones etc and sections for printing
+
+**Interpretation:** speed must not come from coarser round surfaces: what is shown and exported stays smooth enough to
+print. Faster checks must come from checking less (nearby parts only, a quick first look), never from fewer facets.
+
+### 172
+> dont compact. /handoff . remember
+
+**Interpretation:** stop here, write the handoff, start a fresh tools-track session, and save #171 as a lasting rule
+(memory).

@@ -2,6 +2,12 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (tools track: inside / outside radius, #158 / #159; faster with turned parts, #164–#170)
+- **Inside and outside radius, each on its own.** For a hollow tube, ring, hollow ball or capsule: the Inspector shows Outside radius and Inside radius. Widen the outside and the bore stays where it is (the wall gets thicker); open up the bore and the outside stays. In the Size tool, hold ⌥ on the radius handle to move only the outside, or drag the new Inside radius handle on the tube's rim. Mass, collisions, cuts and Play follow the real shape. The bore stops at parts inside it (the bearing's balls) like any resize.
+- **Dragging a turned hollow part is about 5× quicker** (the owner's Inlet Cone: 1.1 s → 0.22 s per mouse move, measured in Chrome). Why it was slow: its surface was made of long, very thin triangles, which make the "do these two parts cross?" test slow, and that test runs many times per move. The strips are now cut into shorter pieces (the same surface, equally smooth). The crossing test also first checks whether the parts can reach each other at all. Still too slow; the next step makes the contact stop scale to the model.
+- **Collision check (I) about 3× quicker** on the bearing build (0.9 → 0.3 s).
+- The toolbar's contact button now reads **Stop at contact: on / off**, so you can drag freely when you want.
+
 ## [Unreleased] — 2026-12-03 (engine track: wind tunnel, second half, cut down by owner #161)
 - **The wind made visible.** Smoke lines in the tunnel, traced through the same solved air that pushes on the model (the panel method's doublets, sources and wakes): they bend round it, speed up over a wing, and leave bent down behind it (downwash). Coloured by the air's speed (sanguine slower than the wind, ink at the wind, teal faster); puffs ride along at the air's own pace, slowed so the eye can follow. Tunnel panel → Smoke.
   - Measured against known answers: round a ball, the field is within 2 % of the textbook flow from 1.2 radii out and the lines keep the textbook stream function within 5.4 % / 1.6 % / 0.5 % (60 / 100 / 150 mm off the axis); next to a wing the field matches the engine's own surface speeds within 3 %; far behind it the air leaves bent down by 2.0° against lifting-line theory's 2.08°.

@@ -19,7 +19,8 @@ import { pairFriction, SURFACE_LABEL, type SurfaceCondition } from '../core/fric
 import { touchingPairs } from '../viewport/contacts';
 import { isRigidJoint } from '../core/model';
 import { overlapsOf } from '../viewport/interference';
-import { defaultShape, shapeExtents, profileSection, sectionStats, type Shape, type ProfileShape } from '../core/shapes';
+import { defaultShape, shapeExtents, profileSection, sectionStats, type Shape, type Shell, type ProfileShape } from '../core/shapes';
+import { radialWall, withInner, withOuter } from '../core/shapesWall';
 import { NumberField, Vec3Field, Toggle, Section, Stat } from './fields';
 import { mass as fmtMass, volume as fmtVol, fixed } from './format';
 import { MaterialDialog } from './MaterialDialog';
@@ -241,6 +242,21 @@ function ShapeFields({ part }: { part: Part }) {
   }
 }
 
+/** Outside and inside radius of a hollow round part, each on its own (owner #158): change one and the other stays. */
+function InsideOutside({ part }: { part: Part }) {
+  const w = radialWall(part.shape, part.shell);
+  if (!w) return null;
+  const set = (r: { shape: Shape; shell: Shell } | null) => { if (r) useStore.getState().updateNode(part.id, { shape: r.shape, shell: r.shell }); };
+  const corner = w.sides ? ' (centre to corner)' : '';
+  return (
+    <>
+      <NumberField label="Outside radius" unit="mm" min={0.05} step={0.5} value={+w.outer.toFixed(3)} title={`The inside stays where it is; the wall gets thicker or thinner${corner}`} onChange={(v) => set(withOuter(part.shape, part.shell, v))} />
+      <NumberField label="Inside radius" unit="mm" min={0} step={0.5} value={+w.inner.toFixed(3)} title={`The outside stays where it is; the wall gets thinner or thicker${corner}`} onChange={(v) => set(withInner(part.shape, part.shell, v))} />
+      {part.shape.kind === 'cylinder' && !part.shell.openEnds && <p className="hint small">Closed ends are as thick as the wall, so a thicker wall also makes the ends thicker.</p>}
+    </>
+  );
+}
+
 const SHAPE_LABEL: Record<string, string> = { box: 'Box', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', torus: 'Torus', capsule: 'Capsule', profile: 'Profile', turned: 'Turned, with sections', stacked: 'Block with sections' };
 
 const SIDE_PRESETS = [0, 3, 4, 5, 6, 8, 12];
@@ -441,7 +457,8 @@ function PartInspector({ part }: { part: Part }) {
         />
         {part.shell.hollow && (
           <>
-            <NumberField label="Wall thickness" unit="mm" min={0.05} step={0.5} value={part.shell.wall} onChange={(v) => updateNode(part.id, { shell: { ...part.shell, wall: v } })} />
+            <InsideOutside part={part} />
+            <NumberField label="Wall thickness" unit="mm" min={0.05} step={0.5} value={part.shell.wall} title="The outside stays; the inside moves" onChange={(v) => updateNode(part.id, { shell: { ...part.shell, wall: v } })} />
             {canOpen && <Toggle label="Open ends (tube)" checked={part.shell.openEnds} onChange={(v) => updateNode(part.id, { shell: { ...part.shell, openEnds: v } })} />}
             {part.shape.kind === 'profile' && <p className="hint small">A hollow profile is a thin skin, open at both ends (no ribs or spar) — add those as separate parts.</p>}
           </>

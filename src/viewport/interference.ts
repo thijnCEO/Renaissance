@@ -4,6 +4,7 @@
 // battery sitting inside a tube is NOT an interference.
 
 import * as THREE from 'three';
+import { surfacesCross } from './crossing';
 import type { MeshBVH } from 'three-mesh-bvh';
 import type { Project } from '../core/model';
 import { worldTransform, isRigidJoint } from '../core/model';
@@ -43,7 +44,7 @@ export function checkInterference(project: Project): [string, string][] {
       const a = items[i], b = items[j];
       if (!a.box.intersectsBox(b.box)) continue;
       const bToA = a.inv.clone().multiply(b.m);
-      let hit = a.geom.boundsTree.intersectsGeometry(b.geom, bToA);
+      let hit = surfacesCross(a.geom, b.geom, bToA);
       if (!hit) {
         // fully contained? test one vertex of each part against the other
         const vb = new THREE.Vector3().fromBufferAttribute(b.geom.attributes.position as THREE.BufferAttribute, 0).applyMatrix4(bToA);
@@ -75,7 +76,7 @@ export function overlapsOf(project: Project, id: string): string[] {
     if (!box.intersectsBox(pg.boundingBox!.clone().applyMatrix4(pm))) continue;
     const toP = pm.clone().invert().multiply(m);
     const v = new THREE.Vector3().fromBufferAttribute(g.attributes.position as THREE.BufferAttribute, 0).applyMatrix4(toP);
-    if (pg.boundsTree.intersectsGeometry(g, toP) || pointInside(pg, v)) out.push(p.id);
+    if (surfacesCross(pg, g, toP) || pointInside(pg, v)) out.push(p.id);
   }
   return out;
 }

@@ -16,12 +16,34 @@ import { cutResult, cutMesh } from '../core/cuts';
 const SEG = 72;
 const CREASE = (35 * Math.PI) / 180;
 
-function lathe(profile: [number, number][], segments = SEG): THREE.BufferGeometry {
-  const pts = profile.map(([r, y]) => new THREE.Vector2(Math.max(r, 0), y));
+function lathe(profile: [number, number][], segments = SEG, short = false): THREE.BufferGeometry {
+  const clamped = profile.map(([r, y]) => [Math.max(r, 0), y] as [number, number]);
+  const pts = (short ? shortStrips(clamped, segments) : clamped).map(([r, y]) => new THREE.Vector2(r, y));
   const g = new THREE.LatheGeometry(pts, segments);
   const creased = toCreasedNormals(g, CREASE);
   g.dispose();
   return creased;
+}
+
+/**
+ * Long straight stretches of a turned outline cut into pieces about as long as a strip is wide. The surface is exactly
+ * the same (a flat strip cut into flat pieces), but every triangle is short. A tube's wall drawn as 72 strips the
+ * whole length of the tube (17 mm wide, 300 mm long) made the boxes of its search tree overlap nearly everything, so
+ * "do these two surfaces cross?" checked almost every triangle against every other: 5–8 ms for two plain tubes, many
+ * times per mouse move while dragging (owner #165: "even slow with the inlet cone").
+ * Only for turned parts for now: plain cylinders also feed the air engine's panels (more triangles there changed the
+ * turbine's answers and the panel simplifier's test), so widening this is a step for both tracks together.
+ */
+function shortStrips(profile: [number, number][], segments: number): [number, number][] {
+  const out: [number, number][] = [profile[0]];
+  for (let i = 1; i < profile.length; i++) {
+    const [r0, y0] = profile[i - 1], [r1, y1] = profile[i];
+    const width = Math.max(1, (2 * Math.PI * Math.max(r0, r1)) / segments), long = Math.hypot(r1 - r0, y1 - y0);
+    const n = Math.min(64, Math.max(1, Math.floor(long / (2 * width))));
+    for (let k = 1; k < n; k++) out.push([r0 + ((r1 - r0) * k) / n, y0 + ((y1 - y0) * k) / n]);
+    out.push(profile[i]);
+  }
+  return out;
 }
 
 function flipped(g: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -95,7 +117,7 @@ export function buildGeometry(shape: Shape, shell: Shell): THREE.BufferGeometry 
     }
     case 'turned': {
       const n = sidesOf(shape.sides);
-      g = lathe(outline(bands(shape, shell, (r, w) => insetRadius(r, w, n))), n || SEG);
+      g = lathe(outline(bands(shape, shell, (r, w) => insetRadius(r, w, n))), n || SEG, true);
       break;
     }
     case 'torus': {

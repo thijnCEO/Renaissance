@@ -11,6 +11,8 @@ import { isMatter } from '../core/cuts';
 import { getGeometry, partGeometry } from './geometry';
 import type { Vec3 } from '../core/math';
 import { worldMatrix } from './interference';
+import { surfacesCross } from './crossing';
+import { MIN_WALL, radialWall } from '../core/shapesWall';
 
 type BVHGeom = THREE.BufferGeometry & { boundsTree: MeshBVH };
 
@@ -54,7 +56,7 @@ export class ContactStop {
   private hits(a: Item, b: Item, d: THREE.Vector3): boolean {
     // a's surface in b's frame, moved by d
     const m = this.tmp.makeTranslation(d).multiply(a.m).premultiply(b.inv);
-    return b.geom.boundsTree.intersectsGeometry(a.geom, m);
+    return surfacesCross(b.geom, a.geom, m);
   }
 
   /** How far it gets on the way to `want` (mm from where the drag started), and the part that stops it. */
@@ -110,6 +112,18 @@ function shown(p: Project, n: Part): boolean {
 
 /** Resizing stops where parts touch too (owner #141: "resize should also have colission (like drag)"). Asks whether the part,
  *  with a new shape and position, would sink into another part. Parts it already overlaps when the resize starts don't count. */
+/** A hollow round part with SKIN of slack on every surface, plus the depth of its flat facets (a round surface is drawn
+ *  as flat strips whose middles lie inside the true circle: 0.14 mm on a 145 mm bore), so parts that touch the true
+ *  surface don't count as sunk in. Null for other parts. */
+function slackHollow(shape: Part['shape'], shell: Part['shell']): { shape: Part['shape']; shell: Part['shell'] } | null {
+  const w = radialWall(shape, shell);
+  if (!w) return null;
+  const s = SKIN + (w.sides ? 0 : w.outer * (1 - Math.cos(Math.PI / (shape.kind === 'torus' ? 32 : 64))));
+  const next = { ...shape, [w.key]: Math.max(MIN_WALL, w.outer - s) } as Part['shape'];
+  if ((next.kind === 'cylinder' || next.kind === 'capsule') && 'length' in shape) next.length = Math.max(MIN_WALL, shape.length - 2 * s);
+  return { shape: next, shell: { ...shell, wall: Math.max(MIN_WALL, shell.wall - 2 * s) } };
+}
+
 export class ResizeStop {
   private still: Item[] = [];
   private ignore = new Set<string>();
@@ -123,18 +137,22 @@ export class ResizeStop {
     for (const b of this.overlapping(self.shape, self.position)) this.ignore.add(b);
   }
   /** the parts the resized part would sink into (more than SKIN) */
-  private overlapping(shape: Part['shape'], position: Vec3): string[] {
-    const n = { ...(this.project.nodes[this.id] as Part), shape, position };
-    const geom = getGeometry(shape, n.shell) as BVHGeom, box = geom.boundingBox!.clone();
+  private overlapping(shape: Part['shape'], position: Vec3, wall?: number): string[] {
+    const n0 = this.project.nodes[this.id] as Part, n = { ...n0, shape, position, shell: wall === undefined ? n0.shell : { ...n0.shell, wall } };
     const m = worldMatrix({ ...this.project, nodes: { ...this.project.nodes, [this.id]: n } }, this.id);
-    const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), k = (v: number) => Math.max(0.2, 1 - (2 * SKIN) / Math.max(v, 1e-6));
+    // a hollow round part (a ring with balls in its bore, owner #158): its outside a little smaller and its bore a
+    // little larger. Shrinking the whole shape toward its middle would make the bore smaller, so what sits in the bore
+    // would count as sunk in from the start and never stop it.
+    const slack = slackHollow(shape, n.shell);
+    const geom = getGeometry(slack?.shape ?? shape, slack?.shell ?? n.shell) as BVHGeom, box = geom.boundingBox!.clone();
+    const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), k = (v: number) => (slack ? 1 : Math.max(0.2, 1 - (2 * SKIN) / Math.max(v, 1e-6)));
     const shrunk = m.clone().multiply(new THREE.Matrix4().makeTranslation(c)).multiply(new THREE.Matrix4().makeScale(k(s.x), k(s.y), k(s.z))).multiply(new THREE.Matrix4().makeTranslation(c.clone().negate()));
     const wbox = box.clone().applyMatrix4(m), out: string[] = [], t = new THREE.Matrix4();
-    for (const b of this.still) if (wbox.intersectsBox(b.box) && b.geom.boundsTree.intersectsGeometry(geom, t.copy(shrunk).premultiply(b.inv))) out.push(b.id);
+    for (const b of this.still) if (wbox.intersectsBox(b.box) && surfacesCross(b.geom, geom, t.copy(shrunk).premultiply(b.inv))) out.push(b.id);
     return out;
   }
   /** null if it fits, else the part it would sink into */
-  blockedBy(shape: Part['shape'], position: Vec3): string | null {
-    return this.overlapping(shape, position).find((b) => !this.ignore.has(b)) ?? null;
+  blockedBy(shape: Part['shape'], position: Vec3, wall?: number): string | null {
+    return this.overlapping(shape, position, wall).find((b) => !this.ignore.has(b)) ?? null;
   }
 }

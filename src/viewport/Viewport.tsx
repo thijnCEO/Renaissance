@@ -652,14 +652,15 @@ function Gizmo() {
         part={single}
         matrix={worldMatrix(project, single.id).premultiply(new THREE.Matrix4().makeTranslation(offset))}
         onStart={() => useStore.getState().beginLive()}
-        blockedBy={() => { if (!useStore.getState().view.contact) return null; const r = new ResizeStop(useStore.getState().project, single.id); return (shape, pos) => r.blockedBy(shape, pos); }}
-        onChange={(shape, position) => useStore.getState().live((p) => {
+        blockedBy={() => { if (!useStore.getState().view.contact) return null; const r = new ResizeStop(useStore.getState().project, single.id); return (shape, pos, wall) => r.blockedBy(shape, pos, wall); }}
+        onChange={(shape, position, wall) => useStore.getState().live((p) => {
           const n = p.nodes[single.id];
           if (n.type !== 'part') return;
           // pushing a face moves the part's own zero point; its connections and holes stay where they are
           const shift = m3.mulVec(m3.transpose(rotationFromEulerDeg(n.rotation)), v3.sub(position, n.position));
           holdInPlace(p, n, shift);
           n.shape = shape; n.position = position;
+          if (wall !== undefined) n.shell = { ...n.shell, wall };
         })}
       />
     );

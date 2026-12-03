@@ -7,22 +7,28 @@ tools, editing, UI) and the engine track (larger: engine, Play, air, the drone; 
 other sessions. Don't touch the engine track's files.
 
 ## Read first
-- `docs/specs/tools-track.md` (whole; it is the plan)
-- `HANDOFF.md` §0: the "Placing session" and "Line-engine session" blocks
-- `docs/PROMPT_LOG.md` #88, #101–#102, #113, #136, #142, #143, #147–#149 (the owner's words)
+- `docs/specs/tools-track.md` §Plan step **0c** (next), §Facts, §Files
+- `HANDOFF.md` §0: "Tools track, local" and "… second round" (numbers, where the time goes)
+- `docs/PROMPT_LOG.md` #152, #156, #158–#172 (the owner's words; #171 = keep surfaces smooth for printing)
 
-## Open (kept current; last: step 2 shipped)
-- Step 1 done (section lines in any direction, sections as their own things, own hollow, guides while resizing). Left
-  over: handles on a picked section of an any-direction set (the panel fields work).
-- Step 2 done in the app (#136): lay a line down loose, tie at one end + loose other end, drag loose ends (keeps its
-  length), drop on a part = tied, untie, length, click a line to pick it, showcase "loose-lines". **Waiting on the engine
-  track:** grabbing a loose end in Play with the hand (needs a grab for a chain's end bead in `sim/`, and the click on the
-  Play drawing of lines, both theirs; asked in `docs/SESSIONS.md` row T).
-- `docs/bench/ui-lines.cjs` "lines pull while playing" fails, also before this track's changes: the new line is tied to
-  the 1 kg weight that the 1.2 kg one pulls up over the post, so it goes slack (0 N); the check expects a pull.
+## Open (kept current; last: inside / outside radius done, turned-part drag 5× faster, 2026-12-03)
+- **Still too slow on the owner's build:** dragging his turned hollow Inlet Cone 220 ms per move (was 1 124), target
+  ≈ 30. Cost: `viewport/contactStop.ts` `ContactStop` sub-steps + binary search, each an exact `surfacesCross`
+  (`viewport/crossing.ts`) per nearby pair. Plan: spec step 0c (a contact stop that scales to the model, #170).
+- **Owner screenshot (#162, `PROMPT_LOG`):** in the editor, not playing, his view is crossed by hundreds of long thin
+  lines along the turned parts and big tubes, and the bearing rings draw as wire lattices. Most likely edge / wireframe
+  lines of the turned parts' long strips (or an X-ray / outline mode). Find what draws them and what they cost per
+  frame before step 0c's contact work; they may be much of "even opening the side menu is slow".
+- **Rule (#171):** never speed up by fewer facets; balls, cones and sections stay smooth for printing.
+- `docs/bench/ui-bore.mjs` (real-mouse check of the inside / outside radius) needs its expectations updated: the
+  inward drag stops at 144.9 at the balls, the outward drag snaps to a guide (use ⌘ for a free drag).
+- Waiting on the owner: his project file (⌘S) to copy and measure (#167; copy, never delete his).
+- Queued: measure tool between two edges (#166, with step 4). Step 1 leftover: handles on a picked section of an
+  any-direction set. Step 2: grabbing a loose end in Play waits on the engine track.
+- `docs/bench/ui-lines.cjs` "lines pull while playing" fails, also before this track (its new line goes slack).
 
 ## Next step
-Step 0 (editing speed, #152/#156) is done (HANDOFF §0, "Tools track, local"). **Next (owner #158/#159): inside and
-outside radius, each on its own** (spec step 0b). Then step 3 (placing contact stop, round parts on slanted faces,
-coplanar-faces false alarm). The tools track runs in the owner's `~/Projects/Renaissance`, shared with the engine track:
-commit only your own files by path, never `git add -A` or `scripts/ship.sh`.
+Spec step 0c: profile `TURNED=1 node docs/bench/bearing.mjs` (built site, `#bench`), then make `ContactStop` measure
+the real gap to each neighbour once and skip the sub-steps that can't close it; keep stops exact. The tools track runs
+in the owner's `~/Projects/Renaissance`, shared with the engine track: commit only your own files by path, never
+`git add -A`; don't commit `package-lock.json` / `tsconfig.tsbuildinfo` unless you changed them on purpose.

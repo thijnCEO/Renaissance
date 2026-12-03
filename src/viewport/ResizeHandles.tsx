@@ -1,12 +1,15 @@
 // Push / pull handles: drag a face, rim or tip of the selected part to resize
 // it directly. The opposite face stays put (⌥ = symmetric, ⇧ = 5 mm snap).
+// A hollow round part also has a handle on its inside (the bore), and ⌥ on its outside radius keeps the inside where
+// it is (owner #158).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Html, Line } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import type { Part } from '../core/model';
-import type { Shape } from '../core/shapes';
+import type { Shape, Shell } from '../core/shapes';
+import { radialWall, withInner, withOuter } from '../core/shapesWall';
 import { acrossAxes, place, type StackedShape, type StackEnd, type StackSection } from '../core/stacked';
 import { lineY, turnedLength, type TurnedSection, type TurnedShape } from '../core/turned';
 import { rotationFromEulerDeg, m3, v3, type Vec3 } from '../core/math';
@@ -22,18 +25,55 @@ interface HandleDef {
   at: P3;
   /** drag direction, part-local unit vector */
   dir: P3;
-  /** current value of the parameter it drives */
-  value: (s: Shape) => number;
-  /** apply a drag of d mm along dir; returns new shape + local shift of the part origin (mm, part frame) */
-  apply: (s: Shape, d: number, symmetric: boolean) => { shape: Shape; shift: number };
+  /** current value of the parameter it drives (`wall`: the hollow part's wall thickness, mm) */
+  value: (s: Shape, wall: number) => number;
+  /** apply a drag of d mm along dir to the shape and wall it had when the drag began; returns the new shape + local
+   *  shift of the part origin (mm, part frame), and the new wall when it changes */
+  apply: (s: Shape, d: number, symmetric: boolean, wall?: number) => { shape: Shape; shift: number; wall?: number };
   min?: number;
+  /** the shape's number this handle drives, for a radius */
+  key?: string;
+  /** shown next to the value while dragging (what a key held does) */
+  hint?: (held: boolean) => string;
 }
 
 const MIN = 0.5;
 
 /** The handles of a part; with `sec`, only those of that section of a round or square part with sections: the size at
  *  each of its two ends (pull one end alone and it tapers: a cone, a flared base) and its length (owner #147). */
-export function handlesFor(shape: Shape, sec: number | null = null): HandleDef[] {
+export function handlesFor(shape: Shape, sec: number | null = null, shell?: Shell): HandleDef[] {
+  const out = plainHandles(shape, sec);
+  // a hollow round part: its inside radius gets a handle of its own (the outside stays), and ⌥ on the outside radius
+  // keeps the inside where it is (the wall gets thicker or thinner instead)
+  const w = shell ? radialWall(shape, shell) : null;
+  if (!shell || !w || sec != null) return out;
+  const as = (wall?: number): Shell => ({ ...shell, wall: wall ?? shell.wall });
+  for (const h of out.filter((q) => q.key === w.key)) {
+    const plain = h.apply;
+    h.apply = (s, d, keep, wall) => {
+      if (!keep) return plain(s, d, keep, wall);
+      const r = withOuter(s, as(wall), (radialWall(s, as(wall))?.outer ?? 0) + d);
+      return r ? { shape: r.shape, shift: 0, wall: r.shell.wall } : plain(s, d, keep, wall);
+    };
+    h.hint = (held) => (held ? 'the inside stays' : '⌥ keeps the inside');
+  }
+  const ring = shape.kind === 'torus';
+  out.push({
+    label: 'Inside radius',
+    // on the rim of a tube's bore, clear of what sits in it (the balls of a bearing touch the bore at its middle)
+    at: ring ? [shape.radius, -w.inner, 0] : [-w.inner, shape.kind === 'cylinder' ? shape.length / 2 : 0, 0],
+    dir: ring ? [0, -1, 0] : [-1, 0, 0],
+    value: (s, wall) => radialWall(s, as(wall))?.inner ?? 0,
+    apply: (s, d, _k, wall) => {
+      const r = withInner(s, as(wall), (radialWall(s, as(wall))?.inner ?? 0) + d);
+      return { shape: s, shift: 0, wall: r?.shell.wall ?? as(wall).wall };
+    },
+    hint: () => 'the outside stays',
+  });
+  return out;
+}
+
+function plainHandles(shape: Shape, sec: number | null): HandleDef[] {
   if (sec != null && (shape.kind === 'turned' || shape.kind === 'stacked') && sec < shape.sections.length) return sectionHandles(shape, sec);
   const out: HandleDef[] = [];
   const face = (label: string, key: string, axis: 0 | 1 | 2, sign: 1 | -1, size: number, centred = true) => {
@@ -50,7 +90,7 @@ export function handlesFor(shape: Shape, sec: number | null = null): HandleDef[]
     });
   };
   const radial = (label: string, key: string, at: P3, dir: P3) => out.push({
-    label, at, dir,
+    label, at, dir, key,
     value: (s) => (s as unknown as Record<string, number>)[key],
     apply: (s, d) => ({ shape: { ...s, [key]: Math.max(key === 'radiusTop' ? 0 : MIN, (s as unknown as Record<string, number>)[key] + d) } as Shape, shift: 0 }),
   });
@@ -190,16 +230,17 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
   part: Part;
   matrix: THREE.Matrix4;
   onStart: () => void;
-  onChange: (shape: Shape, position: Vec3) => void;
+  /** `wall`: the hollow part's new wall thickness, when the handle changes it */
+  onChange: (shape: Shape, position: Vec3, wall?: number) => void;
   /** the part the new size would sink into (null = it fits); absent = no check */
-  blockedBy?: () => ((shape: Shape, position: Vec3) => string | null) | null;
+  blockedBy?: () => ((shape: Shape, position: Vec3, wall?: number) => string | null) | null;
 }) {
   const { camera, size, controls } = useThree();
   const sec = useStore((s) => (s.activeSection?.part === part.id ? s.activeSection.i : null));
-  const defs = useMemo(() => handlesFor(part.shape, sec), [part.shape, sec]);
+  const defs = useMemo(() => handlesFor(part.shape, sec, part.shell), [part.shape, sec, part.shell]);
   const [hover, setHover] = useState<number | null>(null);
   const [readout, setReadout] = useState<{ text: string; at: THREE.Vector3 } | null>(null);
-  const drag = useRef<{ i: number; plane: THREE.Plane; start: THREE.Vector3; dirW: THREE.Vector3; shape: Shape; pos: Vec3; ok: number; check: ((shape: Shape, position: Vec3) => string | null) | null; atW: THREE.Vector3; guides: Guide[] } | null>(null);
+  const drag = useRef<{ i: number; plane: THREE.Plane; start: THREE.Vector3; dirW: THREE.Vector3; shape: Shape; pos: Vec3; wall: number; ok: number; check: ((shape: Shape, position: Vec3, wall?: number) => string | null) | null; atW: THREE.Vector3; guides: Guide[] } | null>(null);
   const [guide, setGuide] = useState<{ from: THREE.Vector3; to: THREE.Vector3; snapped: boolean } | null>(null);
   const handleRefs = useRef<(THREE.Object3D | null)[]>([]);
 
@@ -237,7 +278,7 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
     if (!start) return;
     setOrbit(false);
     onStart();
-    drag.current = { i, plane, start, dirW, shape: part.shape, pos: part.position, ok: 0, check: blockedBy?.() ?? null, atW, guides: guideTargets(useStore.getState().project, part.id, atW, dirW) };
+    drag.current = { i, plane, start, dirW, shape: part.shape, pos: part.position, wall: part.shell.wall, ok: 0, check: blockedBy?.() ?? null, atW, guides: guideTargets(useStore.getState().project, part.id, atW, dirW) };
   };
 
   const move = (e: ThreeEvent<PointerEvent>) => {
@@ -256,24 +297,24 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
     if (near?.snapped && !free) d = Math.round(near.guide.t * 100) / 100;
     // shift the origin along the handle direction (part frame) → parent frame
     const R = rotationFromEulerDeg(part.rotation);
-    const at = (dd: number) => { const { shape, shift } = def.apply(dr.shape, dd, e.altKey); return { shape, pos: v3.add(dr.pos, m3.mulVec(R, v3.scale(def.dir as Vec3, shift))).map((x) => Math.round(x * 100) / 100) as Vec3 }; };
+    const at = (dd: number) => { const { shape, shift, wall } = def.apply(dr.shape, dd, e.altKey, dr.wall); return { shape, wall, pos: v3.add(dr.pos, m3.mulVec(R, v3.scale(def.dir as Vec3, shift))).map((x) => Math.round(x * 100) / 100) as Vec3 }; };
     // like dragging: it stops flush where it meets another part (⌘ / Ctrl held: no check)
     let touching: string | null = null;
     if (dr.check && !(e.metaKey || e.ctrlKey)) {
       const c = at(d);
-      touching = dr.check(c.shape, c.pos);
+      touching = dr.check(c.shape, c.pos, c.wall);
       if (touching) {
         let lo = dr.ok, hi = d;
-        for (let k = 0; k < 24 && Math.abs(hi - lo) > 0.01; k++) { const mid = (lo + hi) / 2, q = at(mid); if (dr.check(q.shape, q.pos)) hi = mid; else lo = mid; }
+        for (let k = 0; k < 24 && Math.abs(hi - lo) > 0.01; k++) { const mid = (lo + hi) / 2, q = at(mid); if (dr.check(q.shape, q.pos, q.wall)) hi = mid; else lo = mid; }
         d = Math.round(lo * 100) / 100;
       }
     }
     dr.ok = d;
-    const { shape, pos } = at(d);
-    onChange(shape, pos);
+    const { shape, pos, wall } = at(d);
+    onChange(shape, pos, wall);
     const lined = near && (!free || !near.snapped) ? near : null, snapped = !!lined && !free && Math.abs(lined.guide.t - d) < 0.01;
     setGuide(lined ? { from: dr.atW.clone().addScaledVector(dr.dirW, d), to: lined.guide.p, snapped } : null);
-    setReadout({ text: `${def.label} ${def.value(shape).toFixed(1)} mm${touching ? ` · touches ${useStore.getState().project.nodes[touching]?.name ?? ''}` : lined ? ` · ${guideText(lined.guide, d, snapped)}` : ''}`, at: hit });
+    setReadout({ text: `${def.label} ${def.value(shape, wall ?? dr.wall).toFixed(1)} mm${def.hint ? ` · ${def.hint(e.altKey)}` : ''}${touching ? ` · touches ${useStore.getState().project.nodes[touching]?.name ?? ''}` : lined ? ` · ${guideText(lined.guide, d, snapped)}` : ''}`, at: hit });
   };
 
   const end = (e: ThreeEvent<PointerEvent>) => {
@@ -307,7 +348,7 @@ export function ResizeHandles({ part, matrix, onStart, onChange, blockedBy }: {
                 </mesh>
               </group>
               {lit && (
-                <Line points={[[0, 0, 0], h.dir.map((c) => c * Math.max(20, 0.3 * Math.abs(h.value(part.shape)))) as P3]}
+                <Line points={[[0, 0, 0], h.dir.map((c) => c * Math.max(20, 0.3 * Math.abs(h.value(part.shape, part.shell.wall)))) as P3]}
                   color={theme3d.highlight} lineWidth={1} dashed dashSize={2} gapSize={1.5} depthTest={false} transparent />
               )}
             </group>

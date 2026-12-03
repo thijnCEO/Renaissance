@@ -253,7 +253,7 @@ function ViewOverlay() {
         <button className={`hud-button ${view.showCOM ? 'on' : ''}`} title="Show centre of mass" onClick={() => setView({ showCOM: !view.showCOM })}><Icon name="com" size={15} /></button>
         <button className={`hud-button ${view.wireframe ? 'on' : ''}`} title="Wireframe" onClick={() => setView({ wireframe: !view.wireframe })}><Icon name="wireframe" size={15} /></button>
         {hasCutters && <button className={`hud-button ${view.cutters ? 'on' : ''}`} title="Show the cutting shapes (pink, empty space) (X). The holes they make always show." onClick={() => setView({ cutters: !view.cutters })}><Icon name="cutters" size={15} /></button>}
-        <button className={`hud-button ${view.contact ? 'on' : ''}`} title="Dragging stops where parts touch (K). Hold ⌘ while dragging to go through." onClick={() => setView({ contact: !view.contact })}><Icon name="contact" size={15} /></button>
+        <button className={`hud-button labeled ${view.contact ? 'on' : ''}`} title="On: dragging and resizing stop where parts touch, as in real life. Off: parts go through each other while you move them (like Blender); Check collisions still finds overlaps. K switches it; hold ⌘ while dragging to go through once." onClick={() => setView({ contact: !view.contact })}><Icon name="contact" size={15} /> {view.contact ? 'Stop at contact: on' : 'Stop at contact: off'}</button>
         <span className="hud-sep" />
         <button className="hud-button labeled" title="Find parts that overlap or collide" onClick={runCheck} disabled={checking}>
           <Icon name="clash" size={15} /> {checking ? 'Checking…' : 'Check collisions'}

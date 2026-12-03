@@ -1,6 +1,6 @@
 // Editing speed with the owner's case (#152/#156): a ball bearing of ~50 separate steel balls between two rings,
 // every ball touching both rings, all in a group "Ball Bearing", inside a build with four other parts.
-// Usage: node docs/bench/bearing.mjs 'http://localhost:4179/#bench' [profile.cpuprofile]
+// Usage: node docs/bench/bearing.mjs 'http://localhost:4181/#bench' [profile.cpuprofile]   (TURNED=1: the owner's turned hollow Inlet Cone; TRACE=1: log the moves)
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 const url = process.argv[2] ?? 'http://localhost:4181/#bench', profOut = process.argv[3];
@@ -16,7 +16,8 @@ part('inner', 'Inner Ring', 'bb', { kind: 'cylinder', radius: pitch - r, length:
 for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; part('ball' + i, 'Sphere ' + (i + 1), 'bb', { kind: 'sphere', radius: r }, [+(pitch * Math.cos(a)).toFixed(3), 0, +(pitch * Math.sin(a)).toFixed(3)], { materialId: 'steel-1018' }); }
 part('body', 'Body A', null, { kind: 'cylinder', radius: 200, length: 300 }, [0, 0, 0], { shell: { hollow: true, wall: 3, openEnds: true } });
 part('dome', 'Nose Dome', null, { kind: 'sphere', radius: 200 }, [0, 350, 0], { shell: { hollow: true, wall: 3, openEnds: false } });
-part('cone', 'Inlet Cone', null, { kind: 'cone', radiusBottom: 120, radiusTop: 200, length: 120 }, [0, -210, 0], { shell: { hollow: true, wall: 3, openEnds: true } });
+if (process.env.TURNED) part('cone', 'Inlet Cone', null, { kind: 'turned', sections: [{ length: 780.5, bottom: 60, top: 180 }] }, [0, -100, 0], { shell: { hollow: true, wall: 4, openEnds: true } });
+else part('cone', 'Inlet Cone', null, { kind: 'cone', radiusBottom: 120, radiusTop: 200, length: 120 }, [0, -210, 0], { shell: { hollow: true, wall: 3, openEnds: true } });
 part('frame', 'Inlet Frame', null, { kind: 'box', width: 440, height: 20, depth: 440, fillet: 0 }, [0, -290, 0]);
 const project = { version: 1, name: 'Bearing bench', nodes, children, customMaterials: [], joints: [], environment: { altitude: 0, airspeed: 20, temperatureOffset: 0 } };
 
@@ -63,7 +64,7 @@ console.log(JSON.stringify(res, null, 1));
 
 // --- a real mouse drag of the whole bearing by the gizmo's X arrow, side view ---
 const toScreen = (w) => ev((w) => { const { camera, size } = window.__renaissance; camera.updateMatrixWorld(); const v = camera.position.clone().set(...w).project(camera); const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * size.width, r.top + (1 - v.y) / 2 * size.height]; }, w);
-for (const [label, sel] of [['group', 'bb'], ['one ball', 'ball12']]) {
+for (const [label, sel] of (process.env.TURNED ? [['inlet cone', 'cone'], ['group', 'bb']] : [['group', 'bb'], ['one ball', 'ball12']])) {
   await ev((s) => { const S = window.__renaissance.store.getState(); S.select([s]); }, sel);
   await pg.keyboard.press('3'); await wait(1000);
   const p0 = await ev((s) => window.__renaissance.store.getState().project.nodes[s].position, sel);

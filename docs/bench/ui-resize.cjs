@@ -13,7 +13,7 @@ const toScreen = (w) => ev((w) => { const { camera } = window.__renaissance; cam
 await ev(() => { const s = window.__renaissance.store.getState(); s.newProject();
   const a = s.addPart('box', { name: 'A', shape: { kind: 'box', width: 40, height: 40, depth: 40, fillet: 0 }, position: [0, 20, 0] });
   s.addPart('box', { name: 'B', shape: { kind: 'box', width: 40, height: 40, depth: 40, fillet: 0 }, position: [90, 20, 0] });
-  s.select([a]); s.requestCamera({ kind: 'view', dir: [0, 0.3, 1] }); });
+  s.select([a]); s.setView({ gizmo: 'size' }); s.requestCamera({ kind: 'view', dir: [0, 0.3, 1] }); });
 await wait(1500);
 const a = await ev(() => Object.values(window.__renaissance.store.getState().project.nodes).find((n) => n.name === 'A').id);
 const h = await toScreen([20, 20, 0]), far = await toScreen([200, 20, 0]);

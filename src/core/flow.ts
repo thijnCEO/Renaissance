@@ -263,6 +263,19 @@ export class BodyFlow {
     return s;
   }
 
+  /** The solved air round this body for air Q and spin ω (body frame), for drawing it (the wind tunnel's smoke): its panels
+   *  and their solution. Asks for whatever is missing (in other threads, when there are some) and returns null until it is
+   *  there. Unlike `load` it solves blunt bodies too: the drawn air is then the attached flow (the tunnel's Why? says so). */
+  solved(Q: Vec3, omega: Vec3): { mesh: PanelMesh; sol: PanelSolution } | null {
+    const U = Math.hypot(...Q);
+    if (!(U > 1e-3)) return null;
+    const m = this.meshSoon();
+    if (!m) return null;
+    const bin = this.binSoon([Q[0] / U, Q[1] / U, Q[2] / U], [omega[0] / U, omega[1] / U, omega[2] / U]);
+    const sol = bin ? this.solution(bin, true) : null;
+    return sol ? { mesh: m, sol } : null;
+  }
+
   /** Air load (body frame): wind, travel velocity and spin as in core/air.ts airLoad. */
   private area = -1;
   private reach = 0;

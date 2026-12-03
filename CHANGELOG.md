@@ -2,6 +2,17 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (engine track: wind tunnel, second half, cut down by owner #161)
+- **The wind made visible.** Smoke lines in the tunnel, traced through the same solved air that pushes on the model (the panel method's doublets, sources and wakes): they bend round it, speed up over a wing, and leave bent down behind it (downwash). Coloured by the air's speed (sanguine slower than the wind, ink at the wind, teal faster); puffs ride along at the air's own pace, slowed so the eye can follow. Tunnel panel → Smoke.
+  - Measured against known answers: round a ball, the field is within 2 % of the textbook flow from 1.2 radii out and the lines keep the textbook stream function within 5.4 % / 1.6 % / 0.5 % (60 / 100 / 150 mm off the axis); next to a wing the field matches the engine's own surface speeds within 3 %; far behind it the air leaves bent down by 2.0° against lifting-line theory's 2.08°.
+  - Kept fast (#160): traced in a helper thread, never the physics thread; each point's air in one exact pass (3.7× quicker than differencing); longer steps away from the model; traced again only when the model has turned more than 1°.
+  - The lines show the attached air: behind a blunt shape real air tears away, the drawn lines still close in (said in the panel).
+- **Camera locks:** Free, Front (from ahead), Side (nose left, wind left to right), Top, Chase (riding behind the held part as it turns).
+- **Held attitude:** roll, pitch and yaw angles in the tunnel panel. A locked axis is held at its angle, a free one starts there (sweep the angle of attack without rebuilding). A plate held at +6° reads exactly as one built at +6°.
+- **Altitude while playing:** a new altitude (or planet, chamber) in the World tab now changes the running air at once.
+- Engine only, no panel yet: a motor can be told to hold its shaft at an angle (`drive(id, set, on, hold)`), the servo law with the motor's own torque.
+- Found, not fixed (air model, not the tunnel): a flat 300 × 900 × 3 mm plate gets 0.42 N of lift at 0° and slightly negative drag (−0.35 N) at ±6°.
+
 ## [Unreleased] — 2026-12-03 (tools track step 0: editing speed with many touching parts, #152 / #156)
 - **Moving a ball bearing made of 50 separate balls is quick again.** Measured in Chrome on the owner's Mac (built site), the owner's case rebuilt: two steel rings, 50 balls of Ø9.8 mm / 3.879 g each touching both rings, grouped, inside a tube with four other parts. Same machine, before → after:
   - dragging the whole bearing by the arrow (40 small moves): **31 s (290 s while the machine was busy) → 2.2 s**, longest frozen moment **17 s → 0.1 s**; each move 25 → 15 ms, each drawn frame 17 ms (p95 26 ms);

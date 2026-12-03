@@ -11,6 +11,7 @@ import { activeSim } from '../sim/controller';
 import { useLineDraft, stopLine, drawnPath, endMoved, isLoose, lift, lineFloor, loosened, pickLine, useLinePick } from '../ui/Lines';
 import { pathPoints } from '../sim/linePath';
 import { theme3d } from './theme3d';
+import { TunnelScene } from './TunnelScene';
 import type { Line as LineModel } from '../core/model';
 import type { Vec3 } from '../core/math';
 
@@ -55,7 +56,7 @@ export function LinesDrawn({ playing, meshes }: { playing: boolean; meshes: Map<
   }, [drawing, playing, gl, camera, meshes]);
   const still = useMemo(() => (project.lines ?? []).map((l) => ({ l, pts: drawnPath(project, l) })), [project]);
   const draftPts = useMemo(() => (draft ? pathPoints(project, draft).slice(0, -1) : null), [project, draft]);
-  if (playing) return <PlayingLines />;
+  if (playing) return <><PlayingLines /><TunnelScene /></>;
   const setOrbit = (on: boolean) => { if (controls) (controls as unknown as { enabled: boolean }).enabled = on; };
   return (
     <>

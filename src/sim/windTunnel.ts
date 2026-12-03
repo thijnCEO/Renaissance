@@ -16,8 +16,11 @@ import type { Vec3 } from '../core/math';
 export interface TunnelSetup {
   /** wind speed, m/s (toward +X: the nose is the −X end) */
   speed: number;
-  /** each axis free to turn, or locked at the attitude it was built in */
+  /** each axis free to turn, or locked */
   free: { roll: boolean; pitch: boolean; yaw: boolean };
+  /** the attitude it is put at before the wind starts, degrees, aircraft signs (from how it was built): a locked axis is
+   *  held there, a free one starts there */
+  at?: { roll: number; pitch: number; yaw: number };
 }
 
 export interface TunnelReading {
@@ -48,6 +51,13 @@ export function attitudeOf(q: THREE.Quaternion): { roll: number; pitch: number; 
   const e = new THREE.Euler().setFromRotationMatrix(m, 'ZYX');
   const d = (r: number) => (r * 180) / Math.PI;
   return { roll: d(e.x), pitch: d(e.y), yaw: d(e.z) };
+}
+
+/** The turn (world quaternion) that puts a model at this attitude: the inverse of attitudeOf. */
+export function turnFor(a: { roll: number; pitch: number; yaw: number }): THREE.Quaternion {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const m = B.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r(a.roll), r(a.pitch), r(a.yaw), 'ZYX'))).multiply(Bt);
+  return new THREE.Quaternion().setFromRotationMatrix(m);
 }
 
 /** Which body to hold and where: the heaviest moving body, at the centre of mass of everything that moves (so its own weight

@@ -21,7 +21,12 @@ other sessions. Don't touch the tools track's files.
 - Never built: structures in Play, separation/flutter, ducts, heat (spec §Facts).
 
 ## Next step
-Plan step 2's **first half is done** (spec step 2, HANDOFF §0 "Engine track": held model, roll/pitch/yaw switches,
+Wind tunnel second half shipped cut down (owner #161): smoke, camera locks, held attitude, live altitude; **not checked
+in a browser** (owner said no testing): first thing next session, open the built site, tunnel on, Play, and look. Owner
+#161 also says Play is "still super slow": likely the next step (plan step 1 follow-up). Drive controls in the tunnel
+panel and choosing the hold point are still open (spec step 2).
+
+(Before:) Plan step 2's **first half is done** (spec step 2, HANDOFF §0 "Engine track": held model, roll/pitch/yaw switches,
 altitude, wind speed, readouts with Why?, measured). Owner #156 said stop at half: ask the owner which comes next,
 the wind tunnel's second half (listed in the spec under step 2 "Left") or plan step 3 (line-engine faults, the drone).
 Still open from step 1: the owner's `#speed` numbers from his Mac. Keep out of `kernel/` while the tools track's

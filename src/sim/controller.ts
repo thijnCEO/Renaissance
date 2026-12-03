@@ -13,6 +13,7 @@ import type { LineReading } from './lines';
 import type { SpringReading, TorsionReading } from './runtime';
 import type { FromWorker, ReadyInfo, ToWorker } from './protocol';
 import type { TunnelReading, TunnelSetup } from './windTunnel';
+import type { SmokeLine } from '../core/streamlines';
 
 export type PlayStatus = 'stopped' | 'loading' | 'playing' | 'paused';
 
@@ -34,7 +35,8 @@ interface PlayState {
   lines: LineReading[];
   springs: SpringReading[];
   torsions: TorsionReading[];
-  told: Record<string, { set: number; on: boolean }>;
+  /** what each motor and servo was last told; `hold`: a motor holding its shaft at this angle, degrees (null: running) */
+  told: Record<string, { set: number; on: boolean; hold?: number | null }>;
   /** the wind tunnel's readouts while playing in it (sim/windTunnel.ts) */
   tunnel: TunnelReading | null;
   setSpeed: (s: number) => void;
@@ -49,15 +51,26 @@ export const usePlay = create<PlayState>((set) => ({
 
 /** The wind tunnel's settings (owner #139): on, wind speed, and which of roll / pitch / yaw are free. Altitude is the World
  *  tab's (the air comes from the standard atmosphere there, and gravity from the World tab). */
-interface TunnelState extends TunnelSetup { on: boolean; set: (p: Partial<TunnelSetup & { on: boolean }>) => void }
+export type TunnelView = 'free' | 'front' | 'side' | 'top' | 'chase';
+interface TunnelState extends TunnelSetup {
+  on: boolean;
+  /** draw the smoke lines (core/streamlines.ts) */
+  smoke: boolean;
+  /** the camera: free, or locked looking at the model from ahead, the side, above, or riding behind it */
+  view: TunnelView;
+  set: (p: Partial<TunnelSetup & { on: boolean; smoke: boolean; view: TunnelView }>) => void;
+}
 export const useTunnel = create<TunnelState>((set) => ({
-  on: false, speed: 20, free: { roll: false, pitch: false, yaw: false },
+  on: false, speed: 20, free: { roll: false, pitch: false, yaw: false }, at: { roll: 0, pitch: 0, yaw: 0 }, smoke: true, view: 'free',
   set: (p) => {
     set(p);
     // the wind changes while playing; a different hold (on/off, free axes) needs Play started again
     if (p.speed !== undefined && view && useTunnel.getState().on) send({ t: 'tunnelSpeed', speed: p.speed });
   },
 }));
+
+/** The wind tunnel's smoke lines, the wind they were traced in (m/s) and how long a helper thread took to trace them (ms). */
+export const useSmoke = create<{ lines: SmokeLine[] | null; wind: number; ms: number }>(() => ({ lines: null, wind: 0, ms: 0 }));
 
 /** The running simulation as the page sees it: the latest poses. */
 export class SimView {
@@ -135,6 +148,7 @@ function listen(m: FromWorker) {
       if (usePlay.getState().status === 'paused') publish();   // one step, or posing by hand
       break;
     }
+    case 'smoke': useSmoke.setState({ lines: m.lines, wind: m.wind, ms: m.ms }); break;
     case 'error': fail(m.message); break;
   }
 }
@@ -144,6 +158,7 @@ export async function play() {
   if (status === 'paused') { owed = 0; usePlay.setState({ status: 'playing' }); if (view) send({ t: 'run', speed: usePlay.getState().speed }); return; }
   if (status !== 'stopped') return;
   const project = useStore.getState().project, kernel = kernelOf(project);
+  useSmoke.setState({ lines: null, wind: 0, ms: 0 });
   usePlay.setState({ status: 'loading', preparing: 'Building the world…', error: null, drives: [], lines: [], springs: [], torsions: [], tunnel: null, told: Object.fromEntries((project.devices ?? []).map((d) => [d.id, { set: d.set, on: d.on }])) });
   if (!worker) {
     // kept for the next Play: its engines are loaded and it remembers the air of shapes it has seen
@@ -154,7 +169,7 @@ export async function play() {
   run++; busy = false;
   const g = (kernel.tryGet('world', 'g') as number | undefined) ?? 9.80665;
   // in the wind tunnel the model hangs on its hold, with no floor under it to knock against
-  const t = useTunnel.getState(), tunnel = t.on ? { speed: t.speed, free: { ...t.free } } : null;
+  const t = useTunnel.getState(), tunnel = t.on ? { speed: t.speed, free: { ...t.free }, at: { roll: 0, pitch: 0, yaw: 0, ...t.at } } : null;
   send({ t: 'play', run, project, gravity: g, ground: !tunnel && usePlay.getState().ground, air: airFor(project, kernel), tunnel });
 }
 
@@ -168,6 +183,14 @@ function airFor(project: Project, kernel: ReturnType<typeof kernelOf>) {
   return { rho, mu, wind: [s * Math.cos(a), 0, -s * Math.sin(a)] as [number, number, number] };
 }
 
+// The air changes while playing (owner #157: altitude in the wind tunnel): a new altitude, planet or chamber in the World tab
+// goes to the running physics at once; the wind stays the running one (the tunnel's, or the World tab's at Play).
+useStore.subscribe((s, prev) => {
+  if (!view || s.project.environment === prev.project.environment) return;
+  const air = airFor(s.project, kernelOf(s.project));
+  if (air) send({ t: 'setAir', rho: air.rho, mu: air.mu });
+});
+
 export const pause = () => { if (usePlay.getState().status === 'playing') { send({ t: 'stop' }); usePlay.setState({ status: 'paused' }); } };
 export const togglePlay = () => (usePlay.getState().status === 'playing' ? pause() : play());
 
@@ -177,6 +200,7 @@ export function reset() {
   send({ t: 'reset' });
   run++; view = null; busy = false; holding = false;
   usePlay.setState({ status: 'stopped', preparing: null, time: 0, pull: null, tunnel: null });
+  useSmoke.setState({ lines: null, wind: 0, ms: 0 });
 }
 
 /** Advance one 60th of a second while paused. */
@@ -192,9 +216,9 @@ let lastPublish = 0;
 function publish() { if (view) usePlay.setState({ time: view.time, pull: view.hand?.force ?? null, drives: view.drives, lines: view.lines, springs: view.springs, torsions: view.torsions, tunnel: view.tunnel }); }
 
 /** Tell a motor or servo what to do while playing. */
-export function drive(id: string, set: number, on = true) {
-  send({ t: 'drive', id, set, on });
-  usePlay.setState((s) => ({ told: { ...s.told, [id]: { set, on } } }));
+export function drive(id: string, set: number, on = true, hold?: number | null) {
+  send({ t: 'drive', id, set, on, hold });
+  usePlay.setState((s) => ({ told: { ...s.told, [id]: { set, on, hold: hold === undefined ? s.told[id]?.hold ?? null : hold } } }));
 }
 
 /** Called every drawn frame by the viewport. Playing, the physics thread runs by itself; paused, holding a part moves the

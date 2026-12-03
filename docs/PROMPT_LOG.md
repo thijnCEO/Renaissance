@@ -1179,3 +1179,13 @@ nearly done; the inside / outside radius is the next step in this session.
 **Interpretation:** the visible wind must not slow Play down. So the lines are traced in the helper threads (never the
 physics thread), with each point's air in one closed-form pass instead of six, longer steps away from the model, and
 retraced only when the model has actually turned; the cost is measured before saying so.
+
+### 161
+> just finish visible wind. and camera locks. and held attitude. then deploy. no testing, usage getting low. also still super slow.
+
+(To the engine-track session, mid-way through the wind tunnel's second half.)
+
+**Interpretation:** cut the step down to the smoke lines, the camera locks and the held attitude; no drive-control panel, no
+hold-point choice; no more test runs; deploy. "Still super slow": Play is still too slow on his models; noted for the
+next engine step (Play speed is step 1 of the engine track), not addressed in this cut. The smoke mount is one line in
+the tools track's `LinesDrawn.tsx` (asked them first; no answer in time, so the owner's "finish and deploy" decided it).

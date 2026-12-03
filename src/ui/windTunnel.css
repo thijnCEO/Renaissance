@@ -19,3 +19,10 @@
 .tunnel-why p { font-size: 11.5px; line-height: 16px; color: var(--text-1); margin: 4px 0 0; }
 .tunnel-why b { font: 500 11.5px var(--font-mono); color: var(--instrument); }
 .tunnel-why .tunnel-axes-note { color: var(--text-3); font-size: 11px; }
+.tunnel-at { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tunnel-smoke { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.tunnel-key { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--text-2, #ABA294); font-size: 11px; }
+.tunnel-key i { display: inline-block; width: 10px; height: 2px; }
+.tunnel-key .slow { background: #B94A31; }
+.tunnel-key .mid { background: #ABA294; }
+.tunnel-key .fast { background: #5CC6B4; }

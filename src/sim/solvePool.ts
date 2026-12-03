@@ -7,6 +7,9 @@ import type { FlowSolver, PanelJob, PanelSet } from '../core/flow';
 import { solvePanels, trailingEdges, type PanelMesh, type PanelSolution, type Spin } from '../core/panel';
 import type { Vec3 } from '../core/math';
 import { panelsFor } from './airFaces';
+import { flowField } from '../core/flowField';
+import { modelBox, rake, trace, type SmokeLine } from '../core/streamlines';
+import type { SolvedAir } from './runtime';
 
 type Layout = ReturnType<typeof trailingEdges>;
 export interface SolveRequest {
@@ -16,14 +19,24 @@ export interface SolveRequest {
   mesh?: PanelMesh; verts?: Float64Array;
 }
 export interface PanelRequest { kind: 'panels'; job: number; panels: PanelJob }
-export type HelperRequest = SolveRequest | PanelRequest;
+/** the wind tunnel's smoke lines through every body's solved air (core/streamlines.ts); panels sent only when the helper
+ *  hasn't got them */
+export interface TraceRequest { kind: 'trace'; job: number; wind: Vec3; bodies: (Omit<SolvedAir, 'mesh'> & { mid: number; mesh?: PanelMesh })[] }
+export type HelperRequest = SolveRequest | PanelRequest | TraceRequest;
 export interface HelperReply {
   job: number; ms: number;
   s?: PanelSolution | null;
   p?: PanelSet | string | null;
   lay?: Layout | null;
+  lines?: SmokeLine[];
   /** the helper had dropped these panels: ask again with them */
   lost?: boolean;
+}
+
+/** Smoke lines through these bodies' air (in whichever thread this runs). */
+export function smoke(wind: Vec3, bodies: { mesh: PanelMesh; sol: PanelSolution; Q: Vec3; w: Vec3; q: SolvedAir['q']; com: Vec3 }[]): SmokeLine[] {
+  const placed = bodies.map((b) => ({ field: flowField(b.mesh, b.sol, b.Q, b.w), q: b.q, com: b.com }));
+  return placed.length ? trace(placed, wind, rake(modelBox(placed))) : [];
 }
 
 /** In a helper thread: the panels it was sent, kept with their body-on-body influences (half the cost of a solve, cached
@@ -31,12 +44,25 @@ export interface HelperReply {
 const meshes = new Map<number, { m: PanelMesh; verts: Float64Array }>();
 /** most bodies' panels one helper keeps (each up to ≈ 20 MB with its influences at 1600 panels) */
 const KEEP = 24;
+function keepMesh(id: number, m: PanelMesh, verts: Float64Array) {
+  if (meshes.has(id)) return;
+  meshes.set(id, { m, verts });
+  if (meshes.size > KEEP) meshes.delete(meshes.keys().next().value!);
+}
 export function answer(r: HelperRequest): HelperReply {
   const t = performance.now();
   if (r.kind === 'panels') {
     let p: HelperReply['p'] = null;
     try { p = panelsFor(r.panels); } catch { p = null; }
     return { job: r.job, p, ms: performance.now() - t };
+  }
+  if (r.kind === 'trace') {
+    for (const b of r.bodies) if (b.mesh) keepMesh(b.mid, b.mesh, new Float64Array(0));
+    const missing = r.bodies.some((b) => !meshes.has(b.mid));
+    if (missing) return { job: r.job, ms: 0, lost: true };
+    let lines: SmokeLine[] = [];
+    try { lines = smoke(r.wind, r.bodies.map((b) => ({ ...b, mesh: meshes.get(b.mid)!.m }))); } catch { lines = []; }
+    return { job: r.job, lines, ms: performance.now() - t };
   }
   if (r.mesh) {
     meshes.set(r.id, { m: r.mesh, verts: r.verts! });
@@ -56,13 +82,15 @@ export function answer(r: HelperRequest): HelperReply {
 export function transfers(r: HelperReply): Transferable[] {
   const out: Transferable[] = [];
   if (r.s) out.push(r.s.mu.buffer);
+  for (const l of r.lines ?? []) out.push(l.points.buffer, l.speed.buffer, l.time.buffer);
   return out;
 }
 
 type Job =
   | { kind: 'solve'; req: Omit<SolveRequest, 'job'>; m: PanelMesh; verts: Float64Array; done: (s: PanelSolution | null, ms: number) => void }
   | { kind: 'layout'; req: Omit<SolveRequest, 'job'>; m: PanelMesh; verts: Float64Array; done: (l: Layout | null) => void }
-  | { kind: 'panels'; req: Omit<PanelRequest, 'job'>; done: (p: PanelSet | string | null) => void };
+  | { kind: 'panels'; req: Omit<PanelRequest, 'job'>; done: (p: PanelSet | string | null) => void }
+  | { kind: 'trace'; wind: Vec3; bodies: SolvedAir[]; done: (lines: SmokeLine[], ms: number) => void };
 
 /** How many helpers: the machine's cores less two (the page, the Play thread), at least 1, at most 4. Why 4: each holds
  *  every moving body's influences (up to ≈ 20 MB each); past 4 the few bodies solving at once rarely use more. */
@@ -104,6 +132,11 @@ export class SolvePool implements FlowSolver {
   panels(job: PanelJob, done: (p: PanelSet | string | null) => void) {
     this.send({ kind: 'panels', req: { kind: 'panels', panels: job }, done });
   }
+  /** The wind tunnel's smoke lines, traced in a helper (about a second of work: never in the physics thread). */
+  trace(wind: Vec3, bodies: SolvedAir[], done: (lines: SmokeLine[], ms: number) => void) {
+    this.send({ kind: 'trace', wind, bodies, done });
+  }
+  private idOf(m: PanelMesh) { let id = this.ids.get(m); if (!id) this.ids.set(m, (id = this.next++)); return id; }
 
   /** a helper couldn't start or crashed: everything is worked out here again, as before (slower, never lost) */
   private broken = false;
@@ -113,6 +146,7 @@ export class SolvePool implements FlowSolver {
   }
   private here(j: Job) {
     if (j.kind === 'panels') { j.done(answer({ ...j.req, job: 0 }).p ?? null); return; }
+    if (j.kind === 'trace') { const t = performance.now(); let l: SmokeLine[] = []; try { l = smoke(j.wind, j.bodies); } catch { l = []; } j.done(l, performance.now() - t); return; }
     if (j.kind === 'layout') { let l: Layout | null = null; try { l = trailingEdges(j.m, j.req.dir, j.verts, j.req.spin); } catch { l = null; } j.done(l); return; }
     const t = performance.now();
     let s: PanelSolution | null = null;
@@ -123,7 +157,7 @@ export class SolvePool implements FlowSolver {
   private send(j: Job) {
     if (this.broken) { this.here(j); return; }
     if (!this.helpers.length) this.start();
-    const id = j.kind !== 'panels' ? j.req.id : -1;
+    const id = j.kind === 'solve' || j.kind === 'layout' ? j.req.id : -1;
     // least busy helper; among equals one that already holds this body's panels (its influences are worked out there)
     let best = 0;
     this.helpers.forEach((h, i) => {
@@ -132,7 +166,14 @@ export class SolvePool implements FlowSolver {
     });
     const h = this.helpers[best], job = this.job++;
     let req: HelperRequest;
-    if (j.kind !== 'panels') {
+    if (j.kind === 'trace') {
+      req = { kind: 'trace', job, wind: j.wind, bodies: j.bodies.map(({ mesh, ...b }) => {
+        const mid = this.idOf(mesh);
+        if (h.has.has(mid)) return { ...b, mid };
+        h.has.add(mid);
+        return { ...b, mid, mesh };
+      }) };
+    } else if (j.kind !== 'panels') {
       req = { ...j.req, job };
       if (!h.has.has(id)) { req.mesh = j.m; req.verts = j.verts; h.has.add(id); }
     } else req = { ...j.req, job };
@@ -147,6 +188,10 @@ export class SolvePool implements FlowSolver {
     if (!j) return;
     this.jobs.delete(r.job);
     if (j.kind === 'panels') { j.done(r.p ?? null); return; }
+    if (j.kind === 'trace') {
+      if (r.lost) { for (const b of j.bodies) h?.has.delete(this.idOf(b.mesh)); this.send(j); return; }
+      j.done(r.lines ?? [], r.ms); return;
+    }
     if (r.lost) { h?.has.delete(j.req.id); this.send(j); return; }
     if (j.kind === 'layout') { j.done(r.lay ?? null); return; }
     j.done(r.s ?? null, r.ms);

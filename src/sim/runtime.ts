@@ -18,7 +18,7 @@ import type { Vec3 } from '../core/math';
 import type { AirProps, AirLoad } from '../core/air';
 import { LineRun, type LineBody, type LineReading } from './lines';
 import { ChainRun, layOut, beadRadius, type ChainNode } from './chain';
-import { airAbout, attitudeOf, holdOf, inTunnelAxes, type TunnelReading, type TunnelSetup } from './windTunnel';
+import { airAbout, attitudeOf, holdOf, inTunnelAxes, turnFor, type TunnelReading, type TunnelSetup } from './windTunnel';
 
 type JoltModule = Awaited<ReturnType<typeof initJolt>>;
 let J: JoltModule | null = null;
@@ -110,7 +110,7 @@ export const SPRING_EXPLICIT = 0.5;
 
 type BodyID = InstanceType<JoltModule['BodyID']>;
 
-interface Drive { d: SimDevice; hinge: InstanceType<JoltModule['HingeConstraint']>; /** the pin's point in each body's own frame (m), for loops: how far the pin has opened */ pa: THREE.Vector3; pb: THREE.Vector3; inLoop: boolean; set: number; on: boolean; volts?: number; /** rad turned since the start */ turned: number; last: number; torque: number; speed: number; /** s standing still at full power */ stalled: number }
+interface Drive { d: SimDevice; hinge: InstanceType<JoltModule['HingeConstraint']>; /** the pin's point in each body's own frame (m), for loops: how far the pin has opened */ pa: THREE.Vector3; pb: THREE.Vector3; inLoop: boolean; set: number; on: boolean; volts?: number; /** rad turned since the start */ turned: number; last: number; torque: number; speed: number; /** s standing still at full power */ stalled: number; /** a motor told to hold its shaft at this angle, rad from where it started (the wind tunnel's Hold and Reset); null: it runs at `set` */ hold: number | null }
 /** rpm and degrees of the shaft relative to its housing; torque it gives (N·m), current (A); a bearing's load (N);
  *  a gyro chip's output about its X, Y, Z (°/s) and whether it is at the end of its range */
 /** a coil spring now: length (mm), push (N), all coils touching, pushed past what gives it a set */
@@ -559,10 +559,17 @@ export class Simulation {
     const com = (id: string) => new THREE.Vector3(...this.scene.bodies.find((b) => b.id === id)!.com);
     // bodies start unturned at their centre of mass, so a world point minus that centre is the point in the body's frame
     const pw = new THREE.Vector3(...P);
-    this.drives.set(d.id, { d, hinge: c, pa: pw.clone().sub(com(d.bodyA)), pb: pw.clone().sub(com(d.bodyB)), inLoop: false, set: d.device.on ? d.device.set : d.device.kind === 'servo' ? d.device.set : 0, on: d.device.on, volts: d.device.volts, turned: 0, last: 0, torque: 0, speed: 0, stalled: 0 });
+    this.drives.set(d.id, { d, hinge: c, pa: pw.clone().sub(com(d.bodyA)), pb: pw.clone().sub(com(d.bodyB)), inLoop: false, set: d.device.on ? d.device.set : d.device.kind === 'servo' ? d.device.set : 0, on: d.device.on, volts: d.device.volts, turned: 0, last: 0, torque: 0, speed: 0, stalled: 0, hold: null });
   }
-  /** Change what a motor or servo is told (see Device.set), or switch it on or off. */
-  drive(id: string, set: number, on: boolean) { const x = this.drives.get(id); if (x) { x.set = set; x.on = on; } }
+  /** Change what a motor or servo is told (see Device.set), or switch it on or off. `hold` (degrees from where it started)
+   *  makes a motor hold its shaft at that angle with its own torque, as a servo does (a winch holding its load, a rotor
+   *  parked); null lets it run at `set` again; left out, it stays as it was. */
+  drive(id: string, set: number, on: boolean, hold?: number | null) {
+    const x = this.drives.get(id);
+    if (!x) return;
+    x.set = set; x.on = on;
+    if (hold !== undefined) x.hold = hold === null ? null : (hold * Math.PI) / 180;
+  }
   private applyDrives(dt = this.step) {
     for (const x of this.drives.values()) {
       // impulses read back below are those of the previous step, which may have been a smaller one
@@ -589,6 +596,8 @@ export class Simulation {
       if (!x.on) { c.SetMotorState(J!.EMotorState_Off); c.SetMaxFrictionTorque(s.drag * K * K); x.torque = 0; continue; }
       let level = x.set;
       if (x.d.device.kind === 'servo') { const r = ((s.range ?? 90) * Math.PI) / 180, goal = Math.max(-r, Math.min(r, (x.set * Math.PI) / 180)); level = Math.max(-1, Math.min(1, (goal - x.turned) / SERVO_EASE)); }
+      // a motor holding an angle: the same law as a servo, with the motor's own torque (it sags under load as much as it must)
+      else if (x.hold !== null) level = Math.max(-1, Math.min(1, (x.hold - x.turned) / SERVO_EASE));
       const volts = x.volts ?? s.volts, T = Math.abs(motorTorque(s, w, level, volts));
       m.mMinTorqueLimit = -T * K * K; m.mMaxTorqueLimit = T * K * K;
       c.SetMotorState(J!.EMotorState_Velocity);
@@ -744,7 +753,23 @@ export class Simulation {
   holdInTunnel(setup: TunnelSetup): boolean {
     const h = holdOf(this.scene.bodies);
     if (!h) return false;
-    const Jm = J!, s = new Jm.SixDOFConstraintSettings(), P = h.point;
+    const Jm = J!, P = h.point;
+    // put the model at the attitude asked for, turned about the hold: every moving body together, so the joints between them
+    // stay as built (before the hold is made: a locked axis then holds this attitude)
+    const a = setup.at;
+    if (a && (a.roll || a.pitch || a.yaw)) {
+      const R = turnFor(a);
+      for (const b of this.scene.bodies) {
+        if (b.anchored) continue;
+        const id = this.bodies.get(b.id)!, p = this.bi.GetPosition(id), r = this.bi.GetRotation(id);
+        const x = new THREE.Vector3(p.GetX() / K - P[0], p.GetY() / K - P[1], p.GetZ() / K - P[2]).applyQuaternion(R);
+        const q = R.clone().multiply(new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()));
+        const pos = new Jm.RVec3((x.x + P[0]) * K, (x.y + P[1]) * K, (x.z + P[2]) * K), rot = new Jm.Quat(q.x, q.y, q.z, q.w);
+        this.bi.SetPositionAndRotation(id, pos, rot, Jm.EActivation_Activate);
+        Jm.destroy(pos); Jm.destroy(rot);
+      }
+    }
+    const s = new Jm.SixDOFConstraintSettings();
     s.mSpace = Jm.EConstraintSpace_WorldSpace;
     s.mPosition1 = s.mPosition2 = new Jm.RVec3(P[0] * K, P[1] * K, P[2] * K);
     // constraint axes = world axes: X along the wind (roll), Y up (yaw), Z across (pitch)
@@ -785,6 +810,27 @@ export class Simulation {
     const weight = this.scene.bodies.reduce((s, b) => s + (b.anchored ? 0 : b.mass), 0) * this.gravity;
     const v = t.setup.speed;
     return { ...inTunnelAxes(F, M), attitude: attitudeOf(this.bodyRotation(t.body)), weight, hold: t.point.map((x) => x * 1000) as Vec3, body: t.body, speed: v, q: 0.5 * (this.air?.rho ?? 0) * v * v };
+  }
+
+  /** Every moving body's solved air, placed in the world (the tunnel's smoke lines, core/streamlines.ts): its panels and
+   *  solution, the air it meets and its spin (its air frame), that frame's turn and its centre of mass. Bodies whose air is not
+   *  solved yet are asked for (in the helper threads) and left out until it is. */
+  solvedAir(): SolvedAir[] {
+    const out: SolvedAir[] = [];
+    if (!this.air) return out;
+    for (const b of this.scene.bodies) {
+      const flow = this.flows.get(b.id);
+      if (!flow || b.anchored) continue;
+      const id = this.bodies.get(b.id)!;
+      const r = this.bi.GetRotation(id), lv = this.bi.GetLinearVelocity(id), av = this.bi.GetAngularVelocity(id);
+      const q = new THREE.Quaternion(r.GetX(), r.GetY(), r.GetZ(), r.GetW()).multiply(b.airFrame ? new THREE.Quaternion(...b.airFrame) : new THREE.Quaternion());
+      const qi = q.clone().invert();
+      const toBody = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(qi).toArray() as Vec3;
+      const w = this.air.wind, Q = toBody(w[0] - lv.GetX() / K, w[1] - lv.GetY() / K, w[2] - lv.GetZ() / K), spin = toBody(av.GetX(), av.GetY(), av.GetZ());
+      const s = flow.solved(Q, spin);
+      if (s) out.push({ id: b.id, ...s, Q, w: spin, q: [q.x, q.y, q.z, q.w], com: this.bodyState(b.id).pos });
+    }
+    return out;
   }
 
   /** Advance by real time dt (s), at the given speed; fixed internal steps keep it stable and repeatable. */
@@ -1009,6 +1055,8 @@ export class Simulation {
   }
   /** Change the wind while running (m/s, world). */
   setWind(w: Vec3) { if (this.air) this.air = { ...this.air, wind: w }; }
+  /** Change the air while running (density kg/m³, viscosity Pa·s): a new altitude. Every body's next air update uses it. */
+  setAir(rho: number, mu: number) { if (this.air) this.air = { ...this.air, rho, mu }; }
 
   bodySpeed(bodyId: string): { lin: number; ang: number } {
     const id = this.bodies.get(bodyId)!;
@@ -1022,6 +1070,9 @@ export class Simulation {
     J!.destroy(this.listener);
   }
 }
+
+/** A body's solved air, placed in the world (Simulation.solvedAir). */
+export interface SolvedAir { id: string; mesh: import('../core/panel').PanelMesh; sol: import('../core/panel').PanelSolution; Q: Vec3; w: Vec3; q: [number, number, number, number]; com: Vec3 }
 
 /** Is this device part of a closed loop: are its two bodies still joined through the other devices without it? */
 export function inLoop(devices: SimDevice[], d: SimDevice): boolean {

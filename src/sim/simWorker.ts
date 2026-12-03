@@ -16,9 +16,10 @@ const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown 
 
 // flow solves run in helper threads (sim/solvePool.ts), so the physics never waits for one; where this browser can't
 // start a thread from a thread, they run here as before
+let pool: SolvePool | null = null;
 try {
-  if (typeof Worker !== 'undefined') setFlowSolver((new SolvePool(() => new Worker(new URL('./solveWorker.ts', import.meta.url), { type: 'module' }))));
-} catch { setFlowSolver(null); }
+  if (typeof Worker !== 'undefined') setFlowSolver((pool = new SolvePool(() => new Worker(new URL('./solveWorker.ts', import.meta.url), { type: 'module' }))));
+} catch { setFlowSolver(null); pool = null; }
 
 let sim: Simulation | null = null;
 let run = 0;
@@ -53,6 +54,7 @@ function step() {
   owed = Math.max(0, owed);
   spent += performance.now() - t0;
   if (performance.now() - lastPost >= POST_EVERY_MS) { sendPoses(sim, sim.time - postedAt, spent); postedAt = sim.time; spent = 0; lastPost = performance.now(); }
+  if (sim.tunnel) smoke(sim);
   // behind: straight on (after any message from the page); caught up: look again shortly
   later(owed > 1e-9 ? 0 : 4);
 }
@@ -60,6 +62,32 @@ function sendPoses(s: Simulation, did: number, ms: number) {
   const p = poses(s), h = s.handPoint();
   post({ t: 'poses', run, poses: p, time: s.time, did, ms, hand: h && s.hand ? { from: [h.x, h.y, h.z], force: s.hand.force } : null, drives: s.driveReadings(), lines: s.lines.length ? s.lineReadings() : [], springs: s.springs.length ? s.springReadings() : [], torsions: s.torsions.length ? s.torsionReadings() : [], tunnel: s.tunnelReading() }, [p.buffer]);
 }
+// ─── The wind tunnel's smoke (owner #139, #160 "keep it optimized") ─────────────────
+// Traced in a helper thread (about a second of work), never here. The lines' shape depends only on where the air comes
+// from, so they are traced again only when a body has turned more than SMOKE_TURN_DEG (or a spinning one's wind changed),
+// or when another body's air has been solved; a free model swinging in the wind gets new lines as fast as one helper makes them.
+let smokeBusy = false, smokeLooked = 0;
+let smokeLast: { ids: string; q: number[][]; wind: number; spins: boolean } | null = null;
+const SMOKE_LOOK_MS = 250, SMOKE_TURN_DEG = 1;
+function smoke(s: Simulation) {
+  const now = performance.now();
+  if (smokeBusy || !pool || now - smokeLooked < SMOKE_LOOK_MS) return;
+  smokeLooked = now;
+  const air = s.solvedAir();
+  if (!air.length) return;
+  const wind = s.tunnel!.setup.speed, ids = air.map((b) => b.id).join('|');
+  const spins = air.some((b) => Math.hypot(...b.w) > 0.1);
+  const turned = (a: number[], b: number[]) => (2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * 180) / Math.PI;
+  const L = smokeLast;
+  if (L && L.ids === ids && air.every((b, i) => turned(b.q, L.q[i]) < SMOKE_TURN_DEG) && !((spins || L.spins) && Math.abs(wind - L.wind) > 0.05 * L.wind)) return;
+  smokeBusy = true; smokeLast = { ids, q: air.map((b) => b.q), wind, spins };
+  const r = run;
+  pool.trace([wind, 0, 0], air, (lines, ms) => {
+    smokeBusy = false;
+    if (r === run) post({ t: 'smoke', run: r, lines, wind, ms }, lines.flatMap((l) => [l.points.buffer, l.speed.buffer, l.time.buffer]));
+  });
+}
+
 let held: { shape: string; project: import('../core/model').Project } | null = null;
 /** how long one 'advance' may take, ms: a model too heavy for real time then moves slowly but smoothly */
 const BUDGET_MS = 14;
@@ -75,7 +103,7 @@ function poses(s: Simulation): Float32Array {
 async function handle(m: ToWorker) {
   switch (m.t) {
     case 'play': {
-      run = m.run; running = false;
+      run = m.run; running = false; smokeLast = null; smokeBusy = false;
       sim?.dispose(); sim = null;
       post({ t: 'progress', run, text: 'Building the world…' });
       await Promise.all([initCuts({ wasmUrl: manifoldWasm }), initPhysics({ wasmUrl: joltWasm })]);
@@ -117,10 +145,11 @@ async function handle(m: ToWorker) {
     }
     case 'stop': running = false; break;
     case 'tunnelSpeed': sim?.setTunnelSpeed(m.speed); break;
+    case 'setAir': sim?.setAir(m.rho, m.mu); break;
     case 'grab': sim?.grab(m.part, m.point); break;
     case 'pull': sim?.pull(m.target); break;
     case 'release': sim?.release(); break;
-    case 'drive': sim?.drive(m.id, m.set, m.on); break;
+    case 'drive': sim?.drive(m.id, m.set, m.on, m.hold); break;
     case 'reset': running = false; sim?.dispose(); sim = null; break;
     case 'air': {
       await initCuts({ wasmUrl: manifoldWasm });

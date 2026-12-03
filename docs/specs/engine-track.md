@@ -92,7 +92,12 @@ and a note in `docs/SESSIONS.md` before changing a shared type.
    0.603 vs ρ ratio 0.601; 11 km +1.05 % over the ρ ratio (Reynolds); 2× wind → 4× ½ρv²; the stand's own push (Jolt
    lambdas) = −(air + weight) to 1 %, and its yaw moment = the readout's; a weathervane from parts, yaw free, settles
    downwind from 20° off (in the browser: overshoot to 35°, settles ≈ 20° ± 1.3°, 0.98× real time).
-   **Left (second half):** (a) the wind drawn: streamlines or smoke from the real flow (`core/flow.ts` panel velocities;
+   **Second half (owner #157, cut down by #161), done:** smoke lines from the solved air (`core/flowField.ts`,
+   `core/streamlines.ts`, traced in the helpers), camera locks (front, side, top, chase, `viewport/TunnelScene.tsx`),
+   held attitude (`TunnelSetup.at`), altitude while playing (`setAir`). Motor hold-at-angle in the engine only.
+   **Still left:** drive controls in the tunnel panel (reset / hold, using `drive(…, hold)`); choosing the hold point;
+   the plate's 0.42 N lift at 0° and negative drag at ±6° (air model). Not checked in a browser (owner #161: no testing).
+   **Was left (second half):** (a) the wind drawn: streamlines or smoke from the real flow (`core/flow.ts` panel velocities;
    `AirLoad.cp` is already there for a pressure tint); (b) drive controls in the tunnel: servos, motors, rotors, winches,
    each with "reset" and "hold at angle", surfaces moving only through them (Play's `DriveControls` already drive them;
    the tunnel needs its own place for them and "hold at angle"); (c) camera locks: front, side, top, chase; (d) set the

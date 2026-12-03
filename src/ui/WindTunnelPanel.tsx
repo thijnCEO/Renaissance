@@ -5,7 +5,8 @@
 
 import { useState, type ReactNode } from 'react';
 import { useStore } from '../app/store';
-import { usePlay, useTunnel } from '../sim/controller';
+import { usePlay, useSmoke, useTunnel, type TunnelView } from '../sim/controller';
+import { smokeSlowdown } from '../viewport/TunnelScene';
 import { worldOf } from '../kernel/world';
 import { useKernel } from '../app/derived';
 import type { TunnelReading } from '../sim/windTunnel';
@@ -49,6 +50,39 @@ export function WindTunnelPanel() {
   );
 }
 
+function SmokeAndView({ playing }: { playing: boolean }) {
+  const t = useTunnel();
+  const { lines, wind, ms } = useSmoke();
+  const views: [TunnelView, string, string][] = [
+    ['free', 'Free', 'Orbit the camera as usual'],
+    ['front', 'Front', 'Locked: from ahead, looking down the wind at the nose'],
+    ['side', 'Side', 'Locked: from the side, nose on the left, wind blowing left to right'],
+    ['top', 'Top', 'Locked: from above'],
+    ['chase', 'Chase', 'Locked behind the model, turning with it'],
+  ];
+  const slow = smokeSlowdown(lines, wind);
+  return (
+    <>
+      <div className="tunnel-axes" role="group" aria-label="Camera">
+        <span>Camera</span>
+        {views.map(([v, label, hint]) => (
+          <button key={v} className={`chip ${t.view === v ? 'on' : ''}`} aria-pressed={t.view === v} title={hint} onClick={() => t.set({ view: v })}>{label}</button>
+        ))}
+      </div>
+      <label className="tunnel-smoke" title="Smoke lines: where the air goes round the model, traced through the same solved air that pushes on it">
+        <input type="checkbox" checked={t.smoke} onChange={(e) => t.set({ smoke: e.target.checked })} /> Smoke
+        {t.smoke && <span className="tunnel-key"><i className="slow" />slower <i className="mid" />wind <i className="fast" />faster</span>}
+      </label>
+      {t.smoke && playing && (
+        <p className="tunnel-hint">
+          {lines ? <>Puffs slowed {fixed(slow, 2)}× so you can follow them. Lines traced in {fixed(ms / 1000, 2)} s, beside the physics. </> : <>Working out the smoke… </>}
+          The lines follow the attached air: where real air tears away behind a blunt shape, they still close in behind it.
+        </p>
+      )}
+    </>
+  );
+}
+
 function Settings({ playing }: { playing: boolean }) {
   const t = useTunnel();
   const project = useStore((s) => s.project);
@@ -64,16 +98,24 @@ function Settings({ playing }: { playing: boolean }) {
     <div className="tunnel-settings">
       <NumberField label="Wind" unit="m/s" min={0} value={t.speed} onChange={(v) => t.set({ speed: v })} title={`${fixed(t.speed * 3.6, 3)} km/h. Changes right away, also while playing.`} />
       {usesAltitude
-        ? <NumberField label="Altitude" unit="m" min={-600} step={100} value={project.environment.altitude} onChange={(v) => setEnvironment({ altitude: v })} title="Sets the air: density, temperature and pressure of the standard atmosphere at this height (World tab). Takes effect at the next Play." />
+        ? <NumberField label="Altitude" unit="m" min={-600} step={100} value={project.environment.altitude} onChange={(v) => setEnvironment({ altitude: v })} title="Sets the air: density, temperature and pressure of the standard atmosphere at this height (World tab). Changes right away, also while playing." />
         : <p className="tunnel-hint">Air: {world.preset} (World tab). Altitude applies on Earth and Mars.</p>}
       <div className="tunnel-axes" role="group" aria-label="Free to turn">
         <span>Free to turn</span>
         {axes.map(([k, label, hint]) => (
-          <button key={k} className={`chip ${t.free[k] ? 'on' : ''}`} aria-pressed={t.free[k]} title={`${hint}. ${t.free[k] ? 'Free: the air may turn it.' : 'Locked where you built it.'}`}
+          <button key={k} className={`chip ${t.free[k] ? 'on' : ''}`} aria-pressed={t.free[k]} title={`${hint}. ${t.free[k] ? 'Free: the air may turn it.' : 'Locked at the angle below.'}`}
             onClick={() => t.set({ free: { ...t.free, [k]: !t.free[k] } })}>{label}</button>
         ))}
       </div>
-      {playing && <p className="tunnel-hint">Freeing or locking an axis, or a new altitude, takes effect when you Reset and Play again.</p>}
+      <div className="tunnel-at" role="group" aria-label="Held at">
+        {axes.map(([k, label, hint]) => (
+          <NumberField key={k} label={label} unit="°" min={-180} step={1} value={t.at?.[k] ?? 0}
+            onChange={(v) => t.set({ at: { roll: 0, pitch: 0, yaw: 0, ...t.at, [k]: v } })}
+            title={`${hint}, from how you built it. Locked: held at this angle. Free: starts here. + = ${k === 'roll' ? 'right wing down' : k === 'pitch' ? 'nose up' : 'nose right'}.`} />
+        ))}
+      </div>
+      {playing && <p className="tunnel-hint">Freeing or locking an axis, or a new angle, takes effect when you Reset and Play again.</p>}
+      <SmokeAndView playing={playing} />
       <div className="tunnel-air">
         <KStat label="Air density" entity="world" k="rho" />
         <KStat label="Temperature" entity="world" k="T" />

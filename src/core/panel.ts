@@ -423,6 +423,8 @@ export interface PanelSolution {
   dead?: DeadAir[];
   wakes: WakeEdge[];
   dir: Vec3;
+  /** the spin the wakes were laid for (absent = none) and the sheets' length, m: to rebuild them (core/flowField.ts) */
+  spin?: Spin; wakeLength?: number;
 }
 
 /** A wake triangle farther than this many times its own size from a panel counts as a point there. */
@@ -471,6 +473,33 @@ export function jumpOffset(m: PanelMesh, w: WakeEdge, ties: [number, number, num
   return [0, 1, 2, 3, 4, 5].map((k) => { const b = basis(k, x, y, z); return b[0] * (u[0] - d[0]) + b[1] * (u[1] - d[1]) + b[2] * (u[2] - d[2]); });
 }
 
+/** One trailing edge's wake: a doublet sheet that follows the air from each end of the edge (a spiral behind a spinning
+ *  part), as triangles: corners (9 per triangle), and per triangle its centre, area × normal and the squared distance beyond
+ *  which it counts as a point (7 per triangle). */
+export function wakeSheet(m: PanelMesh, w: WakeEdge, dir: Vec3, spin: Spin, L: number, traces: Map<string, Vec3[]>): { wt: Float64Array; wc: Float64Array; nt: number } {
+  // the sheet follows the air from each end of the edge (a spiral behind a spinning part); order the edge
+  // like the upstream-side panel winds it, so the sheet's normal continues that panel's
+  // the two lines can need different numbers of steps to get downstream: use the common traced part of
+  // both, then carry on straight to the far end
+  const l0 = wakeLine(w.v0, dir, spin, m, traces), l1 = wakeLine(w.v1, dir, spin, m, traces);
+  const k = Math.min(l0.length, l1.length);
+  const far = (p: Vec3): Vec3 => [p[0] + dir[0] * L, p[1] + dir[1] * L, p[2] + dir[2] * L];
+  const t0 = [...l0.slice(0, k), far(l0[k - 1])], t1 = [...l1.slice(0, k), far(l1[k - 1])];
+  const tris: Vec3[][] = [];
+  for (let j = 0; j + 1 < t0.length; j++) tris.push([t1[j], t0[j], t0[j + 1]], [t1[j], t0[j + 1], t1[j + 1]]);
+  // per wake triangle: corners, centre, area × normal, and its size² (for the far-field shortcut)
+  const nt = tris.length, wt = new Float64Array(9 * nt), wc = new Float64Array(7 * nt);
+  tris.forEach((t, q) => {
+    wt.set(t[0], 9 * q); wt.set(t[1], 9 * q + 3); wt.set(t[2], 9 * q + 6);
+    const ux = t[1][0] - t[0][0], uy = t[1][1] - t[0][1], uz = t[1][2] - t[0][2], vx = t[2][0] - t[0][0], vy = t[2][1] - t[0][1], vz = t[2][2] - t[0][2];
+    const o = 7 * q;
+    wc[o] = (t[0][0] + t[1][0] + t[2][0]) / 3; wc[o + 1] = (t[0][1] + t[1][1] + t[2][1]) / 3; wc[o + 2] = (t[0][2] + t[1][2] + t[2][2]) / 3;
+    wc[o + 3] = (uy * vz - uz * vy) / 2; wc[o + 4] = (uz * vx - ux * vz) / 2; wc[o + 5] = (ux * vy - uy * vx) / 2;
+    wc[o + 6] = FAR_FIELD ** 2 * Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2);
+  });
+  return { wt, wc, nt };
+}
+
 /**
  * Solve the six basis flows for one wake layout (air arriving along `dir`, body frame).
  * Cost: N² influence terms + N³/3 for the factorisation — done once per layout, not per step.
@@ -485,26 +514,7 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
   const L = wakeLength ?? 30 * m.size;
   const traces = new Map<string, Vec3[]>();
   for (const w of wakes) {
-    // the sheet follows the air from each end of the edge (a spiral behind a spinning part); order the edge
-    // like the upstream-side panel winds it, so the sheet's normal continues that panel's
-    // the two lines can need different numbers of steps to get downstream: use the common traced part of
-    // both, then carry on straight to the far end
-    const l0 = wakeLine(w.v0, dir, spin, m, traces), l1 = wakeLine(w.v1, dir, spin, m, traces);
-    const k = Math.min(l0.length, l1.length);
-    const far = (p: Vec3): Vec3 => [p[0] + dir[0] * L, p[1] + dir[1] * L, p[2] + dir[2] * L];
-    const t0 = [...l0.slice(0, k), far(l0[k - 1])], t1 = [...l1.slice(0, k), far(l1[k - 1])];
-    const tris: Vec3[][] = [];
-    for (let j = 0; j + 1 < t0.length; j++) tris.push([t1[j], t0[j], t0[j + 1]], [t1[j], t0[j + 1], t1[j + 1]]);
-    // per wake triangle: corners, centre, area × normal, and its size² (for the far-field shortcut)
-    const nt = tris.length, wt = new Float64Array(9 * nt), wc = new Float64Array(7 * nt);
-    tris.forEach((t, q) => {
-      wt.set(t[0], 9 * q); wt.set(t[1], 9 * q + 3); wt.set(t[2], 9 * q + 6);
-      const ux = t[1][0] - t[0][0], uy = t[1][1] - t[0][1], uz = t[1][2] - t[0][2], vx = t[2][0] - t[0][0], vy = t[2][1] - t[0][1], vz = t[2][2] - t[0][2];
-      const o = 7 * q;
-      wc[o] = (t[0][0] + t[1][0] + t[2][0]) / 3; wc[o + 1] = (t[0][1] + t[1][1] + t[2][1]) / 3; wc[o + 2] = (t[0][2] + t[1][2] + t[2][2]) / 3;
-      wc[o + 3] = (uy * vz - uz * vy) / 2; wc[o + 4] = (uz * vx - ux * vz) / 2; wc[o + 5] = (ux * vy - uy * vx) / 2;
-      wc[o + 6] = FAR_FIELD ** 2 * Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2);
-    });
+    const { wt, wc, nt } = wakeSheet(m, w, dir, spin, L, traces);
     // The wake carries the jump in potential across the edge. It is read from the middles of the panels above and
     // below, which lie at different distances from the edge; the oncoming air alone makes a difference between two
     // such places, and that is no jump. Take it out (Morino & Kuo 1974). On irregular panels it was up to a fifth of
@@ -540,7 +550,7 @@ export function solvePanels(m: PanelMesh, verts: Float64Array, dir: Vec3, wakeLe
   const piv = luFactor(A, N);
   const mu = new Float64Array(6 * N);
   for (let k = 0; k < 6; k++) { luSolve(A, N, piv, rhs[k]); mu.set(rhs[k], k * N); }
-  return { mu, wakes, dir, ties, dead };
+  return { mu, wakes, dir, ties, dead, spin, wakeLength: L };
 }
 
 // ─── From potential to surface speed ─────────────────────────────────────

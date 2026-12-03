@@ -1048,3 +1048,11 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > properly read the recent messages. also my prompts. what it did, what it tried, etc.
 
 **Interpretation:** stop the sprawl. Read what really happened (the session links can't be opened from here: they need a signed-in browser, 403; so the record is this log #49–#144, `HANDOFF.md` §0, `docs/SESSIONS.md`, the handoffs and the commits), then fold *everything* still open into exactly two sessions: one larger, one smaller. **Outcome:** engine track (larger: Play speed first, as #139 asked → wind tunnel #139 → line-engine faults + roll-out drone → structures in Play #69/#70 → air separation/ducts → heat #58 → remaining components) and tools track (smaller: section lines any direction #113/#142, asked twice and never built → loose lines in the app #136 → placing/checker gaps → clearance readout → pull-out/loop cuts → showcase gaps). Specs `docs/specs/engine-track.md`, `docs/specs/tools-track.md`; handoffs in `docs/handoffs/2026-12-03-*-track.md`; each track owns its files, neither starts sessions.
+
+### 147
+> also depends on who does it, you orchestrate, but when i said i want draggable sections (with the ring example). like also what part is hollow etc etc.
+
+### 148
+> like treat sections as their own thing when seperated
+
+**Interpretation:** the orchestrator decides which track does it: the tools track. Back to #88 (the ring example: a section line at the base of the outer ring, flare it, turn a section into a cone, still one part). Once a part is split, each section should act like a thing of its own: select it in the viewport, drag its own handles (end radius or rectangle, length), give it its own hollow / wall / open end, and see which part is hollow. The part stays one object (one body, one material). **Outcome:** tools-track plan step 1 extended (`docs/specs/tools-track.md`) and listed in its handoff; material per section assumed no (open question in the spec).

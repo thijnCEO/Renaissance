@@ -11,14 +11,27 @@ This is the smaller of the owner's two sessions (#145). It owns building, editin
 
 > and i think i already mentioned it but rotate line cutting axis/angle (#142)
 
+> if i extend a cylinder i want to set a line basically to 'cut' it. in this case at the base of the outer ring. and then be
+> able to expand diameter. basically still being 1 object but with a flared kinda base. […] lets say i now have an expanded
+> radius of it and extend it so its like 20mm thick. still 1 part. still have the same 'section' selected. how do i get
+> that to be a cone for example? (#88)
+
+> also depends on who does it, you orchestrate, but when i said i want draggable sections (with the ring example). like
+> also what part is hollow etc etc. (#147)
+
+> like treat sections as their own thing when seperated (#148)
+
 > same with lines btw. independently placed should be possible (#136)
 
 > Add a point / cut line / circle on a surface and drag it out into a new structure (pull-out tool); loop cuts 5 cm left
 > and right of the middle of a tube → drag that section out into a hump (owner's idea #12, `docs/HANDOFF_PROMPT.md`)
 
 ## Facts (found already, with where)
-- Section lines exist on round parts and boxes, but only across the part's length (`#101`, `#102`; session 7). #113 and
-  #142 were queued twice and never built.
+- Section lines exist on round parts (`turned`, `core/turned.ts`) and boxes (`stacked`, `core/stacked.ts`; shared
+  `core/sections.ts`, UI `ui/Sections.tsx`, `viewport/SectionLines.tsx`, handles in `ResizeHandles.tsx`; session 7). But
+  only across the part's length (#113/#142 queued twice, never built). Each section has its own radii/rectangles, set by
+  typing in the Inspector. **Hollow/wall is one setting for the whole part**, and a section can't be picked or dragged
+  in the viewport on its own (#147/#148).
 - Loose lines: the engine is done (`src/sim/chain.ts`, `LineEnd.free`, `Line.lay`; 19fc089). Not done: placing a line
   on its own, tying and untying its ends, grabbing a loose end in Play (HANDOFF §0, "Line-engine session").
 - Placing (#143) is done. Gaps (HANDOFF §0, "Placing session"): snapping can push the new part into a neighbour
@@ -44,8 +57,23 @@ before changing a shared type. `Line`/`LineEnd` types: the engine track owns the
 `npm install && npm test`; a real-mouse browser check for every tool (`docs/bench/ui-*.cjs` patterns); ship each
 finished step with `scripts/ship.sh "message"`.
 
+## Open questions
+- Material per section? Assumed **no**: one part = one material (it is one printed/turned object). Ask the owner
+  if a section ever needs another material: that's a separate part fused to it.
+
 ## Plan (mark done here)
-1. **Section lines in any direction (#113, #142), for every shape.** The line's direction follows the side you look
+1. **Sections as their own things (#88, #147, #148) + section lines in any direction (#113, #142), for every shape.**
+   Once a part is split, each section behaves like a thing of its own while the part stays one object (one body, one
+   material, fused):
+   - Click a section in the viewport to select it (outlined; the Inspector shows that section).
+   - Drag its own handles: its end radius or rectangle at either cut (flare it, the ring example), its length. Turn it
+     into a cone by dragging one end. Neighbours stay joined at the shared cut.
+   - Each section has its own **hollow / wall thickness / open or closed end**. "What part is hollow" is shown on the
+     part (section view and Inspector).
+   - Saw a section off into its own part (exists: `sawOff`), and join sections back.
+   - Mass, centre of mass, collisions, cuts, warps and air all follow each section's real geometry. Test with known
+     volumes: a hollow section next to a solid one, a flared section.
+   Then the direction: The line's direction follows the side you look
    from: face-on, a line across a round face halves it into two half-circles. Its angle can be turned (typed or
    dragged), and it snaps where other parts begin and end. Each section keeps working with cuts, warps, mass, collisions
    and air.

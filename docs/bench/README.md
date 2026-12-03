@@ -12,6 +12,9 @@ mouse and keyboard. Both use the installed Chrome on the real graphics chip, aga
 The built site (faster than development): `npm run build && npx vite preview --port 4179`, then
 `node bench.mjs 'http://localhost:4179/#bench'`.
 
+Editing speed with many parts that touch (the owner's 50-ball bearing, #152): `node bearing.mjs 'http://localhost:4179/#bench'`
+(select, rename, hide, drag steps and frames, a real mouse drag of the group and of one ball, collision check, hitches).
+
 Play speed on the complex builds (engine track; six examples, 15 s each, simulated ÷ wall time):
 `node docs/bench/play-speed.mjs http://localhost:4179`. The same in any browser, nothing to install: open the app with
 `#speed` after the address. Play's controls with the physics running by itself: `node docs/bench/ui-play-run.mjs http://localhost:4179`.

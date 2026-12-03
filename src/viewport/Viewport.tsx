@@ -537,12 +537,26 @@ function selectionBox(project: Project, ids: string[]): THREE.Box3 {
   const parts = new Set<string>();
   const visit = (id: string) => { const n = project.nodes[id]; if (n?.type === 'part' && !n.cutFrom) parts.add(id); for (const c of project.children[id] ?? []) visit(c); };
   ids.forEach(visit);
+  const one = new THREE.Box3();
   for (const id of parts) {
-    const g = partGeometry(project, project.nodes[id] as Part), m = worldMatrix(project, id), pos = g.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m));
+    const g = partGeometry(project, project.nodes[id] as Part), m = worldMatrix(project, id), e = m.elements;
+    // the corners of the shape turned (the matrix without its shift), remembered per shape and turn: moving
+    // something only shifts this box, so dragging 50 balls no longer walks every corner of every ball each step
+    const turn = [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]].join(',');
+    const byTurn = turnedBoxes.get(g) ?? turnedBoxes.set(g, new Map()).get(g)!;
+    let local = byTurn.get(turn);
+    if (!local) {
+      const R = new THREE.Matrix4().copy(m).setPosition(0, 0, 0), pos = g.getAttribute('position');
+      local = new THREE.Box3();
+      for (let i = 0; i < pos.count; i++) local.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(R));
+      if (byTurn.size > 256) byTurn.clear();
+      byTurn.set(turn, local);
+    }
+    box.union(one.copy(local).translate(v.set(e[12], e[13], e[14])));
   }
   return box;
 }
+const turnedBoxes = new WeakMap<THREE.BufferGeometry, Map<string, THREE.Box3>>();
 
 /** The engineering CG symbol: quartered sphere, screen-constant 14 px, with a plumb line to the ground. */
 function CenterOfMassMarker({ position, groundY }: { position: Vec3; groundY: number }) {

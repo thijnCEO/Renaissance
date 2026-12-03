@@ -22,7 +22,7 @@ other sessions. Don't touch the engine track's files.
   the 1 kg weight that the 1.2 kg one pulls up over the post, so it goes slack (0 N); the check expects a pull.
 
 ## Next step
-**Plan step 0 first (owner #152, #156): editing speed outside Play** — moving a ~50-ball bearing built from parts is
-"impossible". Measure on the owner's Mac in real Chrome, fix the biggest cost, measure again (details in the spec).
-Ship it with `scripts/ship.sh`, then stop and hand off. Step 3 (placing contact stop, round parts on slanted faces,
-coplanar-faces false alarm) waits for a later session.
+Step 0 (editing speed, #152/#156) is done (HANDOFF §0, "Tools track, local"). **Next (owner #158/#159): inside and
+outside radius, each on its own** (spec step 0b). Then step 3 (placing contact stop, round parts on slanted faces,
+coplanar-faces false alarm). The tools track runs in the owner's `~/Projects/Renaissance`, shared with the engine track:
+commit only your own files by path, never `git add -A` or `scripts/ship.sh`.

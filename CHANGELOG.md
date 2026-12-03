@@ -2,6 +2,14 @@
 
 All notable changes to Renaissance. Newest first. Dates are 2026.
 
+## [Unreleased] — 2026-12-03 (tools track step 0: editing speed with many touching parts, #152 / #156)
+- **Moving a ball bearing made of 50 separate balls is quick again.** Measured in Chrome on the owner's Mac (built site), the owner's case rebuilt: two steel rings, 50 balls of Ø9.8 mm / 3.879 g each touching both rings, grouped, inside a tube with four other parts. Same machine, before → after:
+  - dragging the whole bearing by the arrow (40 small moves): **31 s (290 s while the machine was busy) → 2.2 s**, longest frozen moment **17 s → 0.1 s**; each move 25 → 15 ms, each drawn frame 17 ms (p95 26 ms);
+  - selecting a ball 344 → 21 ms; rename and hide 33 → 6 ms.
+- **Why it was slow:** after every pause in a drag, the Connect panel asks "what touches what?". Each ball lies inside Body A's box, so for every ball the app searched for the closest point between the ball (6 912 small triangles) and the tube, though the tube's wall is 45 mm away: 0.26 s per ball, 13.6 s each time.
+- **What changed (answers stay the same):** a spot of one part closer than 0.5 mm to another must lie in that part's box grown by 0.5 mm; if no triangle reaches into it, they can't touch, and that is checked quickly with the parts' box trees. The remaining search stops looking beyond 0.5 mm. Checked against the old answers on every example and the bearing (748 touching pairs, all the same) except one, where the old one was wrong: the roll-out's two winch drums, ends 1 mm apart, were reported as touching. The overall size shown for a selection now shifts its box when things move instead of re-walking every corner (same box).
+- Tests: `src/viewport/bearingSpeed.test.ts`. Still there: about 0.7 s once, the first time the bearing is selected (each ball measured against both rings for the first time); about 0.1–0.2 s after letting go of one ball (the check whether it is sunk into the ring, an exact solid overlap).
+
 ## [Unreleased] — 2026-12-03 (engine track: wind tunnel, first half, #139 / #156)
 - **Wind tunnel.** In the Play bar, tick **Wind tunnel**, then Play. The model is held at one point (its centre of mass) by a joint that lets nothing slide; the wind blows at its nose (the −X end), and there is no floor to knock against. A panel (top right) sets:
   - **Wind** speed (changes right away, also while playing);

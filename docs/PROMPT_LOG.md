@@ -1151,3 +1151,22 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 controls in the tunnel (servos, motors, rotors, winches, each with reset and hold at an angle), the camera locked to
 front, side, top and chase; plus the smaller gaps found in the first half (a locked axis held at a chosen angle, altitude
 changing while playing). Measure against known answers, check in the built site, ship, stop.
+
+### 158
+> also maybe an outside and inside radius maker for circles and such. see my ball bearing. i want to make outside radius wider while preserving inside radius.
+>
+> [screenshot: his ball bearing, balls in a ring race, seen in the viewport]
+
+(To the tools-track session, while it worked on step 0, editing speed.)
+
+**Interpretation:** for round parts (tubes, rings), set the outside radius and the inside radius each on its own: widening
+the outside keeps the bore where it is (the wall gets thicker), and the other way round. Today a hollow part has one
+radius (outside) and one wall, so widening it moves the inside too.
+
+### 159
+> i can also just tweak regular radius of course. can you put priority on that>
+
+**Interpretation:** "that" = the inside / outside radius (#158). Changing the plain radius already works; he wants the
+inside-and-outside one next, before other tools-track work. **Outcome:** step 0 (editing speed) shipped first, as it was
+nearly done; the inside / outside radius is the next step in this session.
+

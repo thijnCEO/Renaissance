@@ -64,7 +64,7 @@ finished step with `scripts/ship.sh "message"`.
 - ~~Material per section?~~ **Answered (#149): no** — one part = one material. Another material = a separate part.
 
 ## Plan (mark done here)
-0. **FIRST, the owner's priority (#152, #156): moving and editing must be fast, outside Play.** The owner builds a ball
+0. **Done (tools track, local, 2026-12-03; numbers in HANDOFF §0).** **FIRST, the owner's priority (#152, #156): moving and editing must be fast, outside Play.** The owner builds a ball
    bearing from separate parts (a group "Ball Bearing" of about 50 Sphere parts, 3.879 g each, ≈ 310 mm ring, inside a
    build with Nose Dome, Body A, Inlet Cone, Inlet Frame) and finds moving it "impossible". Play speed is the engine
    track's and already had a round; this step is editing only: drag, turn, resize, select, rename, hide, copy, the
@@ -81,6 +81,9 @@ finished step with `scripts/ship.sh "message"`.
      `kernel/` while this runs).
    - **When this step is shipped: stop and hand off** (owner #156: other goals can end halfway; his usage is short).
 - **Step 1, done so far (tools track, 2026-12-03):** section lines in any direction (#113/#142): placing from the view, [ ] turn, typed angle, drag handles, on every shape, each section's length / sizes across / delete / saw off, real solid (`core/sectionsAny.ts`, `core/cuts.ts`). Then (same day): sections as their own things (#147/#148): pick by clicking (tinted), its own handles (each end's radius / sizes alone → cone or taper, its length), its own hollow / wall / open or closed ends shown in the side view; guides while resizing (#149) from the other parts' real surfaces and ends, snap + guide line + "meets X" / gap, ⌘ free; gizmo and size labels of reshaped parts. Dragging one end of a section makes a step to its neighbour (they stay one fused part); the whole-part handle at a line still moves both. **Step 1 done** except handles on a picked section of an any-direction set (panel fields only). Next: step 2.
+0b. **NEXT, the owner's priority (#158, #159): inside and outside radius, each on its own**, for round parts (tubes,
+   rings, hollow cylinders and cones, …): widen the outside and the bore stays (the wall thickens), or the other way
+   round. Typed in the Inspector and dragged with the handles; mass, collisions, cuts and Play follow the real shape.
 1. **Sections as their own things (#88, #147, #148) + section lines in any direction (#113, #142), for every shape.**
    Once a part is split, each section behaves like a thing of its own while the part stays one object (one body, one
    material, fused):

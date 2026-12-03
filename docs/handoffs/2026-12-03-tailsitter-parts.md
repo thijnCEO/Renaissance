@@ -1,5 +1,7 @@
 # Handoff: the roll-out tail-sitter from parts (2026-12-03, after session 10)
 
+> Superseded: done in session 11. Next: `docs/handoffs/2026-12-03-rollout-by-line.md`.
+
 ## Frame
 Renaissance: things work only through physics, shapes, connections and materials (`CLAUDE.md`). The owner (no physics
 background) wants a roll-out tail-sitter: curved wing segments wrapped round the body roll out, driven by lines from the body,

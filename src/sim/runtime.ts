@@ -44,6 +44,14 @@ export const CONTACT_ACCURACY_MM = 0.1;
 /** Contact tolerances, mm. Slop: overlap the solver leaves alone (Jolt's default, 0.02 m, is sized for
  *  metre-big objects — as big as a whole hinge). Speculative distance: how far ahead contacts are predicted. */
 const SLOP_MM = 0.02, SPECULATIVE_MM = 0.5;
+/** A moving part gets the engine's continuous collision check (a sweep along its path, so it can't pass through something
+ *  thin between two steps) only while it travels more than this share of SPECULATIVE_MM in one step. Why: closer than
+ *  SPECULATIVE_MM the engine already predicts the contact before the surfaces meet, so a slower part can't pass through
+ *  anything; the sweep is then pure cost. Measured (engine track, src/bench/play.bench.test.ts): the engine sweeps a part
+ *  whenever it moves more than ¾ of its thinnest collision piece per step, and one sliver of a cut or curved part
+ *  (0.03–0.09 mm) made that every part moving faster than ≈ 0.1 m/s: the roll-out drone's steps cost 2.2 ms instead of
+ *  0.53 ms. ½ leaves room for a part that speeds up within a step. */
+export const SWEEP_FROM = 0.5;
 /** Below this sliding speed at a contact, surfaces count as stuck and static friction applies; above it,
  *  kinetic friction (usually lower). Why 10 mm/s: when the engine asks, one step of gravity has already
  *  been added to the speeds (up to 9.8 m/s² × 1/1920 s ≈ 5 mm/s), so a part resting on a slope must not
@@ -181,6 +189,7 @@ export class Simulation {
     L.OnContactRemoved = () => {};
     ps.SetContactListener(L);
 
+    this.hasFloor = opts.ground;
     if (opts.ground) {
       const box = new J.BoxShapeSettings(new J.Vec3(200 * K, 0.05 * K, 200 * K), 0);
       const cs = new J.BodyCreationSettings(box.Create().Get(), new J.RVec3(0, (scene.groundY - 0.05) * K, 0), new J.Quat(0, 0, 0, 1), J.EMotionType_Static, 0);
@@ -344,7 +353,7 @@ export class Simulation {
       cs.mAllowedDOFs = Jm.EAllowedDOFs_TranslationX | Jm.EAllowedDOFs_TranslationY | Jm.EAllowedDOFs_TranslationZ;
       cs.mOverrideMassProperties = Jm.EOverrideMassProperties_CalculateInertia; cs.mMassPropertiesOverride.mMass = m;
       cs.mFriction = spec.mu.static; cs.mRestitution = 0;
-      cs.mMotionQuality = Jm.EMotionQuality_LinearCast; cs.mAllowSleeping = false;
+      cs.mMotionQuality = Jm.EMotionQuality_Discrete; cs.mAllowSleeping = false;   // swept only while fast (SWEEP_FROM)
       cs.mLinearDamping = 0; cs.mAngularDamping = 0; cs.mMaxLinearVelocity = 500 * K;
       const body = this.bi.CreateBody(cs);
       this.bi.AddBody(body.GetID(), Jm.EActivation_Activate);
@@ -481,7 +490,7 @@ export class Simulation {
     const dyn = !b.anchored;
     const cs = new Jm.BodyCreationSettings(shape, new Jm.RVec3(b.com[0] * K, b.com[1] * K, b.com[2] * K), new Jm.Quat(0, 0, 0, 1), dyn ? Jm.EMotionType_Dynamic : Jm.EMotionType_Static, dyn ? 1 : 0);
     cs.mFriction = friction; cs.mRestitution = restitution;
-    cs.mMotionQuality = Jm.EMotionQuality_LinearCast;   // continuous collision: fast parts can't tunnel
+    cs.mMotionQuality = Jm.EMotionQuality_Discrete;   // continuous collision only while fast enough to need it (sweepFast)
     cs.mAllowSleeping = false;
     cs.mMaxLinearVelocity = 500 * K;
     // Jolt's default cap is 15π rad/s (450 rpm): it silently clipped every faster spin (a turbine, a fan,
@@ -736,13 +745,14 @@ export class Simulation {
       if (this.springs.length) this.pushSprings();
       if (this.torsions.length) this.twistSprings(this.step / this.finer);
       if (this.stepCount % 16 === 1) this.finer = this.finerSteps();
-      if (this.finer === 1) { if (this.lines.length) this.stepLines(this.step); this.jolt.Step(this.step, 1); if (this.lines.length) this.afterLines(this.step); if (this.springs.length) this.readSprings(this.step); if (this.gyros.size) this.senseGyros(this.step); }
+      if (this.finer === 1) { if (this.lines.length) this.stepLines(this.step); this.sweepFast(this.step); this.jolt.Step(this.step, 1); if (this.lines.length) this.afterLines(this.step); if (this.springs.length) this.readSprings(this.step); if (this.gyros.size) this.senseGyros(this.step); }
       else {
         // the same push in every small step: the engine clears forces after each one
         const dt = this.step / this.finer;
         for (let k = 0; k < this.finer; k++) {
           if (k) { if (this.air) this.applyAir(); if (this.drives.size) this.applyDrives(dt); this.applyHand(); if (this.springs.length) this.pushSprings(); if (this.torsions.length) this.twistSprings(dt); }
           if (this.lines.length) this.stepLines(dt);
+          this.sweepFast(dt);
           this.jolt.Step(dt, 1);
           if (this.lines.length) this.afterLines(dt);
           if (this.springs.length) this.readSprings(dt);
@@ -756,6 +766,75 @@ export class Simulation {
       this.time += this.step;
     }
   }
+  /** moving bodies: whether the engine sweeps each now, and which group moves together (SWEEP_FROM) */
+  private swept = new Map<BodyID, boolean>();
+  private groupOf = new Map<BodyID, number>();
+  private groups: { ids: BodyID[]; mass: number[] }[] = [];
+  /** static bodies' bounds (engine units), the floor's top */
+  private still: { lo: number[]; hi: number[] }[] = [];
+  private floorAt = -Infinity;
+  /** Which moving bodies move together: held to each other by a component's axis, a line, a spring or a loose line's beads.
+   *  (Parts fused or bonded are one body already; something tied to a fixed part doesn't join others through it.) */
+  private groupMoving() {
+    const moving = (k: string) => this.beads.has(k) || (this.bodies.has(k) && !this.scene.bodies.find((b) => b.id === k)?.anchored);
+    const up = new Map<string, string>();
+    const find = (k: string): string => { let r = k; while (up.get(r) !== undefined && up.get(r) !== r) r = up.get(r)!; up.set(k, r); return r; };
+    const join = (a: string, b: string) => { if (moving(a) && moving(b)) { const x = find(a), y = find(b); if (x !== y) up.set(x, y); } };
+    for (const k of this.bodies.keys()) if (moving(k)) up.set(k, k);
+    for (const d of this.scene.devices) if (d.bodyB) join(d.bodyA, d.bodyB);
+    for (const sp of this.scene.springs ?? []) join(sp.ends[0].body, sp.ends[1].body);
+    for (const t of this.scene.torsions ?? []) join(t.bodyA, t.bodyB);
+    for (const l of this.scene.lines ?? []) { const on = [l.ends[0].body, l.ends[1].body, ...l.wraps.map((w) => w.body), ...(l.drum ? [l.drum.body] : [])].filter(Boolean); on.forEach((b) => join(on[0], b)); }
+    for (const r of this.lines) if (r instanceof ChainRun) { const on = r.nodes.map((x) => x.body).filter(moving); on.forEach((b) => join(on[0], b)); }
+    const index = new Map<string, number>();
+    for (const [k, id] of this.bodies) {
+      if (!moving(k)) {
+        const b = this.body(k).GetWorldSpaceBounds(), lo = b.mMin, hi = b.mMax;
+        this.still.push({ lo: [lo.GetX(), lo.GetY(), lo.GetZ()], hi: [hi.GetX(), hi.GetY(), hi.GetZ()] });
+        continue;
+      }
+      const r = find(k);
+      if (!index.has(r)) { index.set(r, this.groups.length); this.groups.push({ ids: [], mass: [] }); }
+      const g = index.get(r)!;
+      this.groupOf.set(id, g); this.groups[g].ids.push(id); this.groups[g].mass.push(this.beads.get(k) ?? this.scene.bodies.find((b) => b.id === k)!.mass);
+      this.swept.set(id, false);
+    }
+    if (this.hasFloor) this.floorAt = this.scene.groundY * K;
+  }
+  private hasFloor = false;
+  /** Continuous collision only where a part could pass through something between two steps of h seconds: it moves faster
+   *  than SWEEP_FROM × SPECULATIVE_MM per step relative to the parts it moves with, or relative to the fixed world while
+   *  something it doesn't move with (a fixed part, the floor, another group) is within its reach. Why the second part:
+   *  a whole drone flying at 4 m/s moves 2 mm per step, but its own parts don't move against each other; sweeping each of
+   *  them (against its neighbours in the same airframe) cost 3.6 ms per step (measured, the Humboldt pushed in free space). */
+  private sweepFast(h: number) {
+    if (!this.groups.length && this.bodies.size) this.groupMoving();
+    const lim = (SWEEP_FROM * SPECULATIVE_MM * K) / 1000 / h, lim2 = lim * lim;
+    const vel = new Map<BodyID, number[]>(), box = new Map<BodyID, number[][]>();
+    const v = (id: BodyID) => { let x = vel.get(id); if (!x) { const w = this.bi.GetLinearVelocity(id); vel.set(id, (x = [w.GetX(), w.GetY(), w.GetZ()])); } return x; };
+    const bounds = (id: BodyID) => { let x = box.get(id); if (!x) { const b = this.jolt.GetPhysicsSystem().GetBodyLockInterfaceNoLock().TryGetBody(id).GetWorldSpaceBounds(); box.set(id, (x = [[b.mMin.GetX(), b.mMin.GetY(), b.mMin.GetZ()], [b.mMax.GetX(), b.mMax.GetY(), b.mMax.GetZ()]])); } return x; };
+    const mean = new Map<number, number[]>();
+    for (const [id, was] of this.swept) {
+      const u = v(id);
+      let fast = u[0] ** 2 + u[1] ** 2 + u[2] ** 2 > lim2;
+      if (fast) {
+        const gi = this.groupOf.get(id)!, g = this.groups[gi];
+        let c = mean.get(gi);
+        if (!c) { c = [0, 0, 0]; let m = 0; g.ids.forEach((o, k) => { const w = v(o); c![0] += w[0] * g.mass[k]; c![1] += w[1] * g.mass[k]; c![2] += w[2] * g.mass[k]; m += g.mass[k]; }); c = c.map((x) => x / m); mean.set(gi, c); }
+        const inside = (u[0] - c[0]) ** 2 + (u[1] - c[1]) ** 2 + (u[2] - c[2]) ** 2 > lim2;
+        if (!inside) {
+          // within reach this step: its bounds grown by how far it moves plus the predicted-contact distance
+          const [lo, hi] = bounds(id), reach = Math.hypot(u[0], u[1], u[2]) * h + (SPECULATIVE_MM / 1000) * K;
+          const near = (a: number[], b: number[]) => a[0] - reach <= hi[0] && b[0] + reach >= lo[0] && a[1] - reach <= hi[1] && b[1] + reach >= lo[1] && a[2] - reach <= hi[2] && b[2] + reach >= lo[2];
+          fast = lo[1] - reach <= this.floorAt || this.still.some((s) => near(s.lo, s.hi));
+          if (!fast) for (const [o, go] of this.groupOf) if (go !== gi) { const [a, b] = bounds(o); if (near(a, b)) { fast = true; break; } }
+        }
+      }
+      if (fast !== was) { this.bi.SetMotionQuality(id, fast ? J!.EMotionQuality_LinearCast : J!.EMotionQuality_Discrete); this.swept.set(id, fast); }
+    }
+  }
+  /** how many parts the engine sweeps right now (for the record) */
+  get sweeping() { let n = 0; for (const f of this.swept.values()) if (f) n++; return n; }
   /** Small steps inside one step while something spins fast, so it turns at most MAX_TURN per step. */
   private finer = 1;
   private lastDt = 0;

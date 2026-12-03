@@ -53,6 +53,8 @@ export const COUPLED_MAX_CP = 4;
  *  rod and arms needed 15–24 solves each in their first 2 s). Meanwhile the body keeps the per-face push. */
 export interface FlowSolver {
   solve(m: PanelMesh, verts: Float64Array, dir: Vec3, spin: Spin, layout: ReturnType<typeof trailingEdges>, done: (s: PanelSolution | null, ms: number) => void): void;
+  /** work out a wake layout (trailingEdges) elsewhere too (optional): until it is back the body keeps the per-face push */
+  layout?(m: PanelMesh, verts: Float64Array, dir: Vec3, spin: Spin, done: (l: ReturnType<typeof trailingEdges> | null) => void): void;
   /** make a body's panels elsewhere too (optional) */
   panels?(job: PanelJob, done: (p: PanelSet | string | null) => void): void;
 }
@@ -182,7 +184,7 @@ export class BodyFlow {
 
   /** Wind direction and spin are binned: one wake layout (cheap) and one solve (expensive, only when
    *  needed) per bin. The wakes follow the binned air: Q̂ + r × Ω with Ω = ω/|Q|. */
-  private bin(dir: Vec3, spin: Vec3) {
+  private binKey(dir: Vec3, spin: Vec3): { key: string; dir: Vec3; spin: Spin } {
     const step = (DIR_BIN_DEG * Math.PI) / 180;
     const dirKey = (d: Vec3) => {
       const th = Math.round(Math.acos(Math.max(-1, Math.min(1, d[1]))) / step), ph = Math.round(Math.atan2(d[2], d[0]) / step);
@@ -200,20 +202,41 @@ export class BodyFlow {
       S = [A.d[0] * sb, A.d[1] * sb, A.d[2] * sb];
       key += `|${A.key},${k}`;
     }
-    let l = this.layouts.get(key);
-    if (!l) {
-      l = { key, dir: D.d, spin: S, layout: trailingEdges(this.mesh!, D.d, this.verts!, S) };
-      if (this.layouts.size > 512) this.layouts.delete(this.layouts.keys().next().value!);
-      this.layouts.set(key, l);
-    }
+    return { key, dir: D.d, spin: S };
+  }
+  private keep(l: Layout) {
+    if (this.layouts.size > 512) this.layouts.delete(this.layouts.keys().next().value!);
+    this.layouts.set(l.key, l);
     return l;
+  }
+  private bin(dir: Vec3, spin: Vec3) {
+    const k = this.binKey(dir, spin);
+    return this.layouts.get(k.key) ?? this.keep({ ...k, layout: trailingEdges(this.mesh!, k.dir, this.verts!, k.spin) });
+  }
+  /** wake layouts being worked out in another thread (bin keys) */
+  private laying = new Set<string>();
+  /** The layout for this air if it is known; otherwise (with a solver that lays them out elsewhere) asks for it and returns
+   *  null. Why: laying out the wakes for each new air direction was 60 % of the Play thread's air time on the roll-out drone
+   *  (0.8 s per simulated s, engine track). */
+  private binSoon(dir: Vec3, spin: Vec3) {
+    if (!solver?.layout) return this.bin(dir, spin);
+    const k = this.binKey(dir, spin), l = this.layouts.get(k.key);
+    if (l) return l;
+    if (!this.laying.has(k.key)) {
+      this.laying.add(k.key);
+      solver.layout(this.mesh!, this.verts!, k.dir, k.spin, (lay) => {
+        this.laying.delete(k.key);
+        if (!this.layouts.has(k.key)) this.keep({ ...k, layout: lay ?? trailingEdges(this.mesh!, k.dir, this.verts!, k.spin) });
+      });
+    }
+    return null;
   }
   /** solves sent to another thread and not back yet (bin keys) */
   private waiting = new Set<string>();
   /** solves that came back from another thread */
   solvedElsewhere = 0;
   /** @returns undefined while the solve is being worked out in another thread */
-  private solution(b: ReturnType<BodyFlow['bin']>, async = false): PanelSolution | null | undefined {
+  private solution(b: Layout, async = false): PanelSolution | null | undefined {
     let s = this.cache.get(b.key);
     if (s === undefined && async && solver) {
       if (this.waiting.has(b.key)) return undefined;
@@ -269,13 +292,15 @@ export class BodyFlow {
       skip = COUPLED_MAX_CP * 0.5 * air.rho * Um * Um * this.area < opts.negligible;
     }
     const m = skip || !(air.rho > 0 && U > 1e-3) ? null : opts.async ? this.meshSoon() : this.mesh;
-    let bin: ReturnType<BodyFlow['bin']> | null = null;
+    let bin: Layout | null = null;
     // how attached the air is at every panel and face: from the nearest thin trailing edge of the same part
     let panelAtt: Float64Array | null = null, faceAtt: Float64Array | null = null;
     if (m) {
       const d: Vec3 = [Q[0] / U, Q[1] / U, Q[2] / U];
       const spin: Vec3 = [omega[0] / U, omega[1] / U, omega[2] / U];
-      bin = this.bin(d, spin);
+      bin = opts.async ? this.binSoon(d, spin) : this.bin(d, spin);
+    }
+    if (m && bin) {
       // attachment at each thin trailing edge, from the air that edge itself meets (wind + its own motion,
       // Q + r × ω); trusted only where the binned wake was laid within WAKE_VALID_DEG of that air
       const deg = (x: number) => (Math.acos(Math.max(-1, Math.min(1, x))) * 180) / Math.PI;

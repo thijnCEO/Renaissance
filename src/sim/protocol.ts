@@ -8,8 +8,10 @@ import type { LineReading } from './lines';
 export type ToWorker =
   /** build the world and get ready to play; `run` numbers this Play, so late answers of an older one are ignored */
   | { t: 'play'; run: number; project: Project; gravity: number; ground: boolean; air: (AirProps & { wind: Vec3 }) | null }
-  /** move on by this much simulated time (s), as far as the time budget allows */
+  /** move on by this much simulated time (s), as far as the time budget allows (paused: one step, or posing by hand) */
   | { t: 'advance'; dt: number }
+  /** keep moving on by itself at `speed` simulated seconds per real second, sending poses as it goes, until 'stop' */
+  | { t: 'run'; speed: number } | { t: 'stop' }
   | { t: 'grab'; part: string; point: Vec3 } | { t: 'pull'; target: Vec3 } | { t: 'release' }
   /** tell a motor or servo what to do (Device.set), or switch it on or off */
   | { t: 'drive'; id: string; set: number; on: boolean }

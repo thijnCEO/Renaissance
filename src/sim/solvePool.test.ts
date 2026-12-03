@@ -1,5 +1,6 @@
 // Flow solves in other threads (owner #131). The physics thread never waits: until a solve is back the body gets the
-// per-face push; once back, the very same answer as worked out on the spot.
+// per-face push; once back, the very same answer as worked out on the spot. A new air direction takes two trips (engine
+// track): first its wake layout, then, only where the air stays attached, its solve.
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { wingTestExample } from '../app/examples';
 import { modelFlow } from './airFaces';
@@ -45,6 +46,9 @@ describe('flow solves in other threads', () => {
     // asking again while it is out sends nothing more
     f.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
     expect(pool.inFlight).toBe(1);
+    await settle(pool);   // the wake layout is back
+    expect(f.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true }).F[1]).toBeCloseTo(faces.F[1], 9);
+    expect(pool.inFlight).toBe(1);   // now the solve is out
     await settle(pool);
     const after = f.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
     expect(after.F[1]).toBeCloseTo(now.F[1], 6);
@@ -61,6 +65,10 @@ describe('flow solves in other threads', () => {
     f2.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
     expect(helpers.map((h) => h.sent)).toEqual([1, 1]);
     await settle(pool);
+    f1.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
+    f2.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
+    expect(helpers.map((h) => h.sent)).toEqual([2, 2]);
+    await settle(pool);
     expect(f1.solvedElsewhere + f2.solvedElsewhere).toBe(2);
   }, 60000);
 
@@ -68,6 +76,8 @@ describe('flow solves in other threads', () => {
     const pool = new SolvePool(() => new FakeHelper(true) as unknown as Worker, 2);
     setFlowSolver(pool);
     const f = modelFlow(wingTestExample('2412', 4, 0));
+    f.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
+    await settle(pool);
     f.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
     await settle(pool);
     const now = modelFlow(wingTestExample('2412', 4, 0)).load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0]);
@@ -85,6 +95,8 @@ describe('flow solves in other threads', () => {
     const faces = airLoad(fresh.faces, AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0]);
     expect(fresh.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true }).F[1]).toBeCloseTo(faces.F[1], 9);
     await settle(pool);   // panels back
+    fresh.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
+    await settle(pool);   // wake layout back
     fresh.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true });
     await settle(pool);   // solve back
     expect(fresh.load(AIR, wind, [0, 0, 0], [0, 0, 0], [0, 0, 0], { async: true }).F[1]).toBeCloseTo(now.F[1], 6);

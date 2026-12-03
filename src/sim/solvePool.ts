@@ -4,12 +4,14 @@
 // update; until then it keeps the per-face push.
 
 import type { FlowSolver, PanelJob, PanelSet } from '../core/flow';
-import { solvePanels, type PanelMesh, type PanelSolution, type Spin, type trailingEdges } from '../core/panel';
+import { solvePanels, trailingEdges, type PanelMesh, type PanelSolution, type Spin } from '../core/panel';
 import type { Vec3 } from '../core/math';
 import { panelsFor } from './airFaces';
 
+type Layout = ReturnType<typeof trailingEdges>;
 export interface SolveRequest {
-  kind: 'solve'; job: number; id: number; dir: Vec3; spin: Spin; layout: ReturnType<typeof trailingEdges>;
+  /** 'layout': only the wake layout for this air direction and spin (core/panel.ts trailingEdges), no solve */
+  kind: 'solve' | 'layout'; job: number; id: number; dir: Vec3; spin: Spin; layout?: Layout;
   /** the body's panels, sent only the first time this helper sees them */
   mesh?: PanelMesh; verts?: Float64Array;
 }
@@ -19,6 +21,7 @@ export interface HelperReply {
   job: number; ms: number;
   s?: PanelSolution | null;
   p?: PanelSet | string | null;
+  lay?: Layout | null;
   /** the helper had dropped these panels: ask again with them */
   lost?: boolean;
 }
@@ -40,8 +43,13 @@ export function answer(r: HelperRequest): HelperReply {
     if (meshes.size > KEEP) meshes.delete(meshes.keys().next().value!);
   }
   const held = meshes.get(r.id);
+  if (r.kind === 'layout') {
+    let lay: Layout | null = null;
+    if (held) { try { lay = trailingEdges(held.m, r.dir, held.verts, r.spin); } catch { lay = null; } }
+    return { job: r.job, lay, ms: performance.now() - t, lost: !held };
+  }
   let s: PanelSolution | null = null;
-  if (held) { try { s = solvePanels(held.m, held.verts, r.dir, undefined, r.layout, r.spin); } catch { s = null; } }
+  if (held) { try { s = solvePanels(held.m, held.verts, r.dir, undefined, r.layout!, r.spin); } catch { s = null; } }
   return { job: r.job, s, ms: performance.now() - t, lost: !held };
 }
 /** what a reply can hand over without copying */
@@ -53,6 +61,7 @@ export function transfers(r: HelperReply): Transferable[] {
 
 type Job =
   | { kind: 'solve'; req: Omit<SolveRequest, 'job'>; m: PanelMesh; verts: Float64Array; done: (s: PanelSolution | null, ms: number) => void }
+  | { kind: 'layout'; req: Omit<SolveRequest, 'job'>; m: PanelMesh; verts: Float64Array; done: (l: Layout | null) => void }
   | { kind: 'panels'; req: Omit<PanelRequest, 'job'>; done: (p: PanelSet | string | null) => void };
 
 /** How many helpers: the machine's cores less two (the page, the Play thread), at least 1, at most 4. Why 4: each holds
@@ -86,6 +95,11 @@ export class SolvePool implements FlowSolver {
     if (!id) this.ids.set(m, (id = this.next++));
     this.send({ kind: 'solve', req: { kind: 'solve', id, dir, spin, layout }, m, verts, done });
   }
+  layout(m: PanelMesh, verts: Float64Array, dir: Vec3, spin: Spin, done: (l: Layout | null) => void) {
+    let id = this.ids.get(m);
+    if (!id) this.ids.set(m, (id = this.next++));
+    this.send({ kind: 'layout', req: { kind: 'layout', id, dir, spin }, m, verts, done });
+  }
   panels(job: PanelJob, done: (p: PanelSet | string | null) => void) {
     this.send({ kind: 'panels', req: { kind: 'panels', panels: job }, done });
   }
@@ -98,16 +112,17 @@ export class SolvePool implements FlowSolver {
   }
   private here(j: Job) {
     if (j.kind === 'panels') { j.done(answer({ ...j.req, job: 0 }).p ?? null); return; }
+    if (j.kind === 'layout') { let l: Layout | null = null; try { l = trailingEdges(j.m, j.req.dir, j.verts, j.req.spin); } catch { l = null; } j.done(l); return; }
     const t = performance.now();
     let s: PanelSolution | null = null;
-    try { s = solvePanels(j.m, j.verts, j.req.dir, undefined, j.req.layout, j.req.spin); } catch { s = null; }
+    try { s = solvePanels(j.m, j.verts, j.req.dir, undefined, j.req.layout!, j.req.spin); } catch { s = null; }
     j.done(s, performance.now() - t);
   }
 
   private send(j: Job) {
     if (this.broken) { this.here(j); return; }
     if (!this.helpers.length) this.start();
-    const id = j.kind === 'solve' ? j.req.id : -1;
+    const id = j.kind !== 'panels' ? j.req.id : -1;
     // least busy helper; among equals one that already holds this body's panels (its influences are worked out there)
     let best = 0;
     this.helpers.forEach((h, i) => {
@@ -116,7 +131,7 @@ export class SolvePool implements FlowSolver {
     });
     const h = this.helpers[best], job = this.job++;
     let req: HelperRequest;
-    if (j.kind === 'solve') {
+    if (j.kind !== 'panels') {
       req = { ...j.req, job };
       if (!h.has.has(id)) { req.mesh = j.m; req.verts = j.verts; h.has.add(id); }
     } else req = { ...j.req, job };
@@ -132,6 +147,7 @@ export class SolvePool implements FlowSolver {
     this.jobs.delete(r.job);
     if (j.kind === 'panels') { j.done(r.p ?? null); return; }
     if (r.lost) { h?.has.delete(j.req.id); this.send(j); return; }
+    if (j.kind === 'layout') { j.done(r.lay ?? null); return; }
     j.done(r.s ?? null, r.ms);
   }
 

@@ -63,6 +63,10 @@ and a note in `docs/SESSIONS.md` before changing a shared type.
    build (`docs/bench`): time in the Jolt step vs contacts vs air vs lines/springs vs drawing vs worker messages. Fix
    the biggest cost, measure again, repeat. Show "running at N× real time" in the Play bar. Ask the owner to run the
    bench on his Mac (give him one command) and record his numbers.
+   **Round 1 done** (HANDOFF §0 "Engine track"): physics on its own clock, sweeps only where needed, wake layouts in
+   helpers; container browser 0.06 → 0.74× (folded Humboldt), 0.06 → 0.39× (roll-out stowed), 4 others → 1.0×. The
+   Play bar already showed "running at N× real time". Owner's check: open the app with `#speed`. Left: the Humboldt
+   loop's small steps, per-step line springs, helper load.
 2. **Wind tunnel (#139).** The model is held at one point. It can be free to roll, pitch and yaw, each switchable, with
    altitude set. Wind blows past at a set speed and is drawn (streamlines or smoke from the real flow). The owner drives
    only things that make force: servos, motors, rotors, winches. Each gets a control with "reset" and "hold at angle";

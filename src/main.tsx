@@ -13,6 +13,8 @@ import manifoldWasm from 'manifold-3d/manifold.wasm?url';
 // For browser checks (docs/bench): in development, or with #bench behind the address, the page's own state can be
 // read and driven from its console.
 if (import.meta.env.DEV || location.hash === '#bench') (window as unknown as Record<string, unknown>).__renaissance = { store: useStore, sim, examples: EXAMPLES };
+// #speed: the Play speed check (src/bench/speedCheck.ts) runs in this browser once the page is up
+if (location.hash === '#speed') setTimeout(() => void import('./bench/speedCheck').then((m) => m.speedCheck(EXAMPLES)), 2500);
 
 airInBackground(sim.newSimWorker);
 

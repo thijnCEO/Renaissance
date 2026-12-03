@@ -1,7 +1,7 @@
 // Play-mode controller: starts/stops the simulation from the current project and exposes its live state to
 // the viewport. The project itself is never changed by playing — Reset returns everything to how you built
-// it. The physics runs in a background thread (simWorker.ts): each drawn frame asks it to move on and shows
-// the latest poses it sent, so the page never waits for it.
+// it. The physics runs in a background thread (simWorker.ts) that moves on by its own clock while playing; each drawn
+// frame shows the latest poses it sent, so the page never waits for it and it never waits for the page.
 
 import { create } from 'zustand';
 import * as THREE from 'three';
@@ -40,7 +40,7 @@ interface PlayState {
 
 export const usePlay = create<PlayState>((set) => ({
   status: 'stopped', preparing: null, speed: 1, ground: true, time: 0, pace: 1, pull: null, error: null, drives: [], lines: [], springs: [], torsions: [], told: {},
-  setSpeed: (speed) => set({ speed }),
+  setSpeed: (speed) => { set({ speed }); if (usePlay.getState().status === 'playing' && view) send({ t: 'run', speed }); },
   setGround: (ground) => set({ ground }),
 }));
 
@@ -94,6 +94,7 @@ function listen(m: FromWorker) {
       view = new SimView(m.info, m.poses);
       busy = false; owed = 0;
       usePlay.setState({ status: 'playing', preparing: null, time: 0, pace: 1 });
+      send({ t: 'run', speed: usePlay.getState().speed });
       if (m.info.warnings.length) useStore.getState().setNotice(m.info.warnings[0]);
       break;
     case 'poses': {
@@ -112,7 +113,7 @@ function listen(m: FromWorker) {
 
 export async function play() {
   const { status } = usePlay.getState();
-  if (status === 'paused') { owed = 0; usePlay.setState({ status: 'playing' }); return; }
+  if (status === 'paused') { owed = 0; usePlay.setState({ status: 'playing' }); if (view) send({ t: 'run', speed: usePlay.getState().speed }); return; }
   if (status !== 'stopped') return;
   const project = useStore.getState().project, kernel = kernelOf(project);
   usePlay.setState({ status: 'loading', preparing: 'Building the world…', error: null, drives: [], lines: [], springs: [], torsions: [], told: Object.fromEntries((project.devices ?? []).map((d) => [d.id, { set: d.set, on: d.on }])) });
@@ -137,7 +138,7 @@ function airFor(project: Project, kernel: ReturnType<typeof kernelOf>) {
   return { rho, mu, wind: [s * Math.cos(a), 0, -s * Math.sin(a)] as [number, number, number] };
 }
 
-export const pause = () => { if (usePlay.getState().status === 'playing') usePlay.setState({ status: 'paused' }); };
+export const pause = () => { if (usePlay.getState().status === 'playing') { send({ t: 'stop' }); usePlay.setState({ status: 'paused' }); } };
 export const togglePlay = () => (usePlay.getState().status === 'playing' ? pause() : play());
 
 export function reset() {
@@ -166,14 +167,19 @@ export function drive(id: string, set: number, on = true) {
   usePlay.setState((s) => ({ told: { ...s.told, [id]: { set, on } } }));
 }
 
-/** Called every drawn frame by the viewport. */
+/** Called every drawn frame by the viewport. Playing, the physics thread runs by itself; paused, holding a part moves the
+ *  world on frame by frame (posing by hand). */
 export function tick(dt: number) {
   const { status, speed } = usePlay.getState();
   if (!view || (status !== 'playing' && !(status === 'paused' && holding))) return;
   const now = performance.now();
-  owed = Math.min(owed + Math.min(dt, 1 / 20), 1 / 20);
-  pace.asked += Math.min(dt, 1 / 20) * speed;
-  if (!busy) { busy = true; send({ t: 'advance', dt: owed * speed }); owed = 0; }
+  if (status === 'paused') {
+    owed = Math.min(owed + Math.min(dt, 1 / 20), 1 / 20);
+    if (!busy) { busy = true; send({ t: 'advance', dt: owed * speed }); owed = 0; }
+    return;
+  }
+  // real time passed (a hidden tab's long gap doesn't count)
+  pace.asked += Math.min(dt, 0.25) * speed;
   if (now - lastPublish > 100) { lastPublish = now; publish(); }
   if (now - pace.since > 700) {
     if (pace.asked > 0 && now - pace.since < 2000) usePlay.setState({ pace: Math.min(1, pace.done / pace.asked) });

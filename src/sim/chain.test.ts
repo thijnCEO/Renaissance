@@ -6,7 +6,6 @@ import { emptyProject, ROOT, type Part, type Project, type Line } from '../core/
 import { LINES } from '../components/specs';
 import * as THREE from 'three';
 import { hang } from './lines';
-const await_hang = { hang };
 
 beforeAll(async () => { await initPhysics(); });
 const g = 9.80665;

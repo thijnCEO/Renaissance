@@ -1083,3 +1083,16 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > i give you permission to start it. i already told yo youre orchestrator
 
 **Interpretation:** the orchestrator starts and directs the two sessions itself, without asking again. **Outcome:** both cards had already been started at 17:00 (engine track `session_01NDoRcxfKAkdAGMAQvM581r`, running, profiling Play; tools track `session_01NDoRcvLot4CEr9i852Tzid`), so no duplicates were made. The tools track had finished step 1a (section lines in any direction, `1e0bf50`) and stopped on two points; decided: (1) the deploy-blocking unused line in `src/sim/chain.test.ts` plus the Inspector-mass and air-cache fixes go to the engine track (its files); (2) the tools track goes on with the rest of step 1 (#147–#149), then the two small leftovers, then loose lines. Both told by message.
+## Engine track (2026-12-03)
+
+### Engine track start (cloud, from the orchestrator, owner #145)
+> Continue Renaissance as the ENGINE TRACK (the larger of the owner's two sessions). Read docs/handoffs/2026-12-03-engine-track.md first, then docs/specs/engine-track.md (it is your plan), then the HANDOFF.md §0 blocks the handoff names. Start with plan step 1: profile and speed up Play on complex builds (the owner's top priority, #139), then the wind tunnel (#139).
+>
+> Background:
+> - Repo thijnCEO/Renaissance, branch main, at 7bdde40; 297 tests pass (1 expected fail, 13 skipped).
+> - Owner #145: exactly two sessions build now: this one (engine, Play, air, the drone) and the tools track (building tools/UI, docs/specs/tools-track.md). Start no other sessions; edit only your files (listed in your spec); pull --rebase before pushing shared files.
+> - Rule: everything works because of physics, shapes, connections and materials, never a label or preset. Measure every claim against a known answer; check in a real browser before saying it works.
+> - After every step: log the owner's prompts verbatim in docs/PROMPT_LOG.md, update HANDOFF.md §0 + CHANGELOG.md, npm test, ship with scripts/ship.sh "message". Add your row (engine track) to docs/SESSIONS.md first.
+> - The owner has no physics background: plain language, every number gets a Why?. He found the previous orchestrator didn't listen: do what he asks, in the order he asks.
+
+**Interpretation:** #139 in the owner's order: first make Play much faster on complex builds (measure where the time goes, fix the biggest cost, measure again), with a way for the owner to measure on his own Mac; then the wind tunnel. **Outcome (round 1):** three causes found and fixed, same physics: (1) the physics only moved on when the page drew a frame (slow drawing = idle physics): it now runs on its own clock; (2) the anti-tunnelling sweep ran for nearly every moving part because one sliver of collision shape made each part count as 0.05 mm thick: now only where a part could really pass through something; (3) the air's wake layouts moved to the helper threads. Container browser: folded Humboldt 0.06× → 0.74× real time, roll-out drone stowed with winches 0.06× → 0.39×, Humboldt out / roll-out latches / jet engine / 129-part turbine all to 1.0×. Owner's check: open the app with `#speed`.

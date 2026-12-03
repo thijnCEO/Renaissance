@@ -22,6 +22,39 @@ try {
 
 let sim: Simulation | null = null;
 let run = 0;
+// ─── Running by itself (engine track, owner #139) ─────────────────────────────
+// While playing, this thread moves the world on by its own clock and sends the latest poses; the page draws whatever
+// came last. Why: it used to move on only when the page asked, once per drawn frame, at most 14 ms of work and 1/20 s of
+// simulated time per frame. On a complex model the page draws slowly (55–90 ms a frame in the container's browser), so
+// the physics sat idle most of the time: the roll-out drone ran at 0.57× real time while its physics alone manages 2×.
+let running = false, speed = 1, last = 0, owed = 0, lastPost = 0, postedAt = 0, scheduled = false, spent = 0;
+/** most simulated time it tries to catch up at once, s: a model too heavy for real time just runs slower, it never jumps */
+const MAX_OWED = 0.1;
+/** how often poses go to the page at most, ms (it draws at most ≈ 60 frames a second) */
+const POST_EVERY_MS = 15;
+const wake = new MessageChannel();
+wake.port1.onmessage = () => { scheduled = false; loop(); };
+const later = (ms: number) => {
+  if (scheduled) return;
+  scheduled = true;
+  if (ms > 0) setTimeout(() => { scheduled = false; loop(); }, ms); else wake.port2.postMessage(0);
+};
+function loop() {
+  if (!running || !sim) return;
+  const now = performance.now();
+  owed = Math.min(owed + ((now - last) / 1000) * speed, MAX_OWED); last = now;
+  const t0 = now;
+  for (; owed > 1e-9 && performance.now() - t0 < BUDGET_MS; owed -= SLICE) sim.advance(Math.min(owed, SLICE));
+  owed = Math.max(0, owed);
+  spent += performance.now() - t0;
+  if (performance.now() - lastPost >= POST_EVERY_MS) { sendPoses(sim, sim.time - postedAt, spent); postedAt = sim.time; spent = 0; lastPost = performance.now(); }
+  // behind: straight on (after any message from the page); caught up: look again shortly
+  later(owed > 1e-9 ? 0 : 4);
+}
+function sendPoses(s: Simulation, did: number, ms: number) {
+  const p = poses(s), h = s.handPoint();
+  post({ t: 'poses', run, poses: p, time: s.time, did, ms, hand: h && s.hand ? { from: [h.x, h.y, h.z], force: s.hand.force } : null, drives: s.driveReadings(), lines: s.lines.length ? s.lineReadings() : [], springs: s.springs.length ? s.springReadings() : [], torsions: s.torsions.length ? s.torsionReadings() : [] }, [p.buffer]);
+}
 let held: { shape: string; project: import('../core/model').Project } | null = null;
 /** how long one 'advance' may take, ms: a model too heavy for real time then moves slowly but smoothly */
 const BUDGET_MS = 14;
@@ -37,7 +70,7 @@ function poses(s: Simulation): Float32Array {
 async function handle(m: ToWorker) {
   switch (m.t) {
     case 'play': {
-      run = m.run;
+      run = m.run; running = false;
       sim?.dispose(); sim = null;
       post({ t: 'progress', run, text: 'Building the world…' });
       await Promise.all([initCuts({ wasmUrl: manifoldWasm }), initPhysics({ wasmUrl: joltWasm })]);
@@ -66,15 +99,22 @@ async function handle(m: ToWorker) {
       if (!sim) return;
       const t0 = performance.now(), before = sim.time;
       for (let left = m.dt; left > 1e-9 && performance.now() - t0 < BUDGET_MS; left -= SLICE) sim.advance(Math.min(left, SLICE));
-      const p = poses(sim), h = sim.handPoint();
-      post({ t: 'poses', run, poses: p, time: sim.time, did: sim.time - before, ms: performance.now() - t0, hand: h && sim.hand ? { from: [h.x, h.y, h.z], force: sim.hand.force } : null, drives: sim.driveReadings(), lines: sim.lines.length ? sim.lineReadings() : [], springs: sim.springs.length ? sim.springReadings() : [], torsions: sim.torsions.length ? sim.torsionReadings() : [] }, [p.buffer]);
+      sendPoses(sim, sim.time - before, performance.now() - t0);
+      postedAt = sim.time;
       break;
     }
+    case 'run': {
+      speed = m.speed;
+      if (!running) { running = true; last = performance.now(); owed = 0; postedAt = sim?.time ?? 0; spent = 0; lastPost = 0; }
+      loop();
+      break;
+    }
+    case 'stop': running = false; break;
     case 'grab': sim?.grab(m.part, m.point); break;
     case 'pull': sim?.pull(m.target); break;
     case 'release': sim?.release(); break;
     case 'drive': sim?.drive(m.id, m.set, m.on); break;
-    case 'reset': sim?.dispose(); sim = null; break;
+    case 'reset': running = false; sim?.dispose(); sim = null; break;
     case 'air': {
       await initCuts({ wasmUrl: manifoldWasm });
       // several questions about one model (each arrives with its own copy): prepare its air once

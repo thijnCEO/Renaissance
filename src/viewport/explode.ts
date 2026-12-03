@@ -32,8 +32,9 @@ export function nodeBounds(project: Project, id: string, cache = new Map<string,
   return box;
 }
 
-/** World offset (mm) for every node at the given explode factor (0 = assembled). */
-export function explodeOffsets(project: Project, factor: number): Map<string, THREE.Vector3> {
+/** World offset (mm) for every node at the given explode factor (0 = assembled). `only`: spread just these groups'
+ *  contents (each about its own centre; the rest of the model stays put); empty or absent = the whole model. */
+export function explodeOffsets(project: Project, factor: number, only?: string[]): Map<string, THREE.Vector3> {
   const out = new Map<string, THREE.Vector3>();
   if (factor <= 0) return out;
   const cache = new Map<string, THREE.Box3>();
@@ -60,6 +61,9 @@ export function explodeOffsets(project: Project, factor: number): Map<string, TH
       visit(k, total);
     }
   };
-  visit(ROOT, new THREE.Vector3());
+  const inside = (id: string, set: Set<string>) => { for (let p = project.nodes[id]?.parentId; p; p = project.nodes[p]?.parentId) if (set.has(p)) return true; return false; };
+  const roots = new Set((only ?? []).filter((id) => project.nodes[id]?.type === 'group'));
+  if (!roots.size) visit(ROOT, new THREE.Vector3());
+  else for (const g of roots) if (!inside(g, roots)) visit(g, new THREE.Vector3());
   return out;
 }

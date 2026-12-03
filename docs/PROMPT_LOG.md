@@ -997,3 +997,12 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > please keep in contact with other sessions
 
 **Interpretation:** coordinate with the other running Renaissance sessions instead of working blind. **Outcome:** listed sessions; sent my file split and findings to session 10 (lines/springs) and the mechanisms-showcase session; asked session 10 for rotor inertia in the drive (blocks the roll-out). Answers: session 10 parked rotor inertia (Jolt gear constraint misbehaved) and handed the line engine to the mechanisms session; the mechanisms session confirmed its files and keeps `Line.drum` as is.
+
+### 139 (mechanisms session)
+> can we get started on a wind tunnel simulation. where the creation stays in one place but i can give controls to control surfaces (not directly, i can give controls to rotors, servos, anything that produces powers. and also a setting to reset them or keep them at a certain angle. 
+>
+> wind tunnel makes it stay in the same place but the altitude can change, the roll pitch and yaw can change. with camera locked on different angles. and wind being visible. 
+>
+> for this though we still need to optimize play A LOT. since its very slow. thats your new priority
+
+**Interpretation:** priority 1: Play much faster (measure first, per model). Then a wind-tunnel mode: the model is held at one point (free to roll, pitch, yaw, and set altitude), wind blows past it and is drawn; the user drives servos, motors and rotors (with "reset" and "hold at angle"), never the surfaces directly; camera locks to chosen views. Loose lines (#136) and the roll-out line spike wait.

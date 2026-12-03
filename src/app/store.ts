@@ -37,6 +37,8 @@ export type CameraRequest =
 
 export interface ViewState {
   explode: number;
+  /** groups the exploded view spreads (taken from the selection when it is switched on); empty = the whole model */
+  explodeOnly?: string[];
   showCOM: boolean;
   section: boolean;
   sectionOffset: number;
@@ -258,7 +260,12 @@ export const useStore = create<State>((set, get) => ({
   select: (ids) => set((s) => ({ selection: ids, ...(s.activeSection && !ids.includes(s.activeSection.part) ? { activeSection: null } : {}), ...(s.splitPick && !ids.includes(s.splitPick) ? { splitPick: null } : {}) })),
   toggleSelect: (id) =>
     set((s) => ({ selection: s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id] })),
-  setView: (v) => set((s) => ({ view: { ...s.view, ...v } })),
+  setView: (v) => set((s) => {
+    const view = { ...s.view, ...v };
+    // switching the exploded view on: spread only the selected groups (none selected = the whole model)
+    if (v.explode !== undefined && v.explode > 0 && !(s.view.explode > 0)) view.explodeOnly = s.selection.filter((id) => s.project.nodes[id]?.type === 'group');
+    return { view };
+  }),
   setRightTab: (t) => set({ rightTab: t }),
   setAssistantOpen: (o) => set({ assistantOpen: o }),
   setInterference: (r) => set({ interference: r }),

@@ -92,7 +92,8 @@ function visibleInTree(project: Project, id: string): boolean {
 function useExplodeMap() {
   const explode = useStore((s) => s.view.explode);
   const project = useStore((s) => s.project);
-  return useMemo(() => explodeOffsets(project, explode), [project, explode]);
+  const only = useStore((s) => s.view.explodeOnly);
+  return useMemo(() => explodeOffsets(project, explode, only), [project, explode, only]);
 }
 
 /** How far the exploded view moves a node (mm, world), so handles and dimensions follow it. */

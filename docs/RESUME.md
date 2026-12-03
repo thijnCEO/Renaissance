@@ -1,7 +1,7 @@
 # Resume prompts (paste one into a new Claude Code session if a session stops)
 
 Kept current by the orchestrator (owner #151). Everything a new session needs is on `main`; these prompts only point
-at it. Last updated: 2026-12-03, `main` after `6063e7d` (engine track step 0 + Play speed round 1; tools track step 1 done).
+at it. Last updated: 2026-12-03, `main` at `158a15b`.
 
 ## 1. Orchestrator (directs both tracks; builds nothing itself)
 ```
@@ -37,6 +37,8 @@ verbatim, keep HANDOFF.md §0 and your handoff's "Next step" current after every
 
 ## State at the last update
 - Engine track (`session_01NDoRcxfKAkdAGMAQvM581r`): step 0 (crash after a deploy) and Play speed round 1 done; on
-  step 2, the wind tunnel (#139). Waiting on the owner's `#speed` numbers from his Mac.
-- Tools track (`session_01NDoRcvLot4CEr9i852Tzid`): step 1 done (section lines in any direction, sections as their own
-  things, own hollow, guides while resizing); on step 2, loose lines in the app (#136).
+  step 2, the wind tunnel (#139). Queued for it at a safe point: grab a loose line's end in Play; check
+  `docs/bench/ui-lines.cjs` "lines pull while playing". Waiting on the owner's `#speed` numbers from his Mac.
+- Tools track (`session_01NDoRcvLot4CEr9i852Tzid`): steps 1 and 2 done (sections as their own things + guides,
+  `66876af`; loose lines in the app, `158a15b`); on step 3 (placing contact stop, round parts on slanted faces,
+  coplanar-faces false alarm).

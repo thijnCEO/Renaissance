@@ -21,6 +21,9 @@ This is the smaller of the owner's two sessions (#145). It owns building, editin
 
 > like treat sections as their own thing when seperated (#148)
 
+> no no different material. didnt start anything. but i do want to know if we can add the same alignemnt thing we have for
+> these things. not connected but it'd be cool to know when inner tube or outer tube aligns with eachother when expanding (#149)
+
 > same with lines btw. independently placed should be possible (#136)
 
 > Add a point / cut line / circle on a surface and drag it out into a new structure (pull-out tool); loop cuts 5 cm left
@@ -58,8 +61,7 @@ before changing a shared type. `Line`/`LineEnd` types: the engine track owns the
 finished step with `scripts/ship.sh "message"`.
 
 ## Open questions
-- Material per section? Assumed **no**: one part = one material (it is one printed/turned object). Ask the owner
-  if a section ever needs another material: that's a separate part fused to it.
+- ~~Material per section?~~ **Answered (#149): no** — one part = one material. Another material = a separate part.
 
 ## Plan (mark done here)
 1. **Sections as their own things (#88, #147, #148) + section lines in any direction (#113, #142), for every shape.**
@@ -73,6 +75,10 @@ finished step with `scripts/ship.sh "message"`.
    - Saw a section off into its own part (exists: `sawOff`), and join sections back.
    - Mass, centre of mass, collisions, cuts, warps and air all follow each section's real geometry. Test with known
      volumes: a hollow section next to a solid one, a flared section.
+   - **Guides while resizing (#149)**, like the smart guides for moving: while a radius, length or section end is
+     dragged, it soft-snaps with a guide line and a label when it lines up with another part, connected or not:
+     an inner tube's outside reaching the outer tube's inside (and the gap left, e.g. "0.5 mm clearance"), the two
+     outsides or insides equal, ends flush. ⌘ = no snapping, as for dragging. Works for whole parts and for sections.
    Then the direction: The line's direction follows the side you look
    from: face-on, a line across a round face halves it into two half-circles. Its angle can be turned (typed or
    dragged), and it snaps where other parts begin and end. Each section keeps working with cuts, warps, mass, collisions

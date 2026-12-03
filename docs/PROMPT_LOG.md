@@ -1056,3 +1056,12 @@ Works on #130 ("Play is also incredibly slow still on complex builds") through t
 > like treat sections as their own thing when seperated
 
 **Interpretation:** the orchestrator decides which track does it: the tools track. Back to #88 (the ring example: a section line at the base of the outer ring, flare it, turn a section into a cone, still one part). Once a part is split, each section should act like a thing of its own: select it in the viewport, drag its own handles (end radius or rectangle, length), give it its own hollow / wall / open end, and see which part is hollow. The part stays one object (one body, one material). **Outcome:** tools-track plan step 1 extended (`docs/specs/tools-track.md`) and listed in its handoff; material per section assumed no (open question in the spec).
+
+### 149
+> no no different material.
+>
+> didnt start anything. but i do want to know if we can add the same alignemnt thing we have for these things. not connected but it'd be cool to know when inner tube or outer tube aligns with eachother when expanding
+
+(screenshot: a dark hollow tube with an aluminium hollow tube inside; the Play bar says "The physics stopped unexpectedly.")
+
+**Interpretation:** (1) sections never get their own material: one part = one material (confirms the spec's assumption); (2) neither session card has been started; (3) smart guides while resizing, like the ones for moving: when a radius/length/section end being dragged lines up with another part (inner tube's outside meets the outer tube's inside, insides or outsides equal, ends flush), snap softly and show a guide and the gap, connected or not; (4) the screenshot shows a Play crash. **Outcome:** (3) added to tools-track step 1; (4) tried 7 tube-in-tube variants in Node, none crash → browser/worker-side; made engine-track step 0, asked the owner for the file or steps.

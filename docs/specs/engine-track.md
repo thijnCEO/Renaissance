@@ -54,6 +54,11 @@ and a note in `docs/SESSIONS.md` before changing a shared type.
   pressure from the standard atmosphere; gravity follows the World tab.)
 
 ## Plan (mark done here)
+0. **Crash first (#149 screenshot):** Play showed "The physics stopped unexpectedly." (the worker died,
+   `sim/controller.ts` `worker.onerror`) on the owner's build: a dark hollow tube with an aluminium hollow tube inside
+   it. Not reproduced in Node with 7 tube-in-tube variants (clear, touching, overlapping, inner bigger, closed ends,
+   sectioned `turned` tubes). So it is browser/worker-side: get the owner's file (⌘S) or steps, reproduce in the built
+   site (`docs/bench/smoke.mjs` pattern), fix, and show the real reason in the message instead of "unexpectedly".
 1. **Play speed on complex builds.** Profile the Humboldt (folded), the roll-out drone, the jet engine and a 100+ part
    build (`docs/bench`): time in the Jolt step vs contacts vs air vs lines/springs vs drawing vs worker messages. Fix
    the biggest cost, measure again, repeat. Show "running at N× real time" in the Play bar. Ask the owner to run the
